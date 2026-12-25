@@ -61,3 +61,7 @@ To avoid the warning, or to play with people on other networks, install `cloudfl
 ## How it fits together
 
 The race runs on the big screen's page (`public/js/host/session.js` and `public/js/shared/world.js`). Phones send steering 60 times a second straight to the laptop over WebRTC, and through the server if a direct link isn't possible. When the race is shown on a phone, the phone predicts its own horse so steering answers instantly. `CONTRACT.md` describes each module.
+
+## Code map
+
+`graphify-out/graph.html` is an interactive map of how the code fits together (open it in a browser). `graphify-out/GRAPH_REPORT.md` is the summary. Made with [Graphify](https://github.com/Graphify-Labs/graphify); refresh it with `graphify update .`.

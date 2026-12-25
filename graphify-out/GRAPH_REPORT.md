@@ -1,4 +1,4 @@
-# Graph Report - scratch-2026-12-25-c80114  (2026-12-25)
+# Graph Report - WesternCart  (2026-12-25)
 
 ## Corpus Check
 - 49 files · ~107,439 words

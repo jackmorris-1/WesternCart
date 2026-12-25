@@ -4,3 +4,6 @@ node_modules/
 .DS_Store
 *.pickle
 __pycache__/
+graphify-out/cache/
+graphify-out/.graphify*
+graphify-out/manifest.json
