@@ -1,0 +1,27 @@
+{
+  "name": "dust-devil-derby",
+  "version": "1.0.0",
+  "description": "Western horse racing party game: laptop big screen, phones as tilt controllers",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server/index.js",
+    "online": "node server/index.js --tunnel",
+    "test": "node --test test/*.test.js",
+    "fake-phones": "node test/fake-phones.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "^6.0.0",
+    "@fontsource/rye": "^6.0.0",
+    "qrcode-generator": "^2.0.4",
+    "selfsigned": "^5.5.0",
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^26.3.0"
+  }
+}

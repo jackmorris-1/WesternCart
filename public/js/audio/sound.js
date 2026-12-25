@@ -1,0 +1,306 @@
+// Every sound in the game, synthesised. One-shots are computed once into buffers (cheap to replay);
+// only slides, whistles and wind run as live nodes. Pass { ctx } to render offline in tests.
+import { ITEMS } from '../shared/items.js';
+
+const TAU = Math.PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), hz = (m) => 440 * 2 ** ((m - 69) / 12);
+let seed = 1234567; const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296), noise = () => rnd() * 2 - 1;
+
+// ---------- small DSP kit ----------
+class SVF { // state-variable filter, safe to sweep
+  constructor(sr) { this.sr = sr; this.a = this.b = 0; }
+  run(x, f, q = 0.7) { const g = Math.tan(Math.PI * Math.min(f, this.sr * 0.45) / this.sr), k = 1 / q, a1 = 1 / (1 + g * (g + k)), v3 = x - this.b, v1 = a1 * this.a + g * a1 * v3, v2 = this.b + g * v1; this.a = 2 * v1 - this.a; this.b = 2 * v2 - this.b; this.lp = v2; this.bp = v1 * k; this.hp = x - k * v1 - v2; return this; }
+}
+const env = (t, a, d) => (t < 0 ? 0 : t < a ? t / a : Math.exp(-(t - a) / d));
+const hump = (t, dur, up = 0.2) => (t < 0 || t > dur ? 0 : t < dur * up ? t / (dur * up) : 0.5 + 0.5 * Math.cos(Math.PI * (t - dur * up) / (dur * (1 - up))));
+const modes = (list) => { const ph = list.map(() => rnd() * 0.4); return (t) => { let s = 0; for (let i = 0; i < list.length; i++) { const [f, a, d] = list[i]; s += a * Math.sin(TAU * f * t + ph[i]) * Math.exp(-t / d); } return s; }; };
+const filt = (sr) => new SVF(sr);
+// Buzzy voice source from a running phase: rich but band-limited enough to not alias badly.
+const reed = (p, n, tilt) => { let s = 0; for (let k = 1; k <= n; k++) s += Math.sin(TAU * p * k) / k ** tilt; return s; };
+
+// name: [seconds, (sr) => (t, i) => sample]
+const BANK = {
+  // Hooves: a low body knock plus the grit it throws up.
+  dirt: [0.17, (sr) => { const f = filt(sr), g = filt(sr); let p = 0; return (t) => { p += (62 + 120 * Math.exp(-t * 60)) / sr; return Math.sin(TAU * p) * env(t, 0.002, 0.034) * 0.95 + f.run(noise(), 900 + 1600 * Math.exp(-t * 50), 0.8).bp * env(t, 0.001, 0.022) * 0.9 + g.run(noise(), 2600, 0.7).bp * env(t - 0.02, 0.008, 0.03) * 0.16; }; }],
+  dirt2: [0.17, (sr) => { const f = filt(sr); let p = 0; return (t) => { p += (52 + 90 * Math.exp(-t * 48)) / sr; return Math.sin(TAU * p) * env(t, 0.003, 0.042) + f.run(noise(), 700 + 900 * Math.exp(-t * 40), 0.9).bp * env(t, 0.001, 0.026) * 0.75; }; }],
+  wood: [0.2, (sr) => { const m = modes([[172, 0.9, 0.05], [318, 0.7, 0.04], [521, 0.5, 0.026], [866, 0.3, 0.015], [1490, 0.14, 0.008]]), f = filt(sr); return (t) => m(t) * Math.min(1, t / 0.0008) + f.run(noise(), 2400, 0.8).bp * env(t, 0.0005, 0.006) * 0.6; }],
+  scrub: [0.2, (sr) => { const f = filt(sr), g = filt(sr); let p = 0, c = 0; return (t) => { p += (58 + 80 * Math.exp(-t * 50)) / sr; if (rnd() < 0.012 * Math.exp(-t * 12)) c = noise(); c *= 0.93; return Math.sin(TAU * p) * env(t, 0.003, 0.03) * 0.6 + f.run(noise(), 3300, 0.6).bp * env(t, 0.012, 0.045) * 0.55 + g.run(c, 2300, 1.2).bp * 1.1; }; }],
+  stumble: [0.62, (sr) => { const hits = [[0, 1], [0.075, 0.8], [0.13, 0.95], [0.29, 0.6]].map(([at, a]) => ({ at, a, p: 0 })), f = filt(sr), g = filt(sr); return (t) => { let s = 0; for (const h of hits) { const u = t - h.at; if (u > 0) { h.p += (55 + 130 * Math.exp(-u * 45)) / sr; s += Math.sin(TAU * h.p) * env(u, 0.002, 0.045) * h.a + f.run(noise(), 1200, 0.8).bp * env(u, 0.001, 0.03) * 0.3 * h.a; } } return s + g.run(noise(), 520 + 200 * Math.sin(t * 160), 2.4).bp * hump(t - 0.26, 0.32, 0.2) * 0.9; }; }],
+  stampede: [2, (sr) => { const f = filt(sr), g = filt(sr); const hits = Array.from({ length: 74 }, () => ({ at: rnd() * 2, a: 0.4 + rnd() * 0.6, f: 48 + rnd() * 26 })); return (t) => { let s = 0; for (const h of hits) { const u = (t - h.at + 2) % 2; if (u < 0.2) s += Math.sin(TAU * (h.f * u - 0.55 * Math.exp(-u * 60))) * env(u, 0.003, 0.036) * h.a; } return s * 0.6 + g.run(f.run(noise(), 420, 0.7).lp, 90, 0.7).hp * 0.22; }; }],
+  // Movement
+  grind: [2, (sr) => { const f = filt(sr); let c = 0; return (t) => { if (rnd() < 0.02) c = noise(); c *= 0.9; return (f.run(noise(), 1700, 0.5).bp * (0.75 + 0.25 * Math.sin(TAU * 13 * t)) + c * 0.7) * 0.7; }; }],
+  hop: [0.16, (sr) => { const f = filt(sr); let p = 0; return (t) => { p += (150 + 900 * t) / sr; return Math.sin(TAU * p) * env(t, 0.004, 0.035) * 0.5 + f.run(noise(), 1400 + 5000 * t, 1).bp * hump(t, 0.14, 0.25) * 0.6; }; }],
+  jump: [0.5, (sr) => { const f = filt(sr), g = filt(sr); return (t) => f.run(noise(), 450 + 2600 * Math.sin(Math.min(1, t / 0.4) * 1.57), 1.6).bp * hump(t, 0.48, 0.3) + g.run(noise(), 180, 0.8).lp * env(t, 0.002, 0.05) * 1.6; }],
+  land: [0.4, (sr) => { const f = filt(sr), g = filt(sr); let p = 0; return (t) => { p += (42 + 130 * Math.exp(-t * 28)) / sr; return Math.tanh(1.7 * Math.sin(TAU * p) * env(t, 0.002, 0.085)) + f.run(noise(), 500 + 1900 * Math.exp(-t * 18), 0.6).lp * env(t, 0.002, 0.07) * 0.8 + g.run(noise(), 3200, 0.8).bp * env(t - 0.05, 0.03, 0.07) * 0.22; }; }],
+  whoosh: [0.95, (sr) => { const f = filt(sr), g = filt(sr); let p = 0; return (t) => { const k = Math.min(1, t / 0.2); p += (70 + 170 * k) / sr; return f.run(noise(), 350 + 2900 * k * Math.exp(-Math.max(0, t - 0.2) * 1.8), 1.3).bp * hump(t, 0.95, 0.18) * 1.2 + g.run(reed(p, 6, 1), 700, 0.8).lp * hump(t, 0.5, 0.35) * 0.32; }; }],
+  gust: [0.8, (sr) => { const f = filt(sr); return (t) => f.run(noise(), 700 + 900 * Math.sin(t * 3.6), 1.8).bp * hump(t, 0.8, 0.4); }],
+  bump: [0.3, (sr) => { const m = modes([[118, 1, 0.06], [231, 0.6, 0.045], [397, 0.4, 0.03], [702, 0.2, 0.018]]), f = filt(sr); return (t) => m(t) + f.run(noise(), 1100, 0.7).bp * env(t, 0.001, 0.035) * 0.8; }],
+  clash: [0.26, (sr) => { const f = filt(sr), g = filt(sr); let p = 0; return (t) => { p += (75 + 110 * Math.exp(-t * 40)) / sr; return Math.sin(TAU * p) * env(t, 0.002, 0.05) + f.run(noise(), 1900, 1.4).bp * env(t, 0.001, 0.02) * 0.7 + g.run(noise(), 5200, 3).bp * (env(t - 0.03, 0.001, 0.02) + env(t - 0.075, 0.001, 0.02)) * 0.6; }; }],
+  barrel: [0.55, (sr) => { const m = modes([[148, 1, 0.12], [236, 0.8, 0.1], [412, 0.55, 0.07], [655, 0.35, 0.05], [1210, 0.18, 0.025]]), n = modes([[196, 0.6, 0.08], [371, 0.5, 0.06], [905, 0.2, 0.03]]), f = filt(sr); return (t) => m(t) + (t > 0.17 ? n(t - 0.17) * 0.6 : 0) + (t > 0.31 ? n(t - 0.31) * 0.35 : 0) + f.run(noise(), 1500, 0.8).bp * env(t, 0.001, 0.02) * 0.6; }],
+  crate: [0.55, (sr) => { const m = modes([[205, 0.8, 0.04], [388, 0.6, 0.03], [764, 0.4, 0.02]]), sp = Array.from({ length: 13 }, () => ({ at: rnd() ** 1.7 * 0.34, f: 700 + rnd() * 2600, a: 0.25 + rnd() * 0.5 })), f = filt(sr); return (t) => { let s = m(t) + f.run(noise(), 2800 * Math.exp(-t * 7) + 500, 0.6).bp * env(t, 0.001, 0.055) * 1.1; for (const c of sp) { const u = t - c.at; if (u > 0 && u < 0.06) s += Math.sin(TAU * c.f * u) * Math.exp(-u / 0.009) * c.a; } return s; }; }],
+  // Bells and rewards
+  bell: [1.7, (sr) => { const m = modes([[440, 0.25, 1.1], [882, 1, 0.75], [1056, 0.5, 0.6], [1322, 0.45, 0.42], [1764, 0.5, 0.33], [2350, 0.3, 0.2], [3120, 0.22, 0.1], [4710, 0.14, 0.05]]), f = filt(sr); return (t) => m(t) * Math.min(1, t / 0.001) + f.run(noise(), 3600, 0.8).bp * env(t, 0.0005, 0.008) * 0.8; }],
+  cross: [0.5, () => { const m = modes([[694, 0.7, 0.16], [1106, 1, 0.12], [1873, 0.5, 0.07], [2960, 0.35, 0.04], [4410, 0.2, 0.02]]); return (t) => m(t) * Math.min(1, t / 0.0007); }],
+  ding: [0.9, () => { const a = modes([[1568, 1, 0.28], [3136, 0.35, 0.14], [4710, 0.18, 0.07]]), b = modes([[2349, 1, 0.34], [4698, 0.3, 0.14], [7060, 0.12, 0.06]]); return (t) => (a(t) + (t > 0.075 ? b(t - 0.075) : 0)) * Math.min(1, t / 0.001); }],
+  tick: [0.05, () => { const m = modes([[1250, 1, 0.009], [2710, 0.5, 0.005]]); return (t) => m(t) * Math.min(1, t / 0.0004); }],
+  spark: [0.35, (sr) => { const m = modes([[1175, 1, 0.09], [2350, 0.6, 0.06], [3525, 0.3, 0.035]]), f = filt(sr); return (t) => m(t) * Math.min(1, t / 0.001) + f.run(noise(), 6200, 1).bp * env(t, 0.002, 0.05) * 0.4; }],
+  ping: [0.7, () => modes([[1310, 1, 0.16], [2084, 0.8, 0.13], [3377, 0.6, 0.08], [5120, 0.35, 0.05]])],
+  crunch: [0.22, (sr) => { const f = filt(sr); let g = 0; return (t) => { if (rnd() < 0.006) g = 1; g *= 0.992; return f.run(noise(), 2300, 1).bp * g * hump(t, 0.21, 0.05) * 1.6; }; }],
+  poof: [0.35, (sr) => { const f = filt(sr); return (t) => f.run(noise(), 1500 * Math.exp(-t * 9) + 200, 0.7).lp * hump(t, 0.34, 0.12); }],
+  // Items
+  whip: [0.5, (sr) => { const f = filt(sr), g = filt(sr), C = 0.15; return (t) => (t < C ? f.run(noise(), 500 + 5200 * (t / C) ** 2, 2.2).bp * (t / C) ** 2.4 * 0.5 : 0) + (t >= C ? g.run(noise(), 2100, 0.6).hp * (env(t - C, 0.0003, 0.011) * 1.5 + env(t - C - 0.09, 0.002, 0.03) * 0.22 + env(t - C - 0.17, 0.003, 0.05) * 0.1) : 0); }],
+  lasso: [1, (sr) => { const f = filt(sr); return (t) => { const w = 0.5 + 0.5 * Math.sin(TAU * (3.2 * t + 1.6 * t * t) - 1.5); return f.run(noise(), 380 + 1300 * w, 3).bp * w * w * hump(t, 1, 0.3) * 1.5; }; }],
+  rattle: [0.85, (sr) => { const f = filt(sr), g = filt(sr); return (t) => { const r = (t * (52 - 14 * t)) % 1; return f.run(noise() * Math.exp(-r * 6), 5600, 1.5).bp * hump(t, 0.6, 0.18) + g.run(noise(), 7200, 0.7).bp * hump(t - 0.5, 0.35, 0.3) * 0.5; }; }],
+  fuse: [1.1, (sr) => { const f = filt(sr); let c = 0; return (t) => { if (rnd() < 0.004) c = 1; c *= 0.985; return f.run(noise(), 4600 + 1500 * Math.sin(t * 31), 0.9).bp * (0.3 + 0.9 * c) * hump(t, 1.1, 0.08); }; }],
+  boom: [2.1, (sr) => { const f = filt(sr), g = filt(sr), h = filt(sr); let p = 0; const deb = Array.from({ length: 16 }, () => [0.25 + rnd() * 1.2, 300 + rnd() * 900, rnd() * 0.14]); return (t) => { p += (31 + 105 * Math.exp(-t * 7)) / sr; let s = Math.sin(TAU * p) * env(t, 0.003, 0.34) * 1.5 + f.run(noise(), 130 + 3800 * Math.exp(-t * 6.5), 0.7).lp * env(t, 0.002, 0.3) * 2 + g.run(noise(), 210, 0.7).lp * env(t, 0.05, 0.6) * 1.6 + h.run(noise(), 3000, 0.7).hp * env(t, 0.0005, 0.02); for (const [at, fr, a] of deb) { const u = t - at; if (u > 0 && u < 0.08) s += Math.sin(TAU * fr * u) * Math.exp(-u / 0.014) * a; } return Math.tanh(s * 1.3); }; }],
+  tornado: [3.2, (sr) => { const f = filt(sr), g = filt(sr), h = filt(sr); return (t) => { const n = noise(), w = Math.sin(TAU * 0.72 * t) + 0.5 * Math.sin(TAU * 1.9 * t); return (f.run(n, 620 + 230 * w, 9).bp * 1.2 + g.run(n, 940 + 310 * w, 11).bp * 0.7 + h.run(n, 190, 0.8).lp * (1.3 + 0.4 * Math.sin(TAU * 7 * t))) * hump(t, 3.2, 0.2); }; }],
+  sheriff: [1, () => { const N = [76, 80, 83, 88].map(hz); return (t) => { let s = 0; for (let i = 0; i < 4; i++) { const u = t - i * 0.07; if (u > 0) s += (Math.sin(TAU * N[i] * u) + 0.4 * Math.sin(TAU * N[i] * 2 * u) + 0.2 * Math.sin(TAU * N[i] * 3 * u)) * env(u, 0.002, i === 3 ? 0.3 : 0.12); } return s; }; }],
+  whistle: [1.7, (sr) => { const N = [311.1, 370, 415.3, 466.2, 622.3], ph = N.map(() => 0), f = filt(sr), g = filt(sr), len = (t) => (t < 0.42 ? hump(t, 0.42, 0.12) ** 0.4 : hump(t - 0.5, 1.2, 0.05) ** 0.45); return (t) => { const u = t < 0.46 ? t : t - 0.5, bend = 1 - 0.07 * Math.exp(-Math.max(0, u) * 22) - 0.05 * Math.max(0, t - 1.25), e = len(t); let s = 0; for (let i = 0; i < 5; i++) { ph[i] += N[i] * bend / sr; s += reed(ph[i] % 1, 5, 1.1); } return (g.run(s * 0.3, 2100, 0.7).lp + f.run(noise(), 1300, 0.8).bp * 0.35) * e; }; }],
+  chuff: [0.3, (sr) => { const f = filt(sr), g = filt(sr); return (t) => f.run(noise(), 420 + 900 * Math.exp(-t * 20), 0.8).lp * env(t, 0.012, 0.06) * 1.4 + g.run(noise(), 3100, 0.7).bp * env(t, 0.02, 0.05) * 0.35; }],
+  crash: [0.7, (sr) => { const m = modes([[143, 1, 0.12], [287, 0.6, 0.1], [611, 0.55, 0.13], [1023, 0.45, 0.12], [1779, 0.35, 0.09], [2866, 0.25, 0.06]]), f = filt(sr); return (t) => Math.tanh(m(t) + f.run(noise(), 3000 * Math.exp(-t * 6) + 300, 0.6).lp * env(t, 0.001, 0.12) * 1.3); }],
+  // Animals and people
+  neigh: [1.15, (sr) => horse(sr, 1.15, 0.62, 1.22)], whinny: [1.6, (sr) => horse(sr, 1.6, 0.5, 1)],
+  moo: [1.5, (sr) => { const f = filt(sr), g = filt(sr), h = filt(sr); let p = 0; return (t) => { const k = t / 1.5; p += (98 + 40 * Math.sin(Math.min(1, k * 1.5) * 2.2) - 28 * k + 2 * Math.sin(t * 34)) / sr; const src = reed(p % 1, 16, 0.75) * 0.6 + noise() * 0.05, open = Math.sin(clamp((k - 0.12) / 0.75, 0, 1) * Math.PI); return (f.run(src, 230 + 300 * open, 3).bp + g.run(src, 720 + 260 * open, 5).bp * 0.6 * open + h.run(src, 200, 0.7).lp * 0.5) * hump(t, 1.5, 0.14) ** 0.6; }; }],
+  crowd: [3, (sr) => { // dozens of people, each with their own whoop
+    const f = filt(sr), g = filt(sr), V = Array.from({ length: 26 }, () => ({ at: rnd() * 1.5, d: 0.5 + rnd() * 0.9, b: (rnd() < 0.5 ? 170 : 300) * (0.8 + rnd() * 0.6), up: 0.2 + rnd() * 0.6, p: rnd(), a: 0.4 + rnd() * 0.6, f: filt(sr), fr: 600 + rnd() * 800 }));
+    return (t) => { let s = 0; for (const v of V) { const u = t - v.at; if (u > 0 && u < v.d) { v.p += v.b * (1 + v.up * Math.sin(u / v.d * 2.5)) / sr; const q = v.p % 1; s += v.f.run((q < 0.3 ? 1 : -0.43) + noise() * 0.15, v.fr, 3).bp * hump(u, v.d, 0.2) * v.a; } } const n = noise(); return s * 0.36 + (f.run(n, 1150, 0.8).bp + g.run(n, 2500, 1).bp * 0.5) * hump(t, 3, 0.18) * 0.8 * (0.85 + 0.15 * Math.sin(t * 23)); }; }],
+  // Drum kit
+  kick: [0.3, (sr) => { let p = 0; const f = filt(sr); return (t) => { p += (47 + 125 * Math.exp(-t * 42)) / sr; return Math.tanh(1.5 * Math.sin(TAU * p) * env(t, 0.001, 0.085)) + f.run(noise(), 2500, 0.7).bp * env(t, 0.0005, 0.005) * 0.4; }; }],
+  snare: [0.28, (sr) => { const m = modes([[186, 0.8, 0.05], [331, 0.5, 0.035]]), f = filt(sr); return (t) => m(t) * 0.7 + f.run(noise(), 1900, 0.5).hp * env(t, 0.001, 0.055) * 0.8; }],
+  shaker: [0.09, (sr) => { const f = filt(sr); return (t) => f.run(noise(), 6400, 0.9).bp * hump(t, 0.085, 0.3); }],
+  tom: [0.5, (sr) => { let p = 0; const f = filt(sr); return (t) => { p += (82 + 70 * Math.exp(-t * 26)) / sr; return Math.sin(TAU * p) * env(t, 0.002, 0.15) + f.run(noise(), 800, 0.7).lp * env(t, 0.001, 0.02) * 0.6; }; }],
+  toll: [3, () => { const f = 164.8, m = modes([[f, 0.5, 1.5], [f * 2, 1, 1.1], [f * 2.4, 0.55, 0.8], [f * 3, 0.45, 0.6], [f * 4, 0.45, 0.45], [f * 5.4, 0.22, 0.25], [f * 6.8, 0.13, 0.13]]); return (t) => m(t) * Math.min(1, t / 0.002); }],
+};
+function horse(sr, dur, wob, pitch) { // falling, fluttering cry through two throat resonances
+  const f = filt(sr), g = filt(sr), h = filt(sr); let p = 0;
+  return (t) => { const k = t / dur, rise = Math.min(1, t / 0.13), fl = Math.sin(TAU * (9.5 * t + 1.6 * t * t)), base = (520 + 460 * rise - 560 * k ** 1.3) * pitch; p += base * (1 + 0.13 * wob * fl * Math.min(1, k * 5)) / sr; const src = Math.tanh(reed(p % 1, 9, 0.8) * 1.1) + noise() * (0.12 + 0.5 * k); return (f.run(src, 1050 * pitch, 2.2).bp + g.run(src, 2350 * pitch, 3).bp * 0.55 + h.run(src, 600, 0.7).lp * 0.3) * (1 - 0.42 * Math.min(1, k * 3) * (0.5 + 0.5 * fl)) * hump(t, dur, 0.09) ** 0.75; };
+}
+
+// Plucked string (Karplus-Strong) at midi note m. bright 0..1, damp = seconds to fall 60 dB.
+function pluck(sr, m, dur, bright, damp, pick, drive) {
+  const f = hz(m), n = Math.floor(sr * dur), out = new Float32Array(n), P = sr / f - 0.5, L = Math.floor(P), fr = P - L, line = new Float32Array(L + 2), ex = filt(sr);
+  let mean = 0; for (let i = 0; i <= L; i++) { line[i] = ex.run(noise(), 700 + bright * 7500, 0.7).lp; mean += line[i]; } mean /= L + 1; for (let i = 0; i <= L; i++) line[i] -= mean;
+  const comb = line.slice(), pk = Math.max(1, Math.floor(L * pick)); for (let i = 0; i <= L; i++) line[i] = comb[i] - comb[(i + pk) % (L + 1)];
+  const g = 10 ** (-3 / (f * damp)); let j = 0, z = 0; const N = L + 1;
+  for (let i = 0; i < n; i++) { const a = line[j], b = line[(j + 1) % N], y = a * fr + b * (1 - fr); out[i] = a; const s = g * (y * 0.5 + z * 0.5) ; z = y; line[j] = s; j = (j + 1) % N; }
+  const body = filt(sr), hp = filt(sr); let pkv = 0; for (let i = 0; i < n; i++) { let x = out[i]; x = x + body.run(x, 240, 1).bp * 0.35; x = hp.run(Math.tanh(x * drive), 60, 0.7).hp; out[i] = x * Math.min(1, i / 40, (n - i) / (sr * 0.03)); pkv = Math.max(pkv, Math.abs(out[i])); }
+  for (let i = 0; i < n; i++) out[i] /= pkv; return out;
+}
+function brass(sr, m, dur) { const f = hz(m), n = Math.floor(sr * dur), out = new Float32Array(n), H = Math.min(16, Math.floor(sr * 0.4 / f)), lp = filt(sr); let p = 0, pk = 0; for (let i = 0; i < n; i++) { const t = i / sr; p += f * (1 - 0.03 * Math.exp(-t * 55) + 0.0045 * Math.sin(TAU * 5.6 * t) * clamp(t * 4 - 0.8, 0, 1)) / sr; const e = Math.min(1, t / 0.022) * (0.78 + 0.22 * Math.exp(-t * 9)); out[i] = lp.run(reed(p % 1, H, 0.62), 500 + 3600 * e * (0.7 + 0.3 * Math.exp(-t * 14)), 0.9).lp * e * Math.min(1, (n - i) / (sr * 0.05)); pk = Math.max(pk, Math.abs(out[i])); } for (let i = 0; i < n; i++) out[i] /= pk; return out; }
+// Pitched instruments are sampled every third semitone and repitched slightly.
+const INST = {
+  twang: [(sr, m) => pluck(sr, m, 1.7, 0.95, m < 55 ? 3 : 2.1, 0.13, 1.7), 1.7], nylon: [(sr, m) => pluck(sr, m, 1.1, 0.5, 1.3, 0.24, 1), 1.1], bass: [(sr, m) => pluck(sr, m, 0.6, 0.3, 0.75, 0.2, 1.5), 0.6], muted: [(sr, m) => pluck(sr, m, 0.16, 0.75, 0.2, 0.18, 1.3), 0.16], horn: [(sr, m) => brass(sr, m, 1.5), 1.5],
+};
+
+// ---------- the songs ----------
+const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const midi = (s) => { const m = /^([A-G])([#b]?)(\d)$/.exec(s); return NOTE[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + (+m[3] + 1) * 12; };
+const CHORD = { Em: ['E2', 'E3 B3 E4 G4'], G: ['G2', 'D3 B3 D4 G4'], C: ['C2', 'E3 C4 E4 G4'], D: ['D2', 'D3 A3 D4 F#4'], Am: ['A2', 'E3 A3 C4 E4'], B7: ['B1', 'D#3 A3 B3 F#4'], F: ['F2', 'F3 A3 C4 F4'], Bm: ['B1', 'F#3 B3 D4 F#4'] };
+// Tunes: "note:sixteenths", bars split by |, r = rest. Each bar adds up to 16.
+const T = {
+  a1: 'E5:6 D5:2 B4:4 G4:4 | A4:2 B4:10 G4:2 A4:2 | C5:6 B4:2 G4:4 E4:4 | F#4:2 A4:10 A4:2 B4:2 | E5:6 F#5:2 G5:4 E5:4 | D5:4 B4:8 D5:4 | D#5:6 C5:2 B4:4 A4:4 | G4:2 F#4:2 E4:8 B3:2 D4:2',
+  a2: 'E5:6 D5:2 B4:4 G4:4 | A4:2 B4:10 G4:2 A4:2 | C5:6 B4:2 G4:4 E4:4 | F#4:2 A4:10 B4:2 D5:2 | G5:6 F#5:2 E5:4 D5:4 | F#5:4 D5:4 A4:8 | B4:2 C5:2 B4:2 A4:2 F#4:4 D#4:4 | E4:12 r:4',
+  b: 'A4:2 C5:2 E5:8 D5:2 C5:2 | B4:12 G4:2 B4:2 | D5:2 E5:2 F#5:8 E5:2 D5:2 | B4:4 D5:4 G5:8 | A5:6 G5:2 E5:4 C5:4 | G5:6 F#5:2 E5:4 B4:4 | C5:4 E5:4 G5:6 E5:2 | F#5:4 D#5:4 B4:8',
+  bLow: 'E4:2 A4:2 C5:8 B4:2 A4:2 | G4:12 E4:2 G4:2 | A4:2 C5:2 D5:8 C5:2 A4:2 | G4:4 B4:4 D5:8 | E5:6 E5:2 C5:4 A4:4 | E5:6 D5:2 B4:4 G4:4 | G4:4 C5:4 E5:6 C5:2 | D#5:4 B4:4 F#4:8',
+  riff: 'E3:2 E3:1 E3:1 G3:2 A3:2 B3:4 A3:2 G3:2 | D3:2 D3:1 D3:1 F#3:2 G3:2 A3:4 G3:2 F#3:2 | C3:2 C3:1 C3:1 E3:2 F#3:2 G3:4 F#3:2 E3:2 | B2:2 B2:1 B2:1 D#3:2 F#3:2 A3:4 F#3:2 D#3:2',
+  riff2: 'E3:2 E3:1 E3:1 G3:2 A3:2 B3:4 D4:2 B3:2 | D3:2 D3:1 D3:1 F#3:2 G3:2 A3:4 G3:2 F#3:2 | C3:2 C3:1 C3:1 E3:2 F#3:2 G3:4 F#3:2 E3:2 | B2:1 B2:1 D#3:1 D#3:1 F#3:1 F#3:1 A3:1 A3:1 B3:2 B3:2 D#4:2 F#4:2',
+  call: 'B5:12 A5:2 G5:2 | A5:16 | G5:8 E5:6 F#5:2 | D#5:16',
+  m1: 'r:4 E5:6 D5:2 B4:4 | G4:4 B4:12 | r:4 D5:6 B4:2 A4:4 | B4:16 | r:4 C5:6 B4:2 G4:4 | D5:4 B4:12 | A4:4 B4:4 D#5:4 F#5:4 | E5:16',
+  m2: 'G5:8 F#5:4 E5:4 | D5:4 B4:12 | C5:8 B4:4 A4:4 | B4:16 | C5:6 D5:2 E5:4 G5:4 | D5:4 B4:12 | C5:4 B4:4 A4:4 F#4:4 | E4:16',
+  win: 'D5:2 D5:1 D5:1 G5:4 B5:4 A5:2 G5:2 | E5:2 G5:2 C6:8 B5:2 A5:2 | B5:4 G5:4 A5:4 F#5:4 | G5:12 r:4',
+  winLow: 'B4:2 B4:1 B4:1 D5:4 G5:4 F#5:2 D5:2 | C5:2 E5:2 G5:8 G5:2 F#5:2 | G5:4 D5:4 F#5:4 D5:4 | B4:12 r:4',
+  stroll: 'B4:4 D5:6 E5:2 D5:4 | C5:4 E5:12 | A4:4 D5:6 E5:2 F#5:4 | G5:4 D5:12 | E5:4 G5:6 E5:2 C5:4 | D5:4 B4:12 | A4:4 B4:4 C5:4 A4:4 | G4:12 r:4',
+};
+const A1 = 'Em Em C D Em G B7 Em', A2 = 'Em Em C D G D B7 Em', B = 'Am Em D G Am Em C B7', C1 = 'Em D C B7';
+const race = [
+  { ch: A1, beat: 'gallop', tune: [['twang', 'a1', 1]], strum: 1, toll: 1 },
+  { ch: A2, beat: 'gallop', tune: [['twang', 'a2', 0.9], ['whistle', 'a2', 0.75, 12]], strum: 1, whip: 1, stabs: 1 },
+  { ch: B, beat: 'drive', tune: [['horn', 'b', 0.8], ['horn', 'bLow', 0.5]], strum: 1, whip: 1 },
+  { ch: C1, beat: 'toms', tune: [['twang', 'riff', 1]], toll: 1 },
+  { ch: C1, beat: 'build', tune: [['twang', 'riff2', 1], ['whistle', 'call', 0.9]] },
+];
+const SONGS = {
+  race: { bpm: 150, up: 0, vol: 0.46, parts: race },
+  final: { bpm: 170, up: 2, vol: 0.5, parts: [race[1], { ...race[2] }, race[4], { ...race[0], whip: 1, stabs: 1 }] },
+  menu: { bpm: 92, up: 0, vol: 0.85, parts: [{ ch: 'Em G D Em C G B7 Em', beat: 'camp', arp: 1, toll: 1, tune: [['whistle', 'm1', 0.9]] }, { ch: 'Em G C Em C G B7 Em', beat: 'camp', arp: 1, tune: [['twang', 'm2', 0.62, -12], ['whistle', 'm2', 0.3]] }] },
+  results: { bpm: 126, up: 0, vol: 0.6, loopFrom: 1, parts: [{ ch: 'G C D G', beat: 'drive', strum: 1, whip: 1, tune: [['horn', 'win', 0.85], ['horn', 'winLow', 0.55]] }, { ch: 'G C D G C G D G', beat: 'trot', arp: 1, tune: [['whistle', 'stroll', 0.6], ['twang', 'stroll', 0.5, -12]] }] },
+};
+const BEATS = { // 16 steps a bar: x hit, o soft
+  gallop: { kick: 'x...x...x...x...', snare: '..oo..xo..oo..xo', shaker: 'x.oox.oox.oox.oo', bass: 'x.xxx.xxx.xxx.xx' },
+  drive: { kick: 'x..xx...x..xx...', snare: '....x..o....x.oo', shaker: 'xoxoxoxoxoxoxoxo', bass: 'x.xxx.xxx.xxx.xx' },
+  toms: { kick: 'x.......x.......', tom: '..xx..x...xx..xx', shaker: '....x.......x...', bass: 'x.......x.......' },
+  build: { kick: 'x...x...x...x...', tom: '..xx..x...xx..x.', snare: 'o.o.o.o.o.o.x.x.', bass: 'x.xxx.xxx.xxx.xx' },
+  camp: { kick: 'o.......o.......', shaker: '..o...o...o...oo', bass: 'x.....o.x.......' },
+  trot: { kick: 'x.......x.......', snare: '....o.......o...', shaker: 'x.o.x.o.x.o.x.o.', bass: 'x.......x.......' },
+};
+const compiled = {};
+function compile(name) { // -> sections of { step: [[instrument, midi, velocity, sixteenths], ...] }
+  if (compiled[name]) return compiled[name];
+  const S = SONGS[name];
+  return (compiled[name] = S.parts.map((p, pi) => {
+    const ch = p.ch.split(' '), len = ch.length * 16, at = Array.from({ length: len }, () => []), b = BEATS[p.beat], add = (s, ...e) => { if (at[s]) at[s].push(e); };
+    ch.forEach((c, bar) => {
+      const [root, notes] = CHORD[c], R = midi(root), V = notes.split(' ').map(midi), o = bar * 16, last = bar === ch.length - 1;
+      for (let s = 0; s < 16; s++) {
+        for (const d of ['kick', 'snare', 'shaker', 'tom']) { const h = b[d]?.[s]; if (h === 'x' || h === 'o') add(o + s, d, 0, (h === 'x' ? 1 : 0.42) * (d === 'tom' ? 0.8 + 0.2 * (s % 3) : 1), 1); }
+        if ('xo'.includes(b.bass[s])) { const fifth = s >= 12 && s < 14 ? 7 : 0; let m = R + (p.beat === 'gallop' || p.beat === 'drive' ? fifth : s >= 8 && p.beat === 'trot' ? 7 : 0); if (m < 35) m += 0; add(o + s, 'bass', m, s % 4 === 0 ? 1 : 0.68, 2); }
+        if (p.strum && s % 4 !== 0 && s % 4 !== 1) V.slice(1).forEach((m, k) => add(o + s, 'muted', m, s % 4 === 2 ? 0.5 : 0.34, 1, k * 0.006)); // the "chk-a" answering the bass
+        if (p.arp && s % 2 === 0) add(o + s, 'nylon', V[[0, 1, 2, 3, 2, 1, 2, 3][s / 2]] , s === 0 ? 0.9 : 0.58, 4);
+      }
+      if (p.stabs && bar % 2 === 1) V.slice(1).forEach((m) => { add(o + 10, 'horn', m, 0.34, 1); add(o + 12, 'horn', m, 0.46, 2); });
+      if (p.whip && (bar % 4 === 3 || p.beat === 'drive' && bar % 2)) add(o + 12, 'whip', 0, 0.8, 1);
+      if (last && (p.beat === 'gallop' || p.beat === 'drive')) for (let s = 8; s < 16; s++) add(o + s, s < 12 ? 'snare' : 'tom', 0, 0.45 + (s - 8) * 0.07, 1);
+      if (last && p.beat === 'build') for (let s = 0; s < 16; s++) add(o + s, 'snare', 0, 0.25 + s * 0.045, 1);
+      if (p.toll && bar === 0) add(o, 'toll', 0, 0.7, 16);
+    });
+    for (const [inst, key, vel, shift = 0] of p.tune) { let s = 0; const seq = T[key].replace(/\|/g, ' ').trim().split(/\s+/); while (s < len) for (const n of seq) { const [nm, d] = n.split(':'); if (nm !== 'r') add(s, inst, midi(nm) + shift, vel * (s % 16 === 0 ? 1 : 0.88), +d); s += +d; } if (s !== len) console.warn(`tune ${key} is ${s} of ${len} steps`); }
+    return at;
+  }));
+}
+
+// How loud each effect sits. Everything in the bank is peak-normalised first.
+const VOL = { dirt: 0.3, dirt2: 0.3, wood: 0.32, scrub: 0.3, stumble: 0.6, hop: 0.2, jump: 0.34, land: 0.55, whoosh: 0.44, gust: 0.24, bump: 0.45, clash: 0.36, barrel: 0.5, crate: 0.45, bell: 0.42, cross: 0.32, ding: 0.32, tick: 0.2, spark: 0.26, ping: 0.4, crunch: 0.4, poof: 0.3, whip: 0.55, lasso: 0.42, rattle: 0.36, fuse: 0.26, boom: 0.85, tornado: 0.5, sheriff: 0.36, whistle: 0.42, chuff: 0.4, crash: 0.6, neigh: 0.4, whinny: 0.38, moo: 0.42, crowd: 0.36 };
+const MIX = { kick: 0.3, snare: 0.5, shaker: 0.2, tom: 0.26, whip: 0.36, toll: 0.2, twang: 0.6, nylon: 0.46, bass: 0.27, muted: 0.36, horn: 0.8, whistle: 0.24 };
+const MAX_VOICES = 44, HOOF_RIDERS = 3;
+
+export class Sound {
+  constructor({ ctx } = {}) { this.ctx = null; this.buffers = new Map(); this.voices = []; this.songName = null; this._muted = false; this.riders = []; this.held = {}; this.waiting = undefined; this.lastFrame = -1; if (ctx) this.build(ctx); else { try { this._muted = localStorage.getItem('ddd-muted') === '1'; } catch {} } }
+  now() { return this.t0 ?? this.ctx.currentTime; }
+
+  unlock() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      try { this.build(new AC({ latencyHint: 'interactive' })); } catch { return; }
+      const wake = () => { if (this.ctx.state !== 'running' && !document.hidden) this.ctx.resume().catch(() => {}); };
+      document.addEventListener('visibilitychange', wake); for (const e of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(e, wake, { passive: true });
+      this.timer = setInterval(() => this.tick(), 60); this.warm();
+      if (this.waiting !== undefined) { const m = this.waiting; this.waiting = undefined; this.music(m); }
+    }
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+  }
+  // Compute buffers a few at a time so nothing stutters the first time it is heard.
+  warm() {
+    const jobs = [...['tick', 'bell', 'dirt', 'dirt2', 'whoosh', 'hop', 'grind'].map((n) => () => this.buf(n)), ...['bass', 'nylon', 'twang', 'muted'].flatMap((i) => ({ bass: [30, 48], nylon: [48, 72], twang: [42, 84], muted: [54, 72] }[i]).reduce((a, b) => { const o = []; for (let m = a; m <= b; m += 3) o.push(() => this.sample(i, m)); return o; })), ...Object.keys(BANK).map((n) => () => this.buf(n)), ...Array.from({ length: 12 }, (_, k) => () => this.sample('horn', 54 + k * 3))];
+    const go = () => { const end = performance.now() + 7; while (jobs.length && performance.now() < end) jobs.shift()(); if (jobs.length) setTimeout(go, 20); }; setTimeout(go, 30);
+  }
+  build(ctx) {
+    this.ctx = ctx; const g = (v, to) => { const n = ctx.createGain(); n.gain.value = v; if (to) n.connect(to); return n; };
+    // limiter -> gentle ceiling, so eight riders and a dynamite blast never clip
+    const ceil = ctx.createWaveShaper(), c = new Float32Array(2049); for (let i = 0; i < 2049; i++) { const x = (i / 1024 - 1) * 2, a = Math.abs(x); c[i] = Math.sign(x) * (a < 0.7 ? a : 0.7 + 0.25 * Math.tanh((a - 0.7) / 0.25)); } ceil.curve = c;
+    const pre = g(0.5, ceil), lim = ctx.createDynamicsCompressor(); lim.threshold.value = -11; lim.knee.value = 8; lim.ratio.value = 14; lim.attack.value = 0.002; lim.release.value = 0.16; lim.connect(pre); this.out = g(1, ctx.destination); ceil.connect(this.out);
+    this.master = g(this._muted ? 0 : 0.8, lim); this.sfx = g(1, this.master); this.duck = g(1, this.master); this.verbIn = g(1);
+    const len = Math.floor(ctx.sampleRate * 1.5), ir = ctx.createBuffer(2, len, ctx.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch), f = filt(ctx.sampleRate); for (let i = 0; i < len; i++) { const t = i / ctx.sampleRate; d[i] = f.run(noise(), 4200 * Math.exp(-t * 1.6) + 400, 0.7).lp * Math.exp(-t * 4.2) * (t < 0.012 ? 0 : 1); } }
+    const verb = ctx.createConvolver(); verb.buffer = ir; this.verbIn.connect(verb); const vo = g(0.5, this.master); verb.connect(vo); this.vduck = vo; this.sfxVerb = g(0.16, this.verbIn); this.sfx.connect(this.sfxVerb);
+    this.pans = Array.from({ length: 8 }, (_, i) => { const p = ctx.createStereoPanner(); p.pan.value = [0, -0.35, 0.35, -0.6, 0.6, -0.2, 0.2, 0.5][i]; p.connect(this.sfx); return p; });
+  }
+  buf(name) { let b = this.buffers.get(name); if (b) return b; const sr = this.ctx.sampleRate, [dur, make] = BANK[name], f = make(sr), n = Math.floor(sr * dur), a = new Float32Array(n); let pk = 1e-6; for (let i = 0; i < n; i++) { a[i] = f(i / sr, i); if (!Number.isFinite(a[i])) a[i] = 0; pk = Math.max(pk, Math.abs(a[i])); } const fade = name === 'grind' || name === 'stampede' ? 0 : Math.min(n / 4, sr * 0.012); for (let i = 0; i < n; i++) a[i] *= (fade ? Math.min(1, (n - i) / fade) : 1) / pk; if (!fade) { const x = Math.floor(sr * 0.06); for (let i = 0; i < x; i++) { const k = i / x; a[n - x + i] = a[n - x + i] * (1 - k) + a[i] * k; } } return this.store(name, fade ? a : a.subarray(Math.floor(sr * 0.06))); }
+  sample(inst, m) { const base = 30 + Math.round((m - 30) / 3) * 3, key = inst + base, b = this.buffers.get(key) || this.store(key, INST[inst][0](this.ctx.sampleRate, base)); return [b, 2 ** ((m - base) / 12)]; }
+  store(k, a) { const b = this.ctx.createBuffer(1, a.length, this.ctx.sampleRate); b.getChannelData(0).set(a); this.buffers.set(k, b); return b; }
+
+  get muted() { return this._muted; }
+  set muted(v) { this._muted = !!v; try { localStorage.setItem('ddd-muted', v ? '1' : '0'); } catch {} if (this.ctx) this.master.gain.setTargetAtTime(v ? 0 : 0.8, this.now(), 0.03); }
+
+  // Play a bank sound. Quiet sounds give way first when things get busy.
+  play(name, gain = 1, rate = 1, delay = 0, to = this.sfx) {
+    const v = gain * (VOL[name] ?? 0.4); if (!this.ctx || this._muted || v < 0.004 || (this.ctx.state === 'suspended' && this.t0 === undefined)) return null;
+    const now = this.now(), t = now + delay; this.voices = this.voices.filter((e) => e > now); if (this.voices.length > MAX_VOICES || (this.voices.length > MAX_VOICES * 0.65 && v < 0.08)) return null;
+    const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = this.buf(name); s.playbackRate.value = rate; g.gain.value = v; s.connect(g); g.connect(to); s.start(t); this.voices.push(t + s.buffer.duration / rate); return { s, g };
+  }
+  note(inst, m, gain, delay = 0, dur = 0.4, to = this.sfx) { if (!this.ctx || this._muted || (this.ctx.state === 'suspended' && this.t0 === undefined)) return; this.noteAt(inst, m, gain, this.now() + delay, dur, to); }
+  noteAt(inst, m, gain, t, dur, to, rel = 0.05) { const [b, rate] = this.sample(inst, m), s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.setValueAtTime(gain, t); g.gain.setValueAtTime(gain, t + dur); g.gain.setTargetAtTime(0, t + dur, rel); s.connect(g); g.connect(to); s.start(t); s.stop(t + dur + rel * 7); }
+  dip(depth = 0.4, hold = 0.35) { const t = this.now(); if (!this.duck) return; this.duck.gain.cancelScheduledValues(t); this.duck.gain.setTargetAtTime(depth, t, 0.02); this.duck.gain.setTargetAtTime(1, t + hold, 0.35); }
+
+  // ---------- game events ----------
+  event(e, gain = 1) {
+    if (!this.ctx || !e) return; const g = clamp(gain, 0, 1), v = 0.94 + rnd() * 0.12, P = (n, a = 1, r = 1, d = 0) => this.play(n, g * a, r * v, d), i = e.i;
+    switch (e.type) {
+      case 'count': if (e.n === 3) this.held = {}; this.play('bell', g, 0.75); this.play('tom', g * 0.5, 1); break;
+      case 'go': this.play('bell', g, 1.12); this.play('bell', g * 0.8, 1.5, 0.05); P('whip', 1, 1, 0.02); P('crowd', 0.9); P('whinny', 0.6, 1, 0.12); break;
+      case 'boost': { const lv = e.lv || 1; if (e.k === 'slide') { P('whoosh', 0.6 + lv * 0.18, 0.85 + lv * 0.12); P('whip', 0.25 + lv * 0.2, 1.1); if (lv === 3) P('neigh', 0.4, 1.15, 0.08); } else if (e.k === 'start') { P('whoosh', 1.1, 0.9); P('neigh', 0.7, 1.1); } else if (e.k === 'carrot') { P('crunch', 1); P('whoosh', 1, 1, 0.07); } else if (e.k === 'sling') { P('whip', 0.9); P('whoosh', 0.9, 1.15, 0.12); } else if (e.k === 'trick') { P('whoosh', 0.8, 1.15); P('ding', 0.5, 0.85); } else if (e.k === 'clear') P('whoosh', 0.45, 1.35); else if (e.k === 'draft') { P('gust', 1); P('whoosh', 0.5, 1.2, 0.1); } else P('whoosh', 0.8, 1.05); break; }
+      case 'charge': this.play('spark', g * (0.7 + e.lv * 0.2), [1, 0.89, 1.19, 1.5][e.lv] || 1); break;
+      case 'hop': P('hop'); break;
+      case 'jump': P('jump'); break;
+      case 'land': P('land'); break;
+      case 'trick': if (g > 0.4) { [79, 83, 86, 91].forEach((m, k) => this.note('nylon', m, 0.2 * g, k * 0.045, 0.12)); } P('gust', 0.6, 1.3); break;
+      case 'bump': P('bump', clamp((e.v || 15) / 22, 0.25, 1)); break;
+      case 'clash': P('clash', clamp((e.v || 6) / 11, 0.25, 1)); break;
+      case 'box': P('crate'); if (g >= 0.6 && !this.held[i]) { this.held[i] = -1; for (let k = 0, t = 0.05; k < 13; k++, t += 0.055 + k * 0.007) this.play('tick', g * 0.8, 0.8 + (k % 4) * 0.12, t); } break;
+      case 'item': this.held[i] = ITEMS[e.item]?.n || 1; if (g >= 0.5) [71, 76, 80, 83].forEach((m, k) => this.note('twang', m, 0.15 * g, k * 0.06, 0.16)); break;
+      case 'use': { const id = ITEMS[e.item]?.id; if (this.held[i] > 0) this.held[i]--;
+        if (id === 'snake') P('rattle'); else if (id === 'tumbleweed') { P('gust', 1.2, 0.8); P('scrub', 1.2, 0.8, 0.03); } else if (id === 'horseshoe') { P('gust', 1, 1.5); P('ping', 0.6, 1.1); } else if (id === 'dynamite') { P('fuse'); P('hop', 1, 0.8); } else if (id === 'lasso') { P('lasso'); P('whip', 0.8, 1, 0.42); } else if (id === 'star') { P('sheriff', 1.1); P('whinny', 0.4, 1.1, 0.2); } else if (id === 'devil') P('tornado', 1.1); else if (id === 'train') { this.play('whistle', g); P('chuff', 1, 0.8); P('chuff', 1, 0.9, 0.24); P('chuff', 1, 1, 0.44); } break; }
+      case 'nope': if (g > 0.4) { this.note('muted', 52, 0.35 * g); this.note('muted', 51, 0.35 * g, 0.11); } break;
+      case 'hit': { const k = e.k; if (k === 'snake') P('rattle', 0.9, 1.25); else if (k === 'tumble') { P('crate', 0.6, 1.2); P('scrub', 1.4, 0.7); } else if (k === 'shoe') P('ping', 1, 0.75); else if (k === 'devil') P('tornado', 0.9, 1.4); else if (k === 'cow') { P('moo', 1, 1.15, 0.1); P('bump', 1, 0.8); } else if (k === 'train' || k === 'cart' || k === 'ram') { P('crash', 1, k === 'cart' ? 1.25 : 0.9); if (k === 'train') this.play('whistle', g * 0.7, 1); } P('land', 0.7, 0.9); P('neigh', 0.95, 1, 0.05); if (g > 0.55) this.dip(0.45, 0.5); break; }
+      case 'block': P('ping', 1); P('poof', 0.7); break;
+      case 'boom': P('boom'); if (g > 0.35) this.dip(0.3, 0.6); break;
+      case 'poof': P('poof'); break;
+      case 'stumble': P('stumble'); break;
+      case 'clear': this.play('ding', g * 0.7, 0.75); break;
+      case 'apex': this.play('ding', g, 1); break; case 'kick': P('whip'); break; case 'barrel': P('barrel'); break;
+      case 'buck': P('whinny', 1.1, 0.95); P('stumble', 0.6); break;
+      case 'lap': if (g < 0.5) break; this.play('bell', g * 0.7, 1.12); if (e.last) { this.play('bell', g * 0.7, 1.12, 0.17); this.play('bell', g * 0.7, 1.5, 0.34); [66, 71, 74, 78].forEach((m) => { this.note('horn', m, 0.13 * g, 0, 0.12); this.note('horn', m, 0.13 * g, 0.17, 0.12); this.note('horn', m + 1, 0.16 * g, 0.34, 0.6); }); this.dip(0.35, 0.7); } else [64, 67, 71, 76].forEach((m, k) => this.note('twang', m, 0.17 * g, k * 0.07, 0.2)); break;
+      case 'finish': { if (g < 0.5) break; const win = e.place === 1, top = e.place <= 3; P('crowd', win ? 1.2 : top ? 0.9 : 0.5); this.dip(0.15, win ? 2 : 1.3); const seq = win ? [[67, 0, 0.1], [67, 0.13, 0.1], [67, 0.26, 0.1], [72, 0.39, 0.3], [71, 0.78, 0.1], [74, 0.91, 0.12], [79, 1.05, 0.95]] : top ? [[67, 0, 0.1], [71, 0.14, 0.12], [74, 0.29, 0.7]] : [[69, 0, 0.16], [67, 0.2, 0.16], [62, 0.4, 0.5]]; for (const [m, t, d] of seq) { this.note('horn', m, 0.24 * g, t, d); this.note('horn', m - (m === 72 ? 5 : 4) + (m === 79 ? -1 : 0), 0.17 * g, t, d); this.note('horn', m - 12, 0.15 * g, t, d); } if (win) { P('whip', 1, 1, 0.9); P('whinny', 0.6, 1, 1.3); } break; }
+    }
+  }
+
+  // ---------- continuous sound, called every rendered frame ----------
+  frame({ riders = [], hazards = [] } = {}) {
+    if (!this.ctx || this._muted || (this.ctx.state !== 'running' && this.t0 === undefined)) return; const now = this.now(), dt = clamp(now - this.lastFrame, 0, 0.1); this.lastFrame = now;
+    const order = riders.map((r, i) => i).sort((a, b) => riders[b].gain - riders[a].gain), near = new Set(order.slice(0, HOOF_RIDERS)); let herd = 0;
+    riders.forEach((r, i) => {
+      const st = this.riders[i] || (this.riders[i] = { next: 0, beat: 0, chuff: 0, star: 0, n: 0 }), sp = r.speed || 0, vol = clamp(r.gain, 0, 1), pan = this.pans[i % 8];
+      if (r.train) { if (now >= st.chuff) { st.chuff = now + 0.15; this.play('chuff', vol * (st.n++ % 4 ? 0.65 : 1), 0.95 + rnd() * 0.1, 0, pan); } }
+      else if (near.has(i) && sp > 2 && !r.air) { // four-beat gallop: ba-da-dum .. dum, locked to stride length
+        if (st.next < now - 0.1) st.next = now; const stride = sp < 9 ? 0.62 : 1 / (1.35 + sp * 0.037), gaps = sp < 9 ? [0.25, 0.25, 0.25, 0.25] : [0.17, 0.17, 0.21, 0.45], amp = [0.62, 0.78, 1, 0.85];
+        while (st.next < now + 0.05) { const b = st.beat++ & 3, name = r.surface === 'wood' ? 'wood' : r.surface === 'scrub' ? 'scrub' : b & 1 ? 'dirt' : 'dirt2'; this.play(name, vol * amp[b] * (0.55 + 0.45 * Math.min(1, sp / 30)) * (r.boost ? 1.15 : 1), (0.9 + rnd() * 0.14) * [1, 1.08, 0.92, 1.02][b], Math.max(0, st.next - now), pan); st.next += stride * gaps[b]; }
+      } else st.next = now;
+      if (!near.has(i) && sp > 8 && !r.air) herd += vol * 0.35;
+      if (r.star && now >= st.star) { st.star = now + 0.1; const m = [76, 80, 83, 88, 92, 88, 83, 80][st.n++ & 7]; if (vol > 0.4) this.noteAt('nylon', m, 0.1 * vol, now, 0.08, pan); }
+      const on = r.drift && !r.air && sp > 5; if (on && vol > 0.08 || st.skid) this.skid(st, on ? vol : 0, r.level || 0, now, pan);
+    });
+    if (herd > 0.02 || this.herd) { this.herd ||= this.loop('stampede', this.sfx, 'lowpass', 900); this.herd.g.gain.setTargetAtTime(Math.min(0.42, herd), now, 0.12); }
+    const top = riders[order[0]], wind = top ? clamp((top.speed - 24) / 30, 0, 1) * clamp(top.gain, 0, 1) * (top.air ? 1.5 : 1) : 0;
+    if (wind > 0.02 || this.wind) { this.wind ||= this.loop('grind', this.sfx, 'bandpass', 600); this.wind.g.gain.setTargetAtTime(wind * 0.055, now, 0.15); this.wind.f.frequency.setTargetAtTime(420 + wind * 700, now, 0.2); }
+    hazards.forEach((h, k) => {
+      const st = (this.haz ||= {})[k] || (this.haz[k] = { bell: 0, chuff: 0, moo: now + 0.5 + rnd() * 2, clank: 0, n: 0 }), g = clamp(h.gain, 0, 1); if (g < 0.03) return;
+      if (h.type === 'train') { const run = h.running ?? (h.warn < 0.9 && h.warn > -4.5); if ((h.warn < 3.6 || run) && now >= st.bell) { st.bell = now + 0.3; this.play('cross', g * 0.9, st.n++ & 1 ? 1 : 0.94); } if (run && now >= st.chuff) { if (!st.run) { st.run = 1; this.play('whistle', g * 0.95); } st.chuff = now + 0.125; this.play('chuff', g, 0.8 + rnd() * 0.08); } if (!run) st.run = 0; }
+      else if ((h.type === 'cows' || h.type === 'cow') && now >= st.moo) { st.moo = now + 2 + rnd() * 3.5; this.play('moo', g * 0.8, 0.88 + rnd() * 0.24); }
+      else if ((h.type === 'carts' || h.type === 'cart') && now >= st.clank) { st.clank = now + (st.n++ & 1 ? 0.3 : 0.09); this.play('cross', g * 0.35, 0.42 + rnd() * 0.05); this.play('chuff', g * 0.3, 0.6); }
+    });
+  }
+  loop(name, to, type, freq) { const s = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain(); s.buffer = this.buf(name); s.loop = true; f.type = type; f.frequency.value = freq; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(to); s.start(this.now(), rnd()); return { s, f, g }; }
+  skid(st, vol, level, now, to) { // grinding dirt that climbs in pitch and bite with slide level
+    if (vol > 0) { st.skid ||= this.loop('grind', to, 'bandpass', 500); st.idle = now; } const k = st.skid; k.f.Q.value = 0.8 + level * 0.5; k.f.frequency.setTargetAtTime([520, 850, 1400, 2200][level] * (1 + 0.08 * Math.sin(now * 29)), now, 0.06); k.s.playbackRate.setTargetAtTime(0.75 + level * 0.18, now, 0.06); k.g.gain.setTargetAtTime(vol * (0.3 + level * 0.07), now, vol > 0 ? 0.04 : 0.05);
+    if (!vol && now - st.idle > 0.6) { k.s.stop(now); st.skid = null; }
+  }
+  quiet() { const t = this.now(); for (const st of this.riders) if (st?.skid) { st.skid.g.gain.setTargetAtTime(0, t, 0.05); st.skid.s.stop(t + 0.4); st.skid = null; } for (const k of ['herd', 'wind']) if (this[k]) { this[k].g.gain.setTargetAtTime(0, t, 0.08); this[k].s.stop(t + 0.6); this[k] = null; } }
+
+  ui(k) { if (!this.ctx) return; if (k === 'tap') this.play('tick', 1.3, 0.8); else if (k === 'join') { this.play('whinny', 0.7, 1.1); [64, 71, 76].forEach((m, j) => this.note('twang', m, 0.2, j * 0.07, 0.3)); } else if (k === 'ready') { this.play('whip', 0.5, 1.1); [71, 76].forEach((m, j) => this.note('twang', m, 0.22, j * 0.09, 0.3)); } else if (k === 'back') { [67, 64].forEach((m, j) => this.note('muted', m, 0.3, j * 0.08)); } }
+
+  // ---------- music ----------
+  music(name) {
+    if (!this.ctx) { this.waiting = name; return; } if (name === this.songName) return; const t = this.now();
+    if (this.song) { const b = this.song.bus; b.gain.cancelScheduledValues(t); b.gain.setTargetAtTime(0, t, name === 'final' ? 0.05 : 0.14); setTimeout(() => b.disconnect(), 2500); this.song = null; }
+    this.songName = name; const S = SONGS[name]; if (!S) return;
+    const bus = this.ctx.createGain(); bus.gain.value = S.vol; bus.connect(this.duck);
+    const wet = this.ctx.createGain(); wet.gain.value = 0.55; wet.connect(bus); const send = this.ctx.createGain(); send.gain.value = 0.32; wet.connect(send); const sg = this.ctx.createGain(); sg.gain.value = S.vol; send.connect(sg); sg.connect(this.verbIn);
+    const twang = this.ctx.createGain(); twang.connect(wet); const d = this.ctx.createDelay(0.5), fb = this.ctx.createGain(), lfo = this.ctx.createOscillator(), depth = this.ctx.createGain(); d.delayTime.value = 45 / S.bpm / 2; fb.gain.value = 0.24; twang.connect(d); d.connect(fb); fb.connect(wet); twang.gain.value = 1.5; lfo.frequency.value = S.bpm / 15 * 0.5; depth.gain.value = 0.28; lfo.connect(depth); depth.connect(twang.gain); lfo.start(t);
+    const pans = {}; for (const [k, p] of [['muted', 0.4], ['nylon', -0.3], ['shaker', 0.5], ['horn', 0.22], ['whip', -0.45], ['tom', -0.2]]) { const n = this.ctx.createStereoPanner(); n.pan.value = p; n.connect(k === 'horn' || k === 'whip' || k === 'nylon' ? wet : bus); pans[k] = n; }
+    this.song = { S, parts: compile(name), bus, wet, twang, lfo, pans, part: 0, step: 0, t: t + 0.09, six: 15 / S.bpm }; this.fill();
+  }
+  tick() { if (this.ctx.state !== 'running') return; const now = this.now(); if (this.lastFrame > 0 && now - this.lastFrame > 0.35) { this.quiet(); this.lastFrame = -1; } this.fill(); }
+  fill(until) { // queue notes a little ahead; further ahead when the tab is hidden and timers slow down
+    const s = this.song; if (!s) return; const now = this.now(), ahead = until ?? now + (typeof document !== 'undefined' && document.hidden ? 1.6 : 0.28); if (until === undefined && s.t < now - 0.02) { const miss = Math.ceil((now + 0.03 - s.t) / s.six); for (let k = 0; k < miss; k++) this.advance(s); s.t += miss * s.six; }
+    while (s.t < ahead) { for (const n of s.parts[s.part][s.step]) this.playNote(s, n); this.advance(s); s.t += s.six; }
+  }
+  advance(s) { if (++s.step >= s.parts[s.part].length) { s.step = 0; if (++s.part >= s.parts.length) s.part = s.S.loopFrom || 0; } }
+  playNote(s, [inst, m, vel, len, late = 0]) {
+    if (this._muted) return; const t = Math.max(this.now(), s.t + late + (INST[inst] ? rnd() * 0.004 : 0)), g = vel * MIX[inst], d = len * s.six, up = s.S.up;
+    if (inst === 'whistle') return this.pucker(s, m + up, g, t, d);
+    if (INST[inst]) return this.noteAt(inst, m + up, g, t, inst === 'twang' ? d * 1.15 : inst === 'bass' ? s.six * 1.7 : inst === 'horn' ? d * 0.86 : d, inst === 'twang' ? s.twang : s.pans[inst] || s.bus, inst === 'twang' ? 0.09 : 0.035);
+    const b = this.ctx.createBufferSource(), n = this.ctx.createGain(), lead = inst === 'whip' ? 0.15 : 0; b.buffer = this.buf(inst); b.playbackRate.value = inst === 'toll' ? 2 ** (up / 12) : inst === 'tom' ? [1, 0.84, 1.19][s.step % 3] : 1; n.gain.value = g; b.connect(n); n.connect(inst === 'toll' ? s.wet : s.pans[inst] || s.bus); b.start(Math.max(this.now(), t - lead));
+  }
+  pucker(s, m, g, t, d) { // whistler: near-pure tone, scooped attack, late vibrato, a little breath
+    const c = this.ctx, o = c.createOscillator(), h = c.createOscillator(), hg = c.createGain(), v = c.createOscillator(), vg = c.createGain(), a = c.createGain(), f = hz(m); o.frequency.setValueAtTime(f * 0.94, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.06); h.frequency.setValueAtTime(f * 1.88, t); h.frequency.exponentialRampToValueAtTime(f * 2, t + 0.06); hg.gain.value = 0.07; v.frequency.value = 5.7; vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(f * 0.013, t + Math.min(0.45, d)); v.connect(vg); vg.connect(o.frequency);
+    a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(g, t + 0.045); a.gain.setValueAtTime(g, t + Math.max(0.05, d * 0.86)); a.gain.linearRampToValueAtTime(0, t + d + 0.05); o.connect(a); h.connect(hg); hg.connect(a); a.connect(s.wet); for (const n of [o, h, v]) { n.start(t); n.stop(t + d + 0.07); }
+  }
+}
+export const _test = { BANK, SONGS, VOL, compile };

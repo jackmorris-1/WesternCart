@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>net check</title><script type="module">
+import { Session } from '/js/host/session.js'; import { Client } from '/js/play/client.js';
+const q = new URLSearchParams(location.search);
+if (q.has('host')) { const s = window.s = new Session({ attract: false }); s.openLobby({ party: true }); let l = performance.now(); (function f(n) { s.frame((n - l) / 1000); l = n; requestAnimationFrame(f); })(l); }
+else window.c = new Client({ code: q.get('code'), name: q.get('name'), seat: q.get('seat') });
+</script>

@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>Horse bench</title><style>body{margin:0}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js"}}</script>
+<script type="module">
+// ?mode=cycle (8 points of one stride) | poses | props   &cam=side|rear|q  &look=0 &speed=36 &f=frames into a move
+import * as THREE from 'three'; import { createHorse } from '/js/render/horse.js'; import * as P from '/js/render/props.js';
+const q = new URLSearchParams(location.search), mode = q.get('mode') || 'cycle', cam = q.get('cam') || 'rear', look = +(q.get('look') || 0), speed = +(q.get('speed') || 36), f = +(q.get('f') || 20);
+const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); R.setSize(innerWidth, innerHeight); R.toneMapping = THREE.ACESFilmicToneMapping; R.shadowMap.enabled = true; document.body.append(R.domElement);
+const S = new THREE.Scene(); S.background = new THREE.Color('#e9b98a'); S.add(new THREE.HemisphereLight('#ffe9d0', '#8a5a3a', 1.6)); const sun = new THREE.DirectionalLight('#fff0d8', 3.2); sun.position.set(-7, 10, -6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16 }); sun.shadow.normalBias = 0.03; S.add(sun);
+const gnd = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: '#b9763f', roughness: 1 })); gnd.rotation.x = -Math.PI / 2; gnd.receiveShadow = true; S.add(gnd);
+const C = new THREE.PerspectiveCamera(50, 1, 0.1, 300), base = (o) => ({ speed, steer: 0, drift: 0, level: 0, boost: false, air: 0, trick: 0, spinT: 0, spinK: 0, stumbT: 0, starT: 0, trainT: 0, roped: 0, lasso: false, finished: false, place: 1, time: 0, ...o });
+const cells = []; const after = (fn) => (i) => (i < 60 ? base() : base(fn((i - 60) / 60)));
+if (mode === 'props') { const put = (o, x, z, y = 0.5, h = 0, a = []) => { (o.group || o).position.set(x, h, z); (o.group || o).rotation.y = y; for (let k = 0; k < 20; k++) o.animate(...a, 0.03); S.add(o.group || o); };
+  ['carrot', 'carrots', 'horseshoe', 'tumbleweed', 'snake', 'dynamite', 'lasso', 'star', 'devil', 'train'].forEach((id, i) => put(P.createItemModel(id), 6.5 - i * 1.45, -5, 3.4, 1.2)); [1, 2, 3, 4, 5].forEach((t, i) => put(P.createEntity(t), 9 - i * 2.8, 0, 2.6, 0, [{ t: 5, h: 0, vs: 40, vd: 0 }]));
+  put(P.createCrate(), -5.5, 0, 0.5, 1.3); put(P.createBarrel(), -8.5, 0); put(P.createCow(), 8, 6, 2.2, 0, [{ walk: 0.3, d: 0.5 }]); put(P.createCart(), 3, 6, 2.6, 0, [{ scale: 1 }]); put(P.createLoco(look), -4, 7, 0.7, 0, [{ speed: 50 }]); put(P.createTrain(42), -26, 16, -Math.PI / 2, 0, [{ running: true }]);
+  C.aspect = innerWidth / innerHeight; C.updateProjectionMatrix(); C.position.set(0, 6.5, -17); C.lookAt(0, 1.4, 3); R.render(S, C);
+} else {
+  if (mode === 'cycle') for (let i = 0; i < 8; i++) cells.push([() => base(), i / 8, look]);
+  else for (const [k, fn] of [[0, () => base({ speed: 0 })], [1, () => base({ speed: 5 })], [2, () => base({ steer: 0.8 })], [3, () => base({ drift: 1, steer: 0.7, level: 2 })], [4, () => base({ drift: -1, steer: -0.7, level: 1 })], [5, after((t) => ({ air: t + 0.05 }))], [6, after((t) => ({ air: t + 0.05, trick: 1 }))], [7, after((t) => ({ speed: 8, spinK: 1, spinT: 1.2 - t }))], [0, after((t) => ({ speed: 8, air: 0.3, spinK: 2, spinT: 1.7 - t }))], [1, () => base({ speed: 0, spinK: 3, spinT: 0.6 })], [2, () => base({ stumbT: 0.4, speed: 18 })], [3, () => base({ lasso: true })], [4, () => base({ roped: 0.1, speed: 26 })], [5, () => base({ starT: 4 })], [6, () => base({ speed: 1, finished: true })], [7, () => base({ boost: true, speed: 52 })]]) cells.push([fn, null, k]);
+  const cols = mode === 'cycle' ? 4 : 8, cw = innerWidth / cols, ch = innerHeight / 2; C.aspect = cw / ch; C.updateProjectionMatrix(); R.setScissorTest(true); let n = 0;
+  cells.forEach(([fn, ph, k], i) => { const h = createHorse(k); S.add(h.group); for (let j = 0; j < 60 + f; j++) h.animate(fn(j), 1 / 60); if (ph !== null) h.freeze(ph); const p = cam === 'side' ? [-4.6, 1.7, 0.1] : cam === 'q' ? [-3.2, 2.9, -4.2] : [0, 3.1, -5.6]; C.position.set(...p); C.lookAt(0, 1.45, cam === 'side' ? 0.1 : 0.8); const x = (i % cols) * cw, y = (1 - Math.floor(i / cols)) * ch; R.setViewport(x, y, cw, ch); R.setScissor(x, y, cw, ch); R.render(S, C); n = h.mesh.geometry.attributes.position.count; h.dispose(); });
+  window.info = { verts: n };
+}
+</script>

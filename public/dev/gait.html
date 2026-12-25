@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><title>gait</title><style>body{margin:0;background:#444}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","/js/render/props.js":"data:text/javascript,export const createItemModel=()=>null"}}</script><script type="module">
+import * as THREE from 'three'; import { createHorse } from '/js/render/horse.js'; import { gait, createPose, strideFreq } from '/js/render/gait.js';
+const q = new URLSearchParams(location.search), speed = +(q.get('speed') || 16), n = +(q.get('n') || 16), cols = +(q.get('cols') || 4), view = q.get('view') || 'side', lead = +(q.get('lead') || 1), via = q.get('via') || 'gait';
+const W = +(q.get('w') || 1520), rows = Math.ceil(n / cols), cw = W / cols, ch = cw * (view === 'side' ? 0.62 : 0.8);
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, ch * rows); r.setScissorTest(true); r.shadowMap.enabled = true; document.body.append(r.domElement);
+const s = new THREE.Scene(); s.background = new THREE.Color('#9fb7c4'); s.add(new THREE.HemisphereLight('#fff', '#8a6a4a', 1.6)); const d = new THREE.DirectionalLight('#fff2dc', 2.6); d.position.set(4, 7, -3); d.castShadow = true; s.add(d);
+const g = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: '#a9794c' })); g.rotation.x = -Math.PI / 2; g.receiveShadow = true; s.add(g); const grid = new THREE.GridHelper(40, 40, '#7a5230', '#8b6038'); grid.position.y = 0.004; s.add(grid);
+const h = createHorse(+(q.get('look') || 0)); s.add(h.group); const b = Object.fromEntries(h.mesh.skeleton.bones.map((x) => [x.name, x])), rest = Object.fromEntries(Object.entries(b).map(([k, x]) => [k, x.position.clone()]));
+const NAMES = [['fuL', 'fkL', 'ffL'], ['fuR', 'fkR', 'ffR'], ['huL', 'hsL', 'hkL', 'hfL'], ['huR', 'hsR', 'hkR', 'hfR']], pose = createPose();
+export function apply(ph) {
+  const o = gait(ph, speed, { lead, out: pose }); for (const k in b) { b[k].rotation.set(0, 0, 0); b[k].position.copy(rest[k]); }
+  b.lean.rotation.y = o.body.yaw; b.pivot.position.y += o.body.lift; b.pivot.position.z += o.body.surge; b.pivot.rotation.set(o.body.pitch, 0, o.body.roll);
+  for (const k of ['hips', 'chest']) b[k].rotation.set(o[k].x, o[k].y, o[k].z);
+  o.legs.forEach((L, i) => { NAMES[i].forEach((nm, k) => b[nm].rotation.set(L.a[k], 0, k ? 0 : L.z)); const root = b[NAMES[i][0]]; root.position.y += L.dy; root.position.z += L.dz; });
+  b.neck1.rotation.x = o.neck[0]; b.neck2.rotation.x = o.neck[1]; b.head.rotation.x = o.head; ['tail1', 'tail2', 'tail3'].forEach((k, i) => b[k].rotation.set(o.tail[i], o.tailSide[i], 0)); b.mane1.rotation.x = 0.6; b.mane2.rotation.x = 0.7;
+  b.seat.position.y += o.rider.lift; b.seat.rotation.set(o.rider.pitch + 0.1, 0, o.rider.roll); b.spine.rotation.x = 0.33; b.ribs.rotation.x = 0.28; b.rhead.rotation.x = -0.5; for (const x of ['L', 'R']) { b['au' + x].rotation.x = -0.42 + o.rider.arms; b['al' + x].rotation.x = -0.1 + o.rider.elbows; b['ll' + x].rotation.x = 0.3; }
+}
+const cam = view === 'side' ? new THREE.OrthographicCamera(-2.7, 2.7, 2.7 * 0.62, -2.7 * 0.62, 0.1, 50) : new THREE.PerspectiveCamera(42, cw / ch, 0.1, 60);
+if (view === 'side') { cam.position.set(9, 1.42, -0.1); cam.lookAt(0, 1.4, -0.1); } else { cam.position.set(view === 'rear' ? 0 : 2.4, 2.7, -5.6); cam.lookAt(0, 1.35, 0); }
+window.render = () => { for (let i = 0; i < n; i++) { if (via === 'gait') apply(+(q.get('from') || 0) + i / n); else { if (!i) for (let k = 0; k < 400; k++) h.animate({ speed, steer: -lead * -0.01 }, 1 / 100); h.animate({ speed, steer: 0 }, 1 / (n * strideFreq(speed))); } const x = (i % cols) * cw, y = (rows - 1 - Math.floor(i / cols)) * ch; r.setViewport(x, y, cw, ch); r.setScissor(x, y, cw, ch); r.render(s, cam); } };
+window.err = (() => { let m = 0; const v = new THREE.Vector3(); for (let i = 0; i < 100; i++) { apply(i / 100); h.group.updateMatrixWorld(true); pose.legs.forEach((L, k) => { const nm = NAMES[k]; v.set(0, -0.17, 0.06).applyMatrix4(b[nm[nm.length - 1]].matrixWorld); m = Math.max(m, Math.hypot(v.y - L.hoofY * 1.16, v.z - L.hoofZ * 1.16)); }); } return m; })();
+render(); document.title = 'ready';
+</script>

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test lab · Dust Devil Derby</title>
+<style>
+@font-face { font-family: Rye; src: url(/vendor/@fontsource/rye/files/rye-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: Barlow; font-weight: 600; src: url(/vendor/@fontsource/barlow-condensed/files/barlow-condensed-latin-600-normal.woff2) format('woff2'); }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; background: #1a0e0a; color: #fff; font: 600 18px/1.25 Barlow, sans-serif; overflow: hidden; }
+body { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px; padding: 10px; }
+header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; } h1 { font: 400 24px/1 Rye, serif; color: #ffb81f; margin-right: auto; }
+button { font: inherit; color: #1a0e0a; background: #ffb81f; border: 0; min-height: 38px; padding: 0 14px; cursor: pointer; } button:disabled { opacity: .4; cursor: default; } button:focus-visible, input:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+iframe { border: 0; display: block; background: #000; } #host { width: 100%; height: 100%; }
+#phones { display: flex; justify-content: center; gap: 12px; height: 0; } #phones.on { height: auto; }
+.phone { display: grid; gap: 4px; } .glass { position: relative; overflow: hidden; } .glass iframe { transform-origin: 0 0; width: 844px; height: 390px; }
+.row { display: flex; align-items: center; gap: 8px; } .row input { flex: 1; min-width: 0; accent-color: #ffb81f; } .row button { min-height: 28px; font-size: 16px; padding: 0 10px; } a { color: #ffb81f; }
+</style>
+</head>
+<body>
+<header><h1>Test lab</h1><span id="say" role="status">Opening the big screen</span><button id="add" disabled>Add a phone</button><button id="solo">Open the big screen on its own</button></header>
+<iframe id="host" src="/" title="Big screen" allow="autoplay; fullscreen"></iframe>
+<div id="phones"></div>
+<script type="module">
+const host = document.getElementById('host'), phones = document.getElementById('phones'), say = document.getElementById('say'), add = document.getElementById('add');
+const names = ['Annie', 'Butch', 'Clem', 'Dolly']; let code = null, n = 0;
+const session = () => host.contentWindow?.__game?.session;
+const room = async () => { // ask the big screen to host, then wait for its code
+  for (let i = 0; i < 100 && !session(); i++) await new Promise((r) => setTimeout(r, 100));
+  const s = session(); if (!s) { say.textContent = 'The big screen didn’t load. Reload this page.'; return; }
+  for (let i = 0; i < 60 && !s.party; i++) { host.contentDocument.querySelector('[data-go="party"]')?.click(); await new Promise((r) => setTimeout(r, 200)); } // press "Host a party" for you
+  for (let i = 0; i < 80 && !s.code; i++) await new Promise((r) => setTimeout(r, 100));
+  return s.code;
+};
+const fit = () => { const w = Math.min(422, (innerWidth - 20 - 12 * (n - 1)) / Math.max(1, n)), k = w / 844; for (const g of phones.querySelectorAll('.glass')) { g.style.width = `${w}px`; g.style.height = `${390 * k}px`; g.firstChild.style.transform = `scale(${k})`; } };
+function addPhone() {
+  if (n >= 4 || !code) return; const i = n++; phones.classList.add('on');
+  const el = document.createElement('div'); el.className = 'phone'; el.innerHTML = `<div class="glass"><iframe allow="autoplay; vibrate" title="Phone ${i + 1}"></iframe></div><div class="row"><span>${names[i]} tilt</span><input type="range" min="-40" max="40" value="0" aria-label="${names[i]} tilt"><button>View</button></div>`;
+  const f = el.querySelector('iframe'), t = el.querySelector('input'); let view = 0; const load = () => { f.src = `/${code}?auto=1&phone=tilt&seat=lab${i}&name=${names[i]}&look=${(i * 2 + 1) % 8}&view=${view}`; }; load();
+  t.addEventListener('input', () => f.contentWindow.postMessage({ tilt: +t.value }, location.origin)); t.addEventListener('change', () => { t.value = 0; f.contentWindow.postMessage({ tilt: 0 }, location.origin); }); // let go and it levels out
+  el.querySelector('button').onclick = (e) => { view = 1 - view; e.target.textContent = view ? 'Controller' : 'View'; load(); };
+  phones.append(el); fit(); add.disabled = n >= 4; say.textContent = `Room ${code}. The first phone can start the race. Drag a tilt slider to steer, click the pads to spur and throw.`;
+}
+addEventListener('resize', fit); add.onclick = addPhone; document.getElementById('solo').onclick = () => open('/', '_blank');
+code = await room(); if (code) { const want = Math.min(4, Math.max(1, +(new URLSearchParams(location.search).get('phones') || 2))); for (let i = 0; i < want; i++) addPhone(); }
+</script>
+</body>
+</html>

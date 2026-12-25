@@ -1,0 +1,87 @@
+// Terrain heightfield and the dirt ribbon the horses run on.
+import * as THREE from 'three';
+import { lerp, clamp, smooth } from '../../shared/track.js';
+import { C, mixc, shade, noise2 } from './geo.js';
+
+export const inTown = (track, u) => track.def.town && track.inRange(u, track.def.town.from, track.def.town.to);
+
+export function buildLand(track, th, hi) {
+  const N = track.N, nz = noise2(track.def.seed), night = th.night;
+  const minX = Math.min(...track.x), maxX = Math.max(...track.x), minZ = Math.min(...track.z), maxZ = Math.max(...track.z);
+  const axis = (a, b) => { const step = hi ? 5 : 8, o = []; a -= 70; b += 70; for (let v = a; v <= b; v += step) o.push(v); let l = a, r = o[o.length - 1], w = step; while (r < b + 750) { w *= 1.28; r += w; l -= w; o.push(r); o.unshift(l); } return o; };
+  const X = axis(minX, maxX), Z = axis(minZ, maxZ), nx = X.length, nZ = Z.length, H = new Float32Array(nx * nZ), G = new Float32Array(nx * nZ);
+  const flat = new Float32Array(N); for (let i = 0; i < N; i++) flat[i] = inTown(track, i / N) ? 27 : 9;
+  for (let p = 0; p < 20; p++) { const c = flat.slice(); for (let i = 0; i < N; i++) flat[i] = (c[(i + N - 1) % N] + c[i] + c[(i + 1) % N]) / 3; }
+  const rails = track.hazards.filter((h) => h.type === 'train');
+  // Signed gap to the fence line of the nearest stretch of road (negative = inside the course).
+  const probe = (x, z) => { let b = 1e9, bi = 0; for (let i = 0; i < N; i++) { const dx = x - track.x[i], dz = z - track.z[i], d = dx * dx + dz * dz; if (d < b) { b = d; bi = i; } } const d = (x - track.x[bi]) * -track.tz[bi] + (z - track.z[bi]) * track.tx[bi]; return { i: bi, dist: Math.sqrt(b), d, gap: Math.sqrt(b) - (d > 0 ? track.wallR[bi] : track.wallL[bi]) }; };
+  const clearance = (x, z, skipBridge = false) => { let g = 1e9; for (let i = 0; i < N; i++) { if (skipBridge && track.kind[i] === 3) continue; const dx = x - track.x[i], dz = z - track.z[i], d = Math.sqrt(dx * dx + dz * dz) - (dx * -track.tz[i] + dz * track.tx[i] > 0 ? track.wallR[i] : track.wallL[i]); if (d < g) g = d; } return g; };
+  for (let j = 0; j < nZ; j++) for (let i = 0; i < nx; i++) {
+    const x = X[i], z = Z[j]; let best = 1e9, bi = 0, bd = 0, cap = 1e9, wy = 0, ws = 0;
+    for (let k = 0; k < N; k++) {
+      const dx = x - track.x[k], dz = z - track.z[k], d2 = dx * dx + dz * dz; if (k % 4 === 0 && track.kind[k] !== 3) { const w = 1 / (d2 * d2 + 4e5); wy += track.y[k] * w; ws += w; }
+      if (d2 > 9000) continue; const d = Math.sqrt(d2), lat = -dx * track.tz[k] + dz * track.tx[k], W = lat > 0 ? track.wallR[k] : track.wallL[k];
+      if (track.kind[k] === 3) { if (d < W + 7) cap = Math.min(cap, track.y[k] - 1.3); continue; }
+      const g = d - W, yb = track.y[k] + track.bank[k] * clamp(lat, -W, W); cap = Math.min(cap, yb - 1 + Math.max(0, g - 9) * 0.85); if (g < best) { best = g; bi = k; bd = yb; }
+    }
+    const base = ws ? wy / ws : 0, far = Math.max(0, (best > 1e8 ? 120 : best) - 30);
+    let y = base - 1.5 + (nz.fbm(x * 0.011, z * 0.011, 4) - 0.42) * th.amp * 2.6 + Math.pow(Math.min(1, far / 260), 1.5) * (nz.fbm(x * 0.004 + 9, z * 0.004, 3) - 0.3) * 38;
+    if (best < 1e8) y = lerp(bd - 1, y, smooth((best - flat[bi]) / 34));
+    y = Math.min(y, cap);
+    for (const h of rails) { const s = Math.sin(h.yaw), c = Math.cos(h.yaw), lx = (x - h.x) * -c + (z - h.z) * s, lz = (x - h.x) * s + (z - h.z) * c; const near = 1 - smooth((Math.abs(lx) - 56) / 16); if (near > 0) { const f = smooth((Math.abs(lz) - 5) / 14), bed = h.y - 0.45; if (best > 0) y = Math.min(cap, lerp(y, lerp(bed, y, f), near)); else y = Math.min(y, bed); } }
+    H[j * nx + i] = y; G[j * nx + i] = best > 1e8 ? 200 : best;
+  }
+  const find = (A, v) => { let a = 0, b = A.length - 2; while (a < b) { const m = (a + b + 1) >> 1; if (A[m] <= v) a = m; else b = m - 1; } return a; };
+  const heightAt = (x, z) => { const i = find(X, x), j = find(Z, z), u = clamp((x - X[i]) / (X[i + 1] - X[i]), 0, 1), v = clamp((z - Z[j]) / (Z[j + 1] - Z[j]), 0, 1), k = j * nx + i; return u + v < 1 ? H[k] + (H[k + 1] - H[k]) * u + (H[k + nx] - H[k]) * v : H[k + nx + 1] + (H[k + nx] - H[k + nx + 1]) * (1 - u) + (H[k + 1] - H[k + nx + 1]) * (1 - v); };
+  // Ground under a prop placed at lane offset d beside the road.
+  const besideY = (s, d) => { const o = track.at(s, {}), W = d > 0 ? o.wallR : o.wallL, g = Math.abs(d) - W, y = o.y + o.bank * d; if (g < 3) return y; const x = o.x - o.tz * d, z = o.z + o.tx * d; return Math.max(heightAt(x, z), g < 8 ? y - (g - 3) * 0.44 : -1e9); };
+
+  // Terrain mesh, split 3x3
+  const cG = C(th.ground), cG2 = C(th.ground2), cS = C(th.scrub), parts = [];
+  const col = new Float32Array(nx * nZ * 3), nor = new Float32Array(nx * nZ * 3), pos = new Float32Array(nx * nZ * 3), uv = new Float32Array(nx * nZ * 2);
+  for (let j = 0; j < nZ; j++) for (let i = 0; i < nx; i++) {
+    const k = j * nx + i, y = H[k], i0 = Math.max(0, i - 1), i1 = Math.min(nx - 1, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(nZ - 1, j + 1), sx = (H[j * nx + i1] - H[j * nx + i0]) / (X[i1] - X[i0]), sz = (H[j1 * nx + i] - H[j0 * nx + i]) / (Z[j1] - Z[j0]), l = Math.hypot(sx, 1, sz);
+    nor.set([-sx / l, 1 / l, -sz / l], k * 3); pos.set([X[i], y, Z[j]], k * 3); uv.set([X[i] / 14, Z[j] / 14], k * 2);
+    let c = mixc(cG, cG2, clamp(nz.fbm(X[i] * 0.03, Z[j] * 0.03, 3) * 2 - 0.5, 0, 1)); c = mixc(c, cS, clamp(Math.hypot(sx, sz) * 1.6 - 0.15, 0, 0.5)); c = shade(c, 0.88 + nz(X[i] * 0.2, Z[j] * 0.2) * 0.22); col.set(c, k * 3);
+  }
+  const att = { position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 3), color: new THREE.BufferAttribute(col, 3), uv: new THREE.BufferAttribute(uv, 2) };
+  const cut = (A, a, b) => [0, find(A, lerp(a, b, 1 / 3)), find(A, lerp(a, b, 2 / 3)), A.length - 1], cx = cut(X, minX, maxX), cz = cut(Z, minZ, maxZ);
+  for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) { const ix = []; for (let j = cz[b]; j < cz[b + 1]; j++) for (let i = cx[a]; i < cx[a + 1]; i++) { const k = j * nx + i; ix.push(k, k + nx, k + 1, k + 1, k + nx, k + nx + 1); } const g = new THREE.BufferGeometry(); for (const n in att) g.setAttribute(n, att[n]); g.setIndex(ix); const bx = new THREE.Box3(); for (let q = 0; q < ix.length; q += 3) bx.expandByPoint(new THREE.Vector3().fromArray(pos, ix[q] * 3)); g.boundingBox = bx; g.boundingSphere = bx.getBoundingSphere(new THREE.Sphere()); parts.push(g); }
+
+  // Road ribbon
+  const road = [], cR = C(th.road), cR2 = C(th.road2), SEG = hi ? 8 : 6, step = hi ? 1 : 2, vs = track.length / Math.round(track.length / 12);
+  const lit = (night ? track.lanterns || [] : []);
+  const column = (i) => { // returns [d, y, colour][]
+    const hw = track.hw[i], wL = track.wallL[i], wR = track.wallR[i], R = 0.9 / Math.max(1e-4, Math.abs(track.curv[i])), inner = track.curv[i] < 0 ? 1 : -1, y = track.y[i], b = track.bank[i], tun = track.kind[i] === 2 ? 0.34 : 1, o = [];
+    const at = (d, drop, c, k = 1) => { const lim = Math.sign(d) === inner ? Math.min(Math.abs(d), Math.max(R, hw + 0.5)) * Math.sign(d) : d; o.push([lim, y + b * lim - drop, shade(c, k * tun)]); };
+    const x = track.x[i], z = track.z[i], n1 = nz.fbm(x * 0.09, z * 0.09, 3), rough = (d) => shade(mixc(cS, cG2, nz(i * 0.35 + d, d * 3.1) * 0.75), 0.82 + nz(i * 0.8, d * 7) * 0.3);
+    const cutAt = (sg) => { const c = track.cuts.find((q) => q.side === sg && track.inRange(i / N, q.from, q.to)); return c ? smooth((((sg > 0 ? wR : wL) - hw - 5) / 5)) : 0; }; // shortcuts show a beaten path through the scrub
+    const side = (sg, W) => [[W + 8, 2.4, cG], [W + 3, 0, mixc(cG, cS, 0.4)], [W, 0, rough(sg * 1)], [(hw + W) / 2 + 0.4, 0, mixc(rough(sg * 2), cR, cutAt(sg) * 0.8)], [hw + 0.9 + n1 * 0.7, 0, rough(sg * 3)]].map((q) => [sg * q[0], q[1], q[2]]);
+    for (const q of side(-1, wL)) at(...q);
+    for (const f of [-1, -0.74, -0.46, -0.16, 0.16, 0.46, 0.74, 1]) { const worn = Math.abs(Math.abs(f) - 0.46) < 0.01 ? 0.45 : Math.abs(f) === 1 ? 0.3 : 0.12; at(f * hw, 0, mixc(cR, cR2, clamp(worn + (nz(i * 0.12, f * 6) - 0.45) * 0.7, 0, 1)), 0.95 + n1 * 0.12); }
+    for (const q of side(1, wR).reverse()) at(...q);
+    return o;
+  };
+  for (let g0 = 0; g0 < SEG; g0++) {
+    const a = Math.floor((g0 * N) / SEG / step) * step, b = g0 === SEG - 1 ? N : Math.floor(((g0 + 1) * N) / SEG / step) * step, P = [], Co = [], U = [], ix = []; let w = 0, row = 0; const rows = [];
+    for (let i = a; ; i = Math.min(b, i + step)) { const k = i % N, cs = column(k); w = cs.length; for (const [d, y, c] of cs) { P.push(track.x[k] - track.tz[k] * d, y, track.z[k] + track.tx[k] * d); Co.push(...c); U.push(d / 12, (i * track.ds) / vs); } rows.push(k); row++; if (i >= b) break; }
+    for (let r = 0; r < row - 1; r++) { if (track.kind[rows[r]] === 3 && track.kind[rows[r + 1]] === 3) continue; for (let q = 0; q < w - 1; q++) { const k = r * w + q; ix.push(k, k + 1, k + w, k + 1, k + w + 1, k + w); } }
+    if (!ix.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(Co, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(ix); g.computeVertexNormals(); road.push(g);
+  }
+  // Smooth the lighting seam between ribbon pieces by leaning on the road's own slope.
+  for (const g of road) { const n = g.attributes.normal; for (let i = 0; i < n.count; i++) if (n.getY(i) < 0) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i)); }
+  return { terrain: parts, road, heightAt, besideY, probe, clearance, nz };
+}
+
+export function dirtTexture(kind, hi) {
+  const S = hi ? 512 : 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d'), nz = noise2(kind === 'road' ? 5 : 11), im = g.createImageData(S, S);
+  const per = (x, y, f) => { const a = x / S, b = y / S, q = (u, v) => nz.fbm(u * f, v * f, 4); return lerp(lerp(q(a, b), q(a - 1, b), a), lerp(q(a, b - 1), q(a - 1, b - 1), a), b); };
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const n = per(x, y, 9), f = nz(x * 0.9, y * 0.9), v = 188 + (n - 0.5) * 95 + (f - 0.5) * 34; im.data.set([v, v, v, 255], (y * S + x) * 4); }
+  g.putImageData(im, 0, 0); const k = S / 512, wrap = (x, y, fn) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) if (x + ox > -60 && x + ox < S + 60 && y + oy > -60 && y + oy < S + 60) { g.save(); g.translate(x + ox, y + oy); fn(); g.restore(); } }; let r = 7; const rand = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  if (kind === 'road') {
+    for (let i = 0; i < 130; i++) { const x = rand() * S, y = rand() * S, l = (40 + rand() * 130) * k; g.globalAlpha = 0.1; g.strokeStyle = rand() < 0.6 ? '#5a4a40' : '#fff'; g.lineWidth = (1 + rand() * 4) * k; wrap(x, y, () => { g.beginPath(); g.moveTo(0, -l / 2); g.lineTo((rand() - 0.5) * 5, l / 2); g.stroke(); }); }
+    for (let i = 0; i < 120; i++) { const x = rand() * S, y = rand() * S, a = (rand() - 0.5) * 0.7, s = (3.4 + rand() * 1.4) * k; wrap(x, y, () => { g.rotate(a); g.globalAlpha = 0.26; g.strokeStyle = '#4a382c'; g.lineWidth = 2.2 * k; g.beginPath(); g.arc(0, 0, s, Math.PI * 0.8, Math.PI * 2.2); g.stroke(); g.globalAlpha = 0.25; g.strokeStyle = '#fff'; g.lineWidth = k; g.beginPath(); g.arc(0, 0, s + 1.8 * k, Math.PI * 0.8, Math.PI * 2.2); g.stroke(); }); }
+  }
+  g.globalAlpha = 0.5; for (let i = 0; i < (kind === 'road' ? 160 : 420); i++) { const x = rand() * S, y = rand() * S, s = (0.8 + rand() * 2.4) * k, dk = rand() < 0.5; g.fillStyle = dk ? '#5d4c42' : '#fff'; wrap(x, y, () => { g.beginPath(); g.ellipse(0, 0, s, s * 0.7, 0, 0, 7); g.fill(); }); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = hi ? 8 : 4; t.colorSpace = THREE.SRGBColorSpace; return t;
+}

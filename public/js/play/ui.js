@@ -1,0 +1,314 @@
+// The phone (or second laptop): join, lobby, race controller, results.
+import { Client } from './client.js';
+import { Tilt, pictureRotation, screenAngle, tiltPossible } from './tilt.js';
+import { icon } from '../shared/icons.js';
+import { RIDERS } from '../shared/riders.js';
+import { ITEMS } from '../shared/items.js';
+import { TRACKS, trackById } from '../shared/tracks.js';
+
+const Q = new URLSearchParams(location.search), HASH = new URLSearchParams(location.hash.slice(1));
+const seat = Q.get('seat') || '', KEY = 'ddd' + seat;
+const get = (k, d) => { try { return JSON.parse(localStorage.getItem(`${KEY}.${k}`)) ?? d; } catch { return d; } };
+const put = (k, v) => { try { localStorage.setItem(`${KEY}.${k}`, JSON.stringify(v)); } catch {} };
+const iOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const handheld = Q.has('phone') || iOS || /Android/.test(navigator.userAgent) || (matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0);
+const local = /^(localhost|127\.|\[::1\])/.test(location.hostname);
+
+const me = {
+  code: (/^\/([A-Za-z]{4})$/.exec(location.pathname)?.[1] || Q.get('code') || '').toUpperCase().replace('JOIN', ''),
+  name: Q.get('name') || HASH.get('n') || get('name', ''), look: +(Q.get('look') ?? HASH.get('l') ?? get('look', Math.floor(Math.random() * RIDERS.length))) % RIDERS.length,
+  mode: handheld ? HASH.has('t') ? 'tilt' : get('steer', 'thumb') : 'keys', range: get('range', 28), assist: get('assist', handheld), view: get('view', !handheld), sound: get('sound', !handheld), flip: false,
+};
+if (Q.has('phone')) { me.mode = Q.get('phone') || 'tilt'; me.view = Q.get('view') === '1'; }
+if (HASH.has('n')) history.replaceState(null, '', location.pathname + location.search);
+
+const app = document.getElementById('app'), tilt = new Tilt(); tilt.range = me.range;
+let client = null, lobby = null, race = null, hud = {}, deck = null, screen_ = '', needTap = false;
+
+function h(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (v == null || v === false) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'svg') e.innerHTML = v; else if (k === 'style') e.style.cssText = v; else e.setAttribute(k, v === true ? '' : v); }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c); return e;
+}
+const art = (id) => h('i', { svg: icon(id), 'aria-hidden': 'true' });
+const horseSvg = (look) => icon('horse').replaceAll('#a4602c', RIDERS[look].coat).replaceAll('#3a1f16', RIDERS[look].mane).replaceAll('#e5382e', RIDERS[look].color); // each rider's own horse
+const horse = (look) => h('i', { svg: horseSvg(look), 'aria-hidden': 'true' });
+const paint = (look) => { document.documentElement.style.setProperty('--c', RIDERS[look].color); };
+const suffix = (n) => (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
+const placeEl = (n) => h('div', { class: 'place', 'aria-label': `${n}${suffix(n)}` }, String(n), h('sup', {}, suffix(n)));
+const trackName = (t) => (typeof t === 'string' ? trackById(t) : t || TRACKS[0]);
+const clock = (t) => (t > 0 ? `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}` : '');
+
+// ---------- Feel ----------
+let tick; // iPhones have no vibrate(), but toggling a switch control taps the haptic engine
+function buzz(p) { if (navigator.vibrate) { if (navigator.userActivation?.hasBeenActive === false) return; try { navigator.vibrate(p); } catch {} } else if (iOS) { tick ||= (() => { const l = h('label', { style: 'position:fixed;left:-99px;opacity:0', 'aria-hidden': 'true' }, h('input', { type: 'checkbox', switch: true, tabindex: '-1' })); document.body.append(l); return l; })(); tick.click(); } }
+let lock = null; async function wake() { try { if (!lock || lock.released) lock = await navigator.wakeLock?.request('screen'); } catch {} }
+
+// ---------- Sheets ----------
+function sheet(name, build) { closeDeck(); screen_ = name; app.replaceChildren(h('main', { id: 'sheet' }, h('div', { class: 'rays' }), build)); }
+const logo = () => h('div', { class: 'logo', svg: 'Dust Devil<br> Derby' });
+
+function codeScreen(problem) {
+  paint(me.look); let input;
+  const next = () => { const c = input.value.toUpperCase().replace(/[^A-Z]/g, ''); if (c.length !== 4) return input.focus(); me.code = c; history.replaceState(null, '', `/${c}${location.search}`); riderScreen(); };
+  sheet('code', h('form', { class: 'page entry', onsubmit: (e) => { e.preventDefault(); next(); } }, logo(),
+    problem ? h('p', { class: 'note', role: 'alert' }, problem) : null, h('h1', {}, 'What’s the room code?'), h('p', {}, 'Four letters, on the big screen.'),
+    h('div', { class: 'code' }, input = h('input', { maxlength: 4, autocomplete: 'off', autocapitalize: 'characters', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go', placeholder: 'ABCD', 'aria-label': 'Room code', value: '' })),
+    h('button', { class: 'go' }, 'Join the room')));
+  input.addEventListener('input', () => { input.value = input.value.toUpperCase().replace(/[^A-Z]/g, ''); });
+  if (!handheld) input.focus();
+}
+
+function riderPicker(taken, pick) {
+  const grid = h('div', { class: 'riders', role: 'group', 'aria-label': 'Riders' });
+  const draw = () => grid.replaceChildren(...RIDERS.map((r, i) => h('button', { type: 'button', style: `--rc:${r.color}`, 'aria-pressed': String(i === me.look), 'aria-label': r.name, disabled: taken.has(i) && i !== me.look, onclick: () => { me.look = i; put('look', i); paint(i); buzz(8); draw(); pick?.(i); } }, horse(i))));
+  draw(); return grid;
+}
+
+function riderScreen() {
+  paint(me.look); let input, title; const hero = h('div', { class: 'hero' });
+  const show = () => { hero.replaceChildren(horse(me.look)); title.textContent = RIDERS[me.look].name; input.placeholder = RIDERS[me.look].name.split(' ')[0]; };
+  const page = h('form', { class: 'page two', onsubmit: (e) => { e.preventDefault(); me.name = input.value.trim(); put('name', me.name); input.blur(); toSteering(); } }, logo(),
+    h('div', { class: 'col' }, hero, title = h('h1', { style: 'text-align:center' })),
+    h('div', { class: 'col' }, riderPicker(new Set(), show),
+      h('div', { class: 'name' }, h('label', { for: 'nm' }, 'Your name'), input = h('input', { id: 'nm', maxlength: 14, autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done', value: me.name })),
+      h('button', { class: 'go' }, 'Saddle up')), h('div', { class: 'grow' }));
+  show(); sheet('rider', page);
+}
+
+function toSteering() { if (!handheld || me.mode !== 'tilt') { fullscreen(); join(); } else if (!tiltPossible() && !local) secureScreen(); else tiltScreen(); }
+
+async function secureScreen() {
+  let info = {}; try { info = await (await fetch('/api/info')).json(); } catch {}
+  const host = /^\d+\.\d+\.\d+\.\d+$/.test(location.hostname) ? location.hostname : info.ips?.[0], url = info.tlsPort && host ? `https://${host}:${info.tlsPort}/${me.code}#n=${encodeURIComponent(me.name)}&l=${me.look}&t=1` : null;
+  if (!url) { me.mode = 'thumb'; return join(); }
+  const steps = iOS ? ['Tap Turn on tilt.', ['Safari says the connection is not private. Tap ', h('b', {}, 'Show Details'), '.'], ['Tap ', h('b', {}, 'visit this website'), ', then ', h('b', {}, 'Visit Website'), '.']]
+    : ['Tap Turn on tilt.', ['Chrome says your connection is not private. Tap ', h('b', {}, 'Advanced'), '.'], ['Tap ', h('b', {}, 'Proceed to ', host), '.']];
+  sheet('secure', h('div', { class: 'page two' }, h('div', { class: 'col' }, h('h1', {}, 'Steer by tilting your phone'), h('p', {}, 'Phones only share tilt with secure pages, and this game is running on a laptop in the room, so your browser will warn you once. It’s safe: nothing leaves your Wi-Fi.')),
+    h('ol', { class: 'steps' }, steps.map((s) => h('li', {}, h('span', {}, ...[s].flat())))), h('div', { class: 'grow' }),
+    h('a', { class: 'go', href: url, style: 'text-decoration:none', onclick: () => { put('steer', 'tilt'); } }, art('tilt'), 'Turn on tilt'),
+    h('button', { class: 'alt', onclick: () => { me.mode = 'thumb'; put('steer', 'thumb'); join(); } }, art('thumb'), 'Steer with my thumb instead')));
+}
+
+function tiltScreen() {
+  sheet('tilt', h('div', { class: 'page two' }, h('div', { class: 'col' }, h('h1', {}, 'Hold it sideways, like a steering wheel'), h('p', {}, 'Tip your phone left or right to steer. Left thumb jumps and slides. Right thumb kicks and uses your item.', iOS ? ' Tap Allow if your phone asks about motion.' : '')),
+    h('div', { class: 'hero', style: `--coat:var(--ink)` }, art('tilt')), h('div', { class: 'grow' }),
+    h('button', { class: 'go', onclick: async (e) => { e.currentTarget.disabled = true; const p = tilt.start(); fullscreen(); await useTilt(p); join(); } }, 'Join the race'),
+    h('button', { class: 'alt', onclick: () => { me.mode = 'thumb'; put('steer', 'thumb'); fullscreen(); join(); } }, art('thumb'), 'Steer with my thumb instead')));
+}
+async function useTilt(p) { const r = await p; if (r === 'ok') { me.mode = 'tilt'; put('steer', 'tilt'); needTap = false; } else { me.mode = 'thumb'; me.tiltWhy = r === 'denied' ? 'Your phone said no to tilt, so you’re steering with your thumb. Close and reopen the page to be asked again.' : 'No tilt signal from this device, so you’re steering with your thumb.'; } return r === 'ok'; }
+// On Android, going full screen and pinning the page stops the browser spinning round mid-corner.
+function fullscreen() { if (iOS || !handheld || window.top !== window) return; document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation.lock?.('natural')).catch(() => {}); }
+
+// ---------- Connection ----------
+function join() {
+  if (client) client.close?.(); lobby = race = null; put('name', me.name); put('look', me.look);
+  client = new Client({ code: me.code, name: me.name || RIDERS[me.look].name.split(' ')[0], look: me.look, view: me.view, seat }); window.client = client;
+  client.input.assist = me.assist; wake(); waiting('Finding the room');
+  client.on('status', status); client.on('lobby', onLobby); client.on('race', onRace); client.on('hud', onHud); client.on('fx', onFx); client.on('results', onResults);
+}
+const waiting = (msg) => sheet('wait', h('div', { class: 'page' }, logo(), h('div', { class: 'grow' }), h('h1', { style: 'text-align:center', role: 'status' }, msg), h('div', { class: 'grow' })));
+
+function status(s) {
+  const old = document.getElementById('link'); old?.remove();
+  if (s.state === 'joined') { try { sessionStorage.setItem(`${KEY}.live`, me.code); } catch {} return; }
+  if (['error', 'closed', 'kicked', 'replaced'].includes(s.state)) {
+    try { sessionStorage.removeItem(`${KEY}.live`); } catch {} client.close?.();
+    const why = s.state === 'closed' ? 'That room has closed.' : s.state === 'kicked' ? (s.why === 'full' ? 'Every horse is taken right now.' : 'You were taken off the trail by the big screen.') : s.state === 'replaced' ? 'You’re riding from another tab now.' : { nocode: `There’s no room called ${me.code}. Check the big screen.`, full: 'Every horse is taken. Ask someone to hop off.', slow: 'Too many tries. Wait a few seconds and go again.' }[s.why] || 'Couldn’t join. Try again.';
+    if (s.why === 'nocode' || s.state === 'closed') me.code = ''; return codeScreen(why);
+  }
+  if (s.state === 'connecting' && !lobby) return;
+  releaseAll(); const away = s.state === 'host-away';
+  (deck?.el || app).append(h('div', { class: 'panel', id: 'link', role: 'status' }, h('i', { class: 'wheel', svg: icon('horseshoe') }), h('h1', {}, away ? 'Lost the big screen' : 'Getting you back on your horse'), h('p', {}, away ? 'It’s probably reloading. Your seat is saved.' : 'Your seat is saved. Your horse keeps running until you’re back.')));
+}
+
+// ---------- Lobby ----------
+function onLobby(m) {
+  lobby = m; if (m.you) { if (Number.isInteger(m.you.look)) me.look = m.you.look; paint(me.look); }
+  if (m.phase === 'race' && race) return; if (m.phase === 'results' && (screen_ === 'results' || race)) { if (screen_ === 'results') drawAgain(); return; }
+  if (m.phase === 'race' || m.phase === 'results') return waiting(m.phase === 'race' ? 'They’re mid-race. You’re in the next one.' : 'Counting up the results');
+  race = null; lobbyScreen();
+}
+function trackPicker() {
+  const t = trackName(lobby.track), i = TRACKS.findIndex((x) => x.id === t.id), step = (d) => () => { buzz(8); client.send({ k: 'settings', v: { track: TRACKS[(i + d + TRACKS.length) % TRACKS.length].id } }); };
+  return h('div', { class: 'trail' }, lobby.you?.boss ? h('button', { 'aria-label': 'Previous trail', onclick: step(-1), svg: icon('back') }) : null, h('div', {}, h('b', {}, t.name), t.blurb), lobby.you?.boss ? h('button', { 'aria-label': 'Next trail', onclick: step(1), svg: icon('back') }) : null);
+}
+const posse = (players, tail) => h('div', { class: 'posse' }, players.map((p) => h('div', { style: `--rc:${RIDERS[p.look]?.color}`, class: p.you ? 'you' : null }, horse(p.look), h('span', {}, p.name), h('em', {}, ...[tail(p)].flat()))));
+let picking = false;
+function lobbyScreen() {
+  const you = lobby.you || {}, taken = new Set(lobby.players.filter((p) => p.pid !== you.pid).map((p) => p.look)), others = lobby.players.filter((p) => p.pid !== you.pid), waitingOn = others.filter((p) => !p.ready).length;
+  const page = picking ? h('div', { class: 'page two' }, h('h1', {}, 'Pick your horse'), riderPicker(taken, (v) => client.send({ k: 'look', v })), h('div', { class: 'grow' }), h('button', { class: 'go', onclick: () => { picking = false; lobbyScreen(); } }, 'That’s my horse'))
+    : h('div', { class: 'page two' }, h('div', { class: 'col' }, h('h1', {}, `You’re in, ${you.name || me.name}`), trackPicker(), me.mode === 'tilt' ? h('div', { class: 'col', style: 'gap:6px' }, h('p', {}, 'Turn your phone sideways and tip it to try the steering.'), h('div', { class: 'try' }, h('u', {}))) : h('p', { class: me.tiltWhy ? 'note' : null }, me.tiltWhy || (me.mode === 'keys' ? 'Arrow keys steer. W kicks, Space jumps, hold it in corners to slide, E uses your item.' : 'Turn your phone sideways when the race starts. Left thumb steers.')),
+      h('div', { class: 'opts', style: 'width:auto' }, h('button', { class: 'alt', onclick: () => { picking = true; lobbyScreen(); } }, 'Change horse'), h('button', { class: 'alt', onclick: () => controls(app) }, 'Controls'))),
+      h('div', { class: 'col fill' }, posse(lobby.players, (p) => (p.ready ? 'Ready' : 'Not ready')), h('div', { class: 'grow' }),
+        you.boss ? h('button', { class: 'go', onclick: () => { buzz(20); client.send({ k: 'start' }); } }, waitingOn ? 'Start anyway' : 'Start the race')
+          : h('button', { class: `go${you.ready ? ' on' : ''}`, onclick: () => { buzz(12); client.send({ k: 'ready', v: !you.ready }); } }, you.ready ? 'Ready. Waiting for the start' : 'I’m ready')));
+  const top = document.getElementById('sheet')?.scrollTop, panel = app.querySelector(':scope > .panel'); sheet('lobby', page); if (top) document.getElementById('sheet').scrollTop = top; if (panel) app.append(panel);
+}
+
+// ---------- Controls panel (lobby and mid-race) ----------
+function controls(host) {
+  host.querySelector('.panel.ctl')?.remove(); releaseAll();
+  const again = () => { p.remove(); controls(host); }, b = (label, on, fn, cls = '') => h('button', { class: `alt ${cls}`, 'aria-pressed': on == null ? null : String(on), onclick: fn }, label);
+  const p = h('div', { class: 'panel ctl', 'data-z': 'free' }, h('div', { class: 'opts' },
+    handheld ? [b('Tilt to steer', me.mode === 'tilt', async () => { if (!tiltPossible()) { if (!deck) { p.remove(); secureScreen(); } else shout('Tilt needs a fresh join', 'Leave and choose Turn on tilt'); return; } if (!(await useTilt(tilt.start()))) shout('No tilt signal'); remode(); again(); }), b('Thumb to steer', me.mode === 'thumb', () => { me.mode = 'thumb'; me.tiltWhy = null; put('steer', 'thumb'); remode(); again(); })] : null,
+    me.mode === 'tilt' ? [h('label', { class: 'sens wide' }, 'Gentle', h('input', { type: 'range', min: 14, max: 46, value: 60 - me.range, 'aria-label': 'Steering sensitivity', oninput: (e) => { tilt.range = me.range = 60 - e.target.value; put('range', me.range); } }), 'Twitchy'), b('This is straight ahead', null, () => { tilt.recentre(rot); buzz(15); again(); }, 'wide')] : null,
+    b(handheld ? 'Race on this phone' : 'Race on this screen', me.view, () => { me.view = !me.view; put('view', me.view); client?.setView(me.view); remode(); again(); }),
+    b(`Steering help: ${me.assist ? 'on' : 'off'}`, me.assist, () => { me.assist = !me.assist; put('assist', me.assist); if (client) client.input.assist = me.assist; again(); }),
+    me.view ? b(`Sound: ${me.sound ? 'on' : 'off'}`, me.sound, () => { me.sound = !me.sound; put('sound', me.sound); if (snd) snd.muted = !me.sound; startSound(); again(); }) : null,
+    handheld ? b('Flip the picture', null, () => { me.flip = !me.flip; layout(); }) : null,
+    h('button', { class: 'go on wide', onclick: () => { p.remove(); if (!deck && lobby?.phase === 'lobby') lobbyScreen(); } }, 'Back to it')));
+  host.append(p);
+}
+
+// ---------- Deck ----------
+let rot = null; // rotation of the picture relative to the phone body
+function layout() {
+  const W = innerWidth, H = innerHeight, sa = screenAngle(), wide = W >= H; if (!handheld) { rot = sa; } else rot = pictureRotation({ screenAngle: sa, wide, current: rot, up: tilt.live && !me.flip ? tilt.up : null });
+  if (!deck) return; const turn = ((rot - sa + (me.flip ? 180 : 0)) % 360 + 360) % 360, side = turn % 180 !== 0, w = side ? H : W, hh = side ? W : H, s = deck.el.style; // turn: clockwise css rotation
+  if (deck.turn === turn && deck.w === w && deck.h === hh) return; Object.assign(deck, { turn, w, h: hh });
+  s.width = `${w}px`; s.height = `${hh}px`; s.transform = `translate(-50%, -50%) rotate(${turn}deg)`; s.containerType = 'size';
+  const e = ['t', 'r', 'b', 'l'], k = turn / 90; e.forEach((n, i) => s.setProperty(`--p${n}`, `var(--s${e[(i + k) % 4]})`)); // notch follows the glass, not the picture
+  deck.stage?.resize();
+}
+
+const holds = new Map(); // pointerId -> zone
+let steerFrom = 0, thumbSteer = 0;
+const zoneEl = { spur: '.pad.spur', kick: '.pad.kick', item: '.pad.item', brake: '.brake' };
+function setZone(z, on) {
+  if (!client || !deck) return; const i = client.input;
+  if (z === 'spur') i.drift = on; else if (z === 'kick') i.kick = on; else if (z === 'brake') i.brake = on; else if (z === 'item') { i.held = on; if (on) client.press(); }
+  if (zoneEl[z]) deck.el.querySelector(zoneEl[z])?.classList.toggle('down', on);
+  if (on && z !== 'steer') buzz(z === 'item' && !hud.item ? 5 : 14);
+  if (z === 'steer' && !on) { thumbSteer = 0; nub(); }
+}
+function releaseAll() { for (const z of holds.values()) setZone(z, false); holds.clear(); for (const z of keysDown) setZone(z, false); keysDown.clear(); if (client) { client.input.drift = client.input.kick = client.input.brake = client.input.held = false; client.input.steer = 0; } deck?.el.querySelectorAll('.down').forEach((e) => e.classList.remove('down')); }
+const along = (e) => ({ 0: e.clientX, 90: e.clientY, 180: -e.clientX, 270: -e.clientY })[deck.turn];
+const nub = () => { const n = deck?.el.querySelector('.nub'); if (n) n.style.transform = `translateX(${thumbSteer * (n.parentElement.clientWidth - n.offsetWidth) / 2}px)`; };
+function down(e) {
+  if (needTap) { needTap = false; useTilt(tilt.start()).then(remode); }
+  const z = e.target.closest?.('[data-z]')?.dataset.z; if (!z || z === 'free') return; e.preventDefault();
+  if (z === 'gear') return controls(deck.el); if ([...holds.values()].includes(z)) return;
+  try { deck.el.setPointerCapture(e.pointerId); } catch {} holds.set(e.pointerId, z); if (z === 'steer') steerFrom = along(e); setZone(z, true);
+}
+function move(e) { if (holds.get(e.pointerId) !== 'steer') return; const reach = Math.min(125, deck.w * 0.15), q = (along(e) - steerFrom) / reach; if (Math.abs(q) > 1.25) steerFrom = along(e) - Math.sign(q) * 1.25 * reach; const v = Math.max(-1, Math.min(1, q)); thumbSteer = Math.sign(v) * Math.max(0, Math.abs(v) - 0.06) / 0.94; client.input.steer = Math.sign(thumbSteer) * Math.abs(thumbSteer) ** 1.2; nub(); }
+function up(e) { const z = holds.get(e.pointerId); if (!z) return; holds.delete(e.pointerId); if (z === 'steer') client.input.steer = 0; setZone(z, false); }
+
+const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'spur', ShiftLeft: 'spur', ShiftRight: 'spur', KeyW: 'kick', ArrowUp: 'kick', KeyE: 'item', Enter: 'item', KeyX: 'item', ArrowDown: 'brake', KeyS: 'brake' }, keysDown = new Set();
+addEventListener('keydown', (e) => { const z = KEYS[e.code]; if (e.code === 'Escape' && deck) { const p = deck.el.querySelector('.panel.ctl'); if (p) p.remove(); else controls(deck.el); return; } if (!z || !deck || deck.finish || e.repeat || e.target.closest?.('.panel')) return z && deck && !deck.finish && !e.target.closest?.('.panel') ? e.preventDefault() : undefined; e.preventDefault(); if (keysDown.has(z)) return; keysDown.add(z); if (z !== 'left' && z !== 'right') setZone(z, true); });
+addEventListener('keyup', (e) => { const z = KEYS[e.code]; if (z && keysDown.delete(z) && z !== 'left' && z !== 'right') setZone(z, false); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); else if (client) wake(); });
+for (const ev of ['blur', 'pagehide']) addEventListener(ev, releaseAll);
+for (const ev of ['gesturestart', 'contextmenu', 'dblclick', 'selectstart', 'dragstart']) document.addEventListener(ev, (e) => { if (!e.target.closest?.('input')) e.preventDefault(); });
+document.addEventListener('touchmove', (e) => { if (deck && !e.target.closest?.('input')) e.preventDefault(); }, { passive: false });
+for (const ev of ['resize', 'orientationchange']) addEventListener(ev, () => { layout(); setTimeout(layout, 250); });
+screen.orientation?.addEventListener?.('change', layout);
+
+function openDeck() {
+  closeDeck(); screen_ = 'race'; const thumb = me.mode === 'thumb';
+  const pad = (z, a, title, sub) => h('div', { class: `pad ${z}`, 'data-z': z, role: 'button', 'aria-label': title }, h('div', { class: 'face' }), z === 'spur' ? h('div', { class: 'heat' }) : null, h('div', { class: 'art' }, art(a), h('b', {}, title), h('small', {}, sub), z === 'item' ? h('div', { class: 'count' }) : null));
+  const el = h('div', { id: 'deck', class: `${me.mode}${me.view ? ' view' : ''}`, 'data-level': 0 }, h('div', { class: 'rays' }), me.view ? h('canvas', { class: 'world' }) : null,
+    thumb ? h('div', { class: 'steerzone', 'data-z': 'steer' }, h('div', { class: 'rail' }, h('div', { class: 'nub', svg: icon('thumb') }))) : null,
+    pad('spur', 'slide', 'Jump', 'Hold in corners to slide'), pad('kick', 'spur', 'Kick', ''), pad('item', 'horseshoe', 'Item', ''), me.view ? h('canvas', { class: 'map', width: 200, height: 200 }) : null,
+    h('div', { class: 'mid' }, placeEl(1), h('div', { class: 'lap' }), h('div', { class: 'level' }, h('u', {})), h('div', { class: 'small brake', 'data-z': 'brake', role: 'button' }, 'Brake')),
+    h('div', { class: 'bars', 'data-q': 3 }, h('s'), h('s'), h('s')), h('div', { class: 'small gear', 'data-z': 'gear', role: 'button', 'aria-label': 'Controls', svg: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 4h20v3.4H2zM2 10.3h20v3.4H2zM2 16.6h20V20H2z"/></svg>' }), h('div', { class: 'coach', role: 'status' }), h('div', { class: 'shout', role: 'status' }));
+  el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, up);
+  app.replaceChildren(el); deck = { el, lastPlace: 0 }; layout(); drawHud(); if (me.view) openView();
+}
+function closeDeck() { if (!deck) return; releaseAll(); deck.stage?.dispose?.(); snd?.music?.(null); deck = null; }
+function remode() { if (deck && race && screen_ === 'race') openDeck(); else if (screen_ === 'lobby') { /* redrawn when the panel closes */ } }
+
+function shout(text, sub, dur = 0.9) { const s = deck?.el.querySelector('.shout'); if (!s) return; s.replaceChildren(text, ...(sub ? [h('small', {}, sub)] : [])); s.style.setProperty('--dur', `${dur}s`); s.classList.remove('show'); void s.offsetWidth; s.classList.add('show'); }
+
+function onRace(m) { race = m; hud = {}; paint(m.riders?.[m.you]?.look ?? me.look); wake(); openDeck(); }
+function onHud(m) { const was = hud; hud = m; if (!deck || deck.finish) return;
+  if (m.phase === 'count') { const n = Math.ceil(m.count); if (n !== deck.n && n <= 3 && n > 0) { deck.n = n; shout(String(n), n > 1 ? 'Hold Jump on 1 for a flying start' : 'Hold Jump now', 1); buzz(20); } } else if (was.phase === 'count' && m.phase === 'race') { shout('Ride!', null, 0.8); buzz(60); }
+  if (m.fin && !was.fin) { releaseAll(); shout(`${m.place}${suffix(m.place)}`, 'Across the line. Waiting for the rest', 60); }
+  deck.el.classList.toggle('counting', m.phase === 'count' && m.count <= 3); drawHud(was); }
+// First-race coaching: one plain instruction at a time, gone once you've done it.
+const learned = get('learned', {}); let slid = 0;
+function coach() {
+  const c = deck?.el.querySelector('.coach'); if (!c || deck.finish) return; const i = client.input; let t = '';
+  if (hud.phase === 'race' && !hud.fin) {
+    if (!learned.steer) { if (Math.abs(i.steer) > 0.35) slid += 0.25; if (slid > 1.5) learn('steer'); t = me.mode === 'thumb' ? 'Slide your left thumb to steer. Your horse runs by itself' : me.mode === 'tilt' ? 'Tip the phone to steer. Your horse runs by itself' : 'Arrow keys steer. Your horse runs by itself'; }
+    else if (!learned.item && hud.item) t = `Tap the item button: ${ITEMS[hud.item].hint.toLowerCase()}`;
+    else if (!learned.kick) t = me.mode === 'keys' ? 'Press W to kick your horse on' : 'Tap Kick for a burst. You get three, and they come back';
+    else if (!learned.jump) t = 'Tap Jump to clear barrels and logs';
+    else if (!learned.slide) t = hud.level > 0 ? 'Now let go for a burst of speed' : i.drift ? 'Keep holding and steer round the corner' : 'In a corner, hold Jump and steer to slide';
+  }
+  if (c.textContent !== t) { c.textContent = t; c.classList.toggle('on', !!t); }
+}
+function learn(k) { if (!learned[k]) { learned[k] = 1; put('learned', learned); } }
+let rollI = 0;
+function drawHud(was = {}) {
+  if (!deck) return; const $ = (s) => deck.el.querySelector(s), it = ITEMS[hud.item || 0], item = $('.pad.item');
+  if (hud.place && hud.place !== deck.lastPlace) { const p = placeEl(hud.place); if (deck.lastPlace > hud.place) p.classList.add('up'); $('.place').replaceWith(p); deck.lastPlace = hud.place; }
+  $('.place').style.visibility = hud.place ? '' : 'hidden'; $('.lap').textContent = hud.lap ? (hud.lap === hud.laps ? 'Last lap' : `Lap ${hud.lap} of ${hud.laps}`) : 'Get set';
+  deck.el.dataset.level = hud.level || 0; { const n = Math.floor(hud.kick ?? 3), k = $('.pad.kick'); if (k && n !== deck.kicks) { deck.kicks = n; k.classList.toggle('empty', !n); k.querySelector('small').textContent = n ? '●'.repeat(n) + '○'.repeat(3 - n) : 'Catching breath'; } } const key = `${hud.item}|${hud.itemN}|${!!hud.rolling}|${hud.trail}`; if (key === deck.itemKey) return; deck.itemKey = key;
+  item.classList.toggle('empty', !it && !hud.rolling); item.classList.toggle('rolling', !!hud.rolling);
+  const face = it || (hud.rolling ? ITEMS[1 + (rollI = (rollI + 3) % (ITEMS.length - 1))] : null); $('.pad.item i').innerHTML = icon(face?.id || 'horseshoe'); $('.pad.item b').textContent = hud.rolling ? 'Wait for it' : it ? it.name : 'No item'; $('.pad.item small').textContent = hud.trail ? 'Guarding your tail. Let go to throw' : hud.rolling ? '' : it ? it.hint : 'Ride through a crate';
+  $('.count').textContent = it && hud.itemN > 1 ? `×${hud.itemN}` : ''; item.setAttribute('aria-label', it ? `Use ${it.name}` : 'No item');
+  if (it && it !== ITEMS[was.item || 0]) { item.classList.remove('got'); void item.offsetWidth; item.classList.add('got'); buzz([12, 40, 24]); }
+}
+const HITS = { snake: 'Snakebit!', tumble: 'Tumbled!', shoe: 'Horseshoed!', boom: 'Kaboom!', devil: 'Twisted!', ram: 'Trampled!', train: 'Train!', cow: 'Moo!', cart: 'Mine cart!' };
+function onFx(e) {
+  if (!deck || deck.finish) return; if (e.i === race?.you) { if (e.type === 'boost' && e.k === 'slide') learn('slide'); if (e.type === 'use') learn('item'); if (e.type === 'kick') learn('kick'); if (e.type === 'clear') learn('jump'); } if (deck.sound && !deck.stage) snd?.event(e, 1);
+  if (e.type === 'hit') { shout(HITS[e.k] || 'Oof!', null, 1); deck.el.classList.remove('hit'); void deck.el.offsetWidth; deck.el.classList.add('hit'); buzz([80, 40, 120]); }
+  else if (e.type === 'boost') buzz(e.k === 'pad' ? 30 : [20, 20, 60]); else if (e.type === 'charge') buzz(10 + e.lv * 8); else if (e.type === 'stumble') { shout('Stumbled!', null, 0.7); buzz(70); } else if (e.type === 'clear') buzz(18); else if (e.type === 'barrel') { shout('Jump them!', null, 0.7); buzz(45); } else if (e.type === 'apex') { shout('Tight line!', null, 0.6); buzz([10, 20, 30]); } else if (e.type === 'kick') buzz([30, 20, 50]);
+  else if (e.type === 'block') { shout('Blocked!', null, 0.8); buzz(40); } else if (e.type === 'nope') { shout('Nobody in reach', null, 0.6); buzz(8); } else if (e.type === 'buck') shout('Too eager!', null, 1); else if (e.type === 'lap' && e.last) { shout('Last lap!', null, 1.2); buzz([40, 40, 40]); }
+}
+
+// ---------- The race drawn on this device ----------
+let snd = null, StageClass = null;
+async function startSound() { if (!me.sound || snd) return; try { const { Sound } = await import('../audio/sound.js'); snd = new Sound(); snd.unlock?.(); snd.muted = false; if (deck?.stage) snd.music('race'); } catch (e) { console.warn('No sound', e.message); } }
+async function openView() {
+  const mine = deck; startSound();
+  try { StageClass ||= (await import('../render/stage.js')).Stage; if (mine !== deck) return; const st = new StageClass(mine.el.querySelector('canvas.world'), { quality: handheld ? 'low' : 'high' }); await st.load(trackName(race.track), race.riders); if (mine !== deck) return st.dispose?.(); st.setViews([{ racer: race.you, x: 0, y: 0, w: 1, h: 1 }]); st.resize(); mine.stage = st; mine.sound = true; snd?.music?.('race'); drawMapBase(mine); }
+  catch (e) { console.error(e); if (mine !== deck) return; me.view = false; client.setView(false); openDeck(); shout('3D won’t run here', 'Watch the big screen', 2); }
+}
+function drawMapBase(d) {
+  const T = client.world?.track; if (!T) return; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < T.N; i++) { x0 = Math.min(x0, -T.x[i]); x1 = Math.max(x1, -T.x[i]); z0 = Math.min(z0, -T.z[i]); z1 = Math.max(z1, -T.z[i]); }
+  const k = 176 / Math.max(x1 - x0, z1 - z0), ox = 100 - ((x0 + x1) / 2) * k, oz = 100 - ((z0 + z1) / 2) * k; d.map = (x, z) => [ox - x * k, oz - z * k];
+  const c = document.createElement('canvas'); c.width = c.height = 200; const g = c.getContext('2d'); g.lineJoin = 'round'; g.beginPath(); for (let i = 0; i <= T.N; i++) g.lineTo(...d.map(T.x[i % T.N], T.z[i % T.N])); g.lineWidth = 13; g.strokeStyle = '#1a0e0a'; g.stroke(); g.lineWidth = 7; g.strokeStyle = '#fff'; g.stroke(); d.mapBase = c;
+}
+function drawMap(d, poses) {
+  if (!d.mapBase) return drawMapBase(d); const g = (d.mg ||= d.el.querySelector('.map').getContext('2d')); g.clearRect(0, 0, 200, 200); g.drawImage(d.mapBase, 0, 0);
+  const dot = (i) => { const [x, y] = d.map(poses[i].x, poses[i].z), you = i === race.you; g.beginPath(); g.arc(x, y, you ? 11 : 7, 0, 7); g.fillStyle = RIDERS[race.riders[i].look]?.color || '#fff'; g.fill(); g.lineWidth = you ? 5 : 3; g.strokeStyle = '#1a0e0a'; g.stroke(); };
+  poses.forEach((_, i) => { if (i !== race.you) dot(i); }); dot(race.you);
+}
+
+// ---------- Results ----------
+const againBtn = () => (lobby?.you?.boss !== false ? h('button', { class: 'go', onclick: (e) => { buzz(20); e.currentTarget.disabled = true; client.send({ k: 'again' }); } }, 'Ride again') : h('button', { class: `go${lobby.you.ready ? ' on' : ''}`, onclick: () => client.send({ k: 'ready', v: !lobby.you.ready }) }, lobby.you.ready ? 'Waiting for the start' : 'Ready for another'));
+const drawAgain = () => { const b = deck?.el.querySelector('.finish .go'); if (b) b.replaceWith(againBtn()); };
+function onResults(m) {
+  const mine = m.rows.find((r) => r.you); openResults(); race = null; if (lobby?.you?.ready && !lobby.you.boss) { lobby.you.ready = false; client.send({ k: 'ready', v: false }); }
+  deck.el.append(h('div', { class: 'finish' }, h('div', { class: 'me' }, mine ? placeEl(mine.place) : h('h1', {}, 'Race over'), againBtn()), posse(m.rows, (r) => [h('span', { class: 't' }, clock(r.time)), h('span', { class: 'n' }, r.total != null ? `${r.total} pts` : '')])));
+  if (mine?.place === 1) buzz([60, 40, 60, 40, 160]);
+}
+function openResults() { closeDeck(); screen_ = 'results'; const el = h('div', { id: 'deck' }, h('div', { class: 'rays' })); app.replaceChildren(el); deck = { el, finish: true }; layout(); }
+
+// ---------- Every frame ----------
+tilt.onsample = () => { if (me.mode === 'tilt' && deck && !deck.finish && client && !deck.el.querySelector('.panel')) client.input.steer = tilt.steer(rot); };
+let last = performance.now(), slow = 0;
+function frame(now) {
+  requestAnimationFrame(frame); const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (tilt.live && handheld) layout();
+  const bar = screen_ === 'lobby' && app.querySelector('.try u'); if (bar) bar.style.transform = `translateX(${tilt.steer(rot ?? 90) * (bar.parentElement.clientWidth - 52) / 2}px)`;
+  if (!deck || deck.finish || !client) return;
+  if (me.mode === 'keys') { const want = (keysDown.has('right') ? 1 : 0) - (keysDown.has('left') ? 1 : 0), i = client.input; i.steer += Math.max(-dt * 9, Math.min(dt * 9, want - i.steer)); }
+  const lv = me.mode === 'tilt' && (deck.lv ||= deck.el.querySelector('.level u')); if (lv) lv.style.transform = `rotate(${Math.max(-50, Math.min(50, tilt.angle(rot)))}deg)`;
+  if ((slow += dt) > 0.25) { slow = 0; coach(); const q = client.rtt < 45 ? 3 : client.rtt < 110 ? 2 : 1; deck.el.querySelector('.bars').dataset.q = Number.isFinite(client.rtt) ? q : 3; if (hud.rolling) { deck.itemKey = null; drawHud(hud); } }
+  if (deck.stage && client.world) {
+    const { poses, events } = client.frame(dt), w = client.world; deck.stage.update(w, poses, dt, events); deck.stage.render(); drawMap(deck, poses);
+    if (snd && me.sound) { const m = w.racers[race.you]; for (const e of events) { const d = e.x == null || e.i === race.you ? 0 : Math.hypot(e.x - m.x, e.z - m.z), g = 1 / (1 + (d / 18) ** 2); if (g > 0.03) snd.event(e, g); }
+      snd.frame({ riders: w.racers.map((r) => ({ speed: r.speed, gain: 1 / (1 + (Math.hypot(r.x - m.x, r.z - m.z) / 10) ** 2), surface: w.track.kind[Math.floor(r.idx)] === 3 ? 'wood' : Math.abs(r.d) > w.track.hw[Math.floor(r.idx)] ? 'scrub' : 'dirt', drift: r.drift, level: hud.level || 0, boost: r.boostT > 0, star: r.starT > 0, train: r.trainT > 0, air: r.air > 0 })), hazards: [] }); }
+  }
+}
+requestAnimationFrame(frame);
+addEventListener('message', (e) => { if (e.origin === location.origin && typeof e.data?.tilt === 'number') { const a = e.data.tilt * Math.PI / 180, r = (rot ?? screenAngle()) * Math.PI / 180, x = -Math.sin(a), y = Math.cos(a); tilt.up = [x * Math.cos(r) + y * Math.sin(r), -x * Math.sin(r) + y * Math.cos(r), 0]; tilt.live = true; tilt.onsample(); } }); // the test lab's tilt slider
+
+// ---------- Start ----------
+paint(me.look);
+let live = null; try { live = sessionStorage.getItem(`${KEY}.live`); } catch {}
+if (Q.has('auto') || (me.code && live === me.code)) { join(); if (me.mode === 'tilt' && handheld && !Q.has('phone')) { if (!tiltPossible()) me.mode = 'thumb'; else tilt.start().then((r) => { if (r !== 'ok') needTap = true; }); } }
+else if (me.code && HASH.has('n')) toSteering(); else if (me.code) riderScreen(); else codeScreen();

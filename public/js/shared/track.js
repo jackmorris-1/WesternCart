@@ -1,0 +1,115 @@
+// Turns a control-point loop into evenly spaced samples that physics, bots and rendering all share.
+export const STEP = 2; // metres between samples
+const TAU = Math.PI * 2;
+export const wrapAngle = (a) => { a = (a + Math.PI) % TAU; return a < 0 ? a + Math.PI : a - Math.PI; };
+export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+
+export function rng(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+
+export class Track {
+  constructor(def) {
+    this.def = def;
+    const P = def.points, n = P.length, fine = [];
+    for (let i = 0; i < n; i++) {
+      const p = [P[(i + n - 1) % n], P[i], P[(i + 1) % n], P[(i + 2) % n]];
+      for (let k = 0; k < 60; k++) { const t = k / 60; fine.push([0, 1, 2, 3].map((c) => cr(p[0][c], p[1][c], p[2][c], p[3][c], t))); }
+    }
+    let L = 0; const cum = [0];
+    for (let i = 0; i < fine.length; i++) { const a = fine[i], b = fine[(i + 1) % fine.length]; L += Math.hypot(b[0] - a[0], b[1] - a[1]); cum.push(L); }
+    const N = this.N = Math.round(L / STEP); this.length = L; this.ds = L / N;
+    const mk = () => new Float32Array(N);
+    this.x = mk(); this.z = mk(); this.y = mk(); this.hw = mk(); this.tx = mk(); this.tz = mk(); this.yaw = mk(); this.curv = mk(); this.wallL = mk(); this.wallR = mk(); this.bank = mk(); this.slope = mk();
+    this.kind = new Uint8Array(N); // 0 open, 1 canyon, 2 tunnel, 3 bridge
+    let j = 0;
+    for (let i = 0; i < N; i++) {
+      const s = i * this.ds; while (cum[j + 1] < s) j++;
+      const t = (s - cum[j]) / (cum[j + 1] - cum[j]), a = fine[j], b = fine[(j + 1) % fine.length];
+      this.x[i] = lerp(a[0], b[0], t); this.z[i] = lerp(a[1], b[1], t); this.y[i] = lerp(a[2], b[2], t); this.hw[i] = lerp(a[3], b[3], t);
+    }
+    for (let pass = 0; pass < 4; pass++) { const c = this.y.slice(); for (let i = 0; i < N; i++) this.y[i] = (c[(i + N - 2) % N] + c[(i + N - 1) % N] + c[i] * 2 + c[(i + 1) % N] + c[(i + 2) % N]) / 6; }
+    for (let i = 0; i < N; i++) {
+      const a = (i + N - 1) % N, b = (i + 1) % N, dx = this.x[b] - this.x[a], dz = this.z[b] - this.z[a], l = Math.hypot(dx, dz);
+      this.tx[i] = dx / l; this.tz[i] = dz / l; this.yaw[i] = Math.atan2(dx, dz); this.slope[i] = (this.y[b] - this.y[a]) / (2 * this.ds);
+    }
+    for (let i = 0; i < N; i++) { const a = (i + N - 3) % N, b = (i + 3) % N; this.curv[i] = wrapAngle(this.yaw[b] - this.yaw[a]) / (6 * this.ds); }
+    const mark = (list, k) => (list || []).forEach((r) => { for (let i = 0; i < N; i++) if (this.inRange(i / N, r.from, r.to)) this.kind[i] = k; });
+    mark(def.canyons, 1); mark(def.tunnels, 2); mark(def.bridges, 3);
+    // Walls are distances from the centre line, separately for each side so shortcuts can open one side up.
+    for (let i = 0; i < N; i++) this.wallL[i] = this.wallR[i] = this.hw[i] + (this.kind[i] === 3 ? 0.4 : this.kind[i] === 2 ? 1 : 4);
+    this.cuts = (def.cuts || []).map((c) => ({ ...c }));
+    for (const c of this.cuts) { const W = c.side > 0 ? this.wallR : this.wallL, span = (c.to - c.from + 1) % 1; for (let i = 0; i < N; i++) { const q = ((i / N - c.from + 1) % 1) / span; if (q <= 1) W[i] += c.w * smooth(Math.min(q, 1 - q) * 3.6); } }
+    for (const W of [this.wallL, this.wallR]) for (let p = 0; p < 6; p++) { const c = W.slice(); for (let i = 0; i < N; i++) W[i] = Math.min(c[i], (c[(i + N - 1) % N] + c[i] + c[(i + 1) % N]) / 3); }
+    // Corners lean into the turn. Bridges, tunnels and ramps stay level.
+    for (let i = 0; i < N; i++) { const level = this.kind[i] >= 2 || (def.ramps || []).some((r) => Math.abs(((i / N - r.u + 1.5) % 1) - 0.5) * L < 26); this.bank[i] = level ? 0 : clamp(this.curv[i] * 10, -0.17, 0.17); }
+    for (let p = 0; p < 14; p++) { const c = this.bank.slice(); for (let i = 0; i < N; i++) this.bank[i] = (c[(i + N - 1) % N] + c[i] * 2 + c[(i + 1) % N]) / 4; }
+    // Corners. side 1 = right-hander.
+    this.corners = [];
+    { let i0 = 0; while (Math.abs(this.curv[i0]) > 0.009 && i0 < N) i0++; let run = null;
+      for (let k = 0; k <= N; k++) { const i = (i0 + k) % N, c = this.curv[i], sg = Math.abs(c) > 0.009 ? (c < 0 ? 1 : -1) : 0;
+        if (run && sg !== run.side) { if (run.n * this.ds > 18) { const ap = (run.best + N) % N; this.corners.push({ side: run.side, s0: run.i0 * this.ds, s1: i * this.ds, apex: ap * this.ds, radius: 1 / Math.abs(this.curv[ap]) }); } run = null; }
+        if (sg && !run) run = { side: sg, i0: i, n: 0, best: i }; if (run) { run.n++; if (Math.abs(c) > Math.abs(this.curv[run.best])) run.best = i; } } }
+
+    this.boxes = []; // {s, d, x, y, z}
+    for (const u of def.boxes) { const hw = this.hw[Math.floor(u * N) % N]; const k = 5; for (let q = 0; q < k; q++) this.boxes.push(this.place(u * L, (q / (k - 1) * 2 - 1) * (hw - 2.2))); }
+    this.pads = def.pads.map((p) => { const i = Math.floor(p.u * N) % N; return { ...this.place(p.u * L, p.d * (this.hw[i] - 3)), len: 9, w: 2.6 }; });
+    this.ramps = def.ramps.map((r) => { const i = Math.floor(r.u * N) % N; return { ...this.place(r.u * L, 0), len: 10, w: this.hw[i] * 0.62, h: r.h }; });
+    this.hurdles = (def.hurdles || []).map((h) => { const i = Math.floor(h.u * N) % N; return { ...this.place(h.u * L, h.d * this.hw[i]), w: h.w * this.hw[i] }; }); // w = half length of the log
+    // Barrels stand only where a rider sees them early: straight trail well before and after, nothing else close by, one side always open.
+    this.barrels = [];
+    { const busy = [...this.boxes, ...this.pads, ...this.ramps, ...this.hurdles].map((o) => o.s).concat((def.hazards || []).flatMap((h) => (h.type === 'carts' ? [h.from * L, h.to * L] : [h.u * L]))), spots = [];
+      for (let s = 150; s < L - 60; s += 6) {
+        let bend = 0; for (let q = -70; q <= 25; q += 5) bend = Math.max(bend, Math.abs(this.at(s + q, {}).curv));
+        const room = Math.min(...busy.map((b) => Math.abs(this.delta(s, b)))), k = this.at(s, {}).kind; if (bend < 0.0125 && room > 24 && k !== 2) spots.push({ s, q: room - bend * 2500 });
+      }
+      spots.sort((a, b) => b.q - a.q); const got = []; for (const p of spots) if (got.length < 3 && got.every((g) => Math.abs(this.delta(g.s, p.s)) > L * 0.16)) got.push(p);
+      got.sort((a, b) => a.s - b.s).forEach((p, n) => { const hw = this.at(p.s, {}).hw, side = n % 2 ? -1 : 1; for (const d of [0.32, 0.56]) this.barrels.push(this.place(p.s, side * d * hw)); }); }
+    this.hazards = (def.hazards || []).map((h) => (h.type === 'carts' ? { ...h, s0: h.from * L, s1: h.to * L } : { ...h, ...this.place(h.u * L, 0), hw: this.hw[Math.floor(h.u * N) % N] }));
+  }
+  inRange(u, a, b) { return a <= b ? u >= a && u <= b : u >= a || u <= b; }
+  place(s, d) { const p = this.at(s); return { s: p.s, d, x: p.x - p.tz * d, z: p.z + p.tx * d, y: p.y + p.bank * d, yaw: p.yaw }; }
+  at(s, o = {}) {
+    s = ((s % this.length) + this.length) % this.length;
+    const f = s / this.ds, i = Math.floor(f) % this.N, k = (i + 1) % this.N, t = f - Math.floor(f);
+    o.s = s; o.i = i; o.x = lerp(this.x[i], this.x[k], t); o.z = lerp(this.z[i], this.z[k], t); o.y = lerp(this.y[i], this.y[k], t);
+    o.tx = lerp(this.tx[i], this.tx[k], t); o.tz = lerp(this.tz[i], this.tz[k], t); const l = Math.hypot(o.tx, o.tz); o.tx /= l; o.tz /= l;
+    o.yaw = Math.atan2(o.tx, o.tz); o.hw = lerp(this.hw[i], this.hw[k], t); o.wallL = lerp(this.wallL[i], this.wallL[k], t); o.wallR = lerp(this.wallR[i], this.wallR[k], t); o.bank = lerp(this.bank[i], this.bank[k], t); o.curv = lerp(this.curv[i], this.curv[k], t); o.slope = lerp(this.slope[i], this.slope[k], t); o.kind = this.kind[i];
+    return o;
+  }
+  // Project a world point on to the track, searching near sample `hint` so crossings never get confused.
+  locate(x, z, hint, o = {}, win = 10) {
+    const N = this.N; let best = 1e9, bi = 0;
+    if (hint < 0) { hint = 0; win = N >> 1; }
+    for (let q = -win; q <= win; q++) { const i = (((hint + q) % N) + N) % N, dx = x - this.x[i], dz = z - this.z[i], d = dx * dx + dz * dz; if (d < best) { best = d; bi = i; } }
+    const along = (x - this.x[bi]) * this.tx[bi] + (z - this.z[bi]) * this.tz[bi];
+    this.at(bi * this.ds + along, o); o.near = bi;
+    o.d = (x - o.x) * -o.tz + (z - o.z) * o.tx;
+    return o;
+  }
+  surface(s, d) { const o = this.at(s, {}); return o.y + o.bank * d; } // road height without ramps
+  // Ground height under a located point (needs o.s, o.d, o.y, o.bank), including jump ramps.
+  ground(o) {
+    let y = o.y + o.bank * o.d;
+    for (const r of this.ramps) {
+      let q = o.s - r.s; if (q > this.length / 2) q -= this.length; else if (q < -this.length / 2) q += this.length;
+      if (q >= 0 && q <= r.len && Math.abs(o.d) < r.w) y += r.h * (q / r.len) ** 1.35;
+    }
+    return y;
+  }
+  delta(a, b) { let q = b - a; if (q > this.length / 2) q -= this.length; else if (q < -this.length / 2) q += this.length; return q; }
+
+  // Moving hazards are pure functions of race time, so every screen agrees without any network traffic.
+  // Returns [{ type, i, s, d, x, y, z, yaw, r, ... }]. Trains add { front, back, warn } (d range covered, seconds until arrival).
+  hazardParts(h, t) {
+    const out = [];
+    if (h.type === 'cows') for (let i = 0; i < h.n; i++) { const ph = t * (0.3 + i * 0.045) + i * 1.9, d = Math.sin(ph) * h.hw * 0.86, p = this.place(h.s + (i - (h.n - 1) / 2) * 7, d); out.push({ type: 'cow', i, ...p, yaw: p.yaw + (Math.cos(ph) > 0 ? -Math.PI / 2 : Math.PI / 2), r: 1.7, walk: ph }); }
+    else if (h.type === 'carts') { const len = h.s1 - h.s0; for (let i = 0; i < h.n; i++) { const q = (t * 13 + (i * len) / h.n) % len, edge = Math.min(1, q / 8, (len - q) / 8), s = h.s1 - q, o = this.at(s, {}), p = this.place(s, (i % 2 ? 0.45 : -0.45) * o.hw); out.push({ type: 'cart', i, ...p, yaw: p.yaw + Math.PI, r: edge < 0.3 ? 0 : 1.7, scale: edge }); } }
+    else if (h.type === 'train') { const q = t % h.period, SPAN = 52, LEN = 42, V = 32, start = h.period - (SPAN * 2 + LEN) / V, run = q - start, front = -SPAN + run * V, p = this.place(h.s, 0); out.push({ type: 'train', i: 0, ...p, yaw: p.yaw - Math.PI / 2, front: Math.min(front, SPAN), back: Math.max(front - LEN, -SPAN), running: run > 0, warn: start + (SPAN - h.hw) / V - q, span: SPAN, len: LEN, r: 1.9 }); }
+    return out;
+  }
+}

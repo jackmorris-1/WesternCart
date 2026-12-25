@@ -1,0 +1,6 @@
+// npm run fake-phones -- CODE [count]   Fills a room on the running server with pretend phones, for testing.
+const [code, n = 6] = process.argv.slice(2), base = `http://localhost:${process.env.PORT || 3000}`; if (!code) { console.log('Usage: npm run fake-phones -- CODE [how many]'); process.exit(1); }
+globalThis.location = { protocol: 'http:', host: base.slice(7), hostname: 'localhost', search: '' }; for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(globalThis, k, { value: { getItem: () => null, setItem() {} }, configurable: true });
+const { Client } = await import('../public/js/play/client.js'); const names = ['Tex', 'Mabel', 'Slim', 'Dolly', 'Buck', 'Pearl', 'Hank', 'June'];
+for (let i = 0; i < +n; i++) { const c = new Client({ code, name: names[i % 8], look: i, seat: i }); c.on('status', (e) => { console.log(names[i % 8], e.state, e.why || ''); if (e.state === 'joined') c.send({ k: 'ready', v: true }); }); c.on('results', (r) => console.log(names[i % 8], 'finished', r.rows.find((x) => x.you)?.place));
+  setInterval(() => { c.input.steer = Math.sin(performance.now() / 900 + i) * 0.15; c.input.drift = Math.sin(performance.now() / 1300 + i * 2) > 0.8; if (Math.random() < 0.25) c.press(); }, 200); }
