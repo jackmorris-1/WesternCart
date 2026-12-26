@@ -32,7 +32,7 @@ export const bahia = {
   ramps: [{ u: 61.4, h: 2.6, w: 1.06 }], boxes: [4.5, 48.6, 69, 124.5], hurdles: [],
   pads: [{ u: 2, d: 0 }, { u: 32, d: 0.9 }, { u: 54, d: 0.9 }, { u: 89, d: -0.95 }], // inside of the fourth hairpin, inside of the plaza, and out along the very edge of the sea
   hazards: [{ type: 'boulders', look: 'barrel', from: 12, to: 41, n: 2 }, { type: 'ball', look: 'claw', u: 95.6, w: 1.1 }, { type: 'worms', look: 'marlin', at: [109.5, 113.5, 117.5] }],
-  ways: [{ name: 'Harbour Floor', from: 102.2, to: 125.9, bot: 0.5, points: [[-311, -130, 4, 11], [-289, -99, 3, 10.5], [-256, -74, -1.5, 10], [-218, -65, -5, 10], [-182, -70, -5.5, 10], [-140, -58, -3.5, 10], [-98, -53, 2, 10.5], [-66, -67, 3.6, 11]], pads: [{ u: 0.36, d: 0.6 }, { u: 0.68, d: -0.6 }] }],
+  ways: [{ name: 'Harbour Floor', from: 102.2, to: 125.9, bot: 0.5, points: [[-311, -130, 4, 11], [-289, -99, 4.6, 10.5], [-256, -74, 0.6, 10], [-218, -65, -5, 10], [-182, -70, -5.5, 10], [-140, -58, -2.6, 10], [-98, -53, 4.6, 10.5], [-66, -67, 4.6, 11]], pads: [{ u: 0.36, d: 0.6 }, { u: 0.68, d: -0.6 }] }],
   marks: { gate: 101, mirador: 62, plaza: [50, 59], town: [6, 50], bay: [70, 102], wall: [102.2, 125.9], lonja: 128 },
 };
 

@@ -415,7 +415,7 @@ export class World {
     const T = this.track.on(r); r.dropT -= dt; r.vy -= G * dt; r.y += r.vy * dt; r.x += Math.sin(r.vyaw) * r.speed * 0.5 * dt; r.z += Math.cos(r.vyaw) * r.speed * 0.5 * dt; r.air += dt;
     if (r.dropT > 0) return;
     let s = r.s; for (const g of T.gaps) if (T.delta(g.s0 - 14, s) > 0 && T.delta(s, g.s1 + 2) > 0) s = g.s1 + 7;
-    const p = T.place(s, 0); r.prog += this.gap(r, p); Object.assign(r, { dropT: 0, x: p.x, y: p.y, z: p.z, yaw: p.yaw, vyaw: p.yaw, s: p.s, d: 0, idx: Math.round(p.s / T.ds) % T.N, air: 0, vy: 0, speed: 9, down: 0, grab: 0, spinT: 0, stumbT: 0, hopT: 0, hopped: 0, invT: 1.6, kx: 0, kz: 0 }); this.emit('back', r);
+    const p = T.place(s, 0); r.prog += T.delta(r.s, p.s); Object.assign(r, { dropT: 0, x: p.x, y: p.y, z: p.z, yaw: p.yaw, vyaw: p.yaw, s: p.s, d: 0, idx: Math.round(p.s / T.ds) % T.N, air: 0, vy: 0, speed: 9, down: 0, grab: 0, spinT: 0, stumbT: 0, hopT: 0, hopped: 0, invT: 1.6, kx: 0, kz: 0 }); this.emit('back', r);
   }
 
   // THE IRON HORSE is for dead last and nobody else: to be given one, and to fire it. One on the trail at a time, and a long wait before the same rider gets another.
