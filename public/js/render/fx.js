@@ -197,10 +197,9 @@ export class FX {
   fling(x, y, z, vx, vz, sx, sz, c) { for (let i = this.n(9); i--;) this.p(K.STREAK, x + rnd(0.5), y + rnd(0.3, 2.7), z + rnd(0.5), vx * 0.8 + sx * rnd(5, 12), rnd(1.5), vz * 0.8 + sz * rnd(5, 12), rnd(0.16, 0.34), 0.12, rnd(1.6, 3.4), Math.random() < 0.4 ? FLASH : c, 1, 0.6, 0); }
   // A blow lands: a ball of light, long shards thrown along the blow, two shock rings and a bank of dust.
   wham(x, y, z, vx, vz, sx, sz, c, k = 1) {
-    this.p(K.GLOW, x, y + 1.4, z, vx, 0, vz, 0.22, 3 * k, 7 * k, FLASH, 1, 0.4, 0); this.p(K.STAR, x, y + 1.5, z, vx, 0, vz, 0.26, 7 * k, 2, FLASH, 1, 0.4, 0);
-    for (const [t, a, b, q] of [[0.32, 0.6, 9, FLASH], [0.5, 0.4, 13, c]]) this.p(K.RING, x, y + 0.3, z, vx * 0.7, 0, vz * 0.7, t, a, b * k, q, 1, 0.4, 0);
-    for (let i = this.n(46 * k); i--;) { const w = rnd(4, 20), a = Math.random() * 6.283; this.p(K.STREAK, x, y + rnd(0.7, 2), z, vx * 0.7 + sx * w + Math.cos(a) * 6, rnd(-1, 9), vz * 0.7 + sz * w + Math.sin(a) * 6, rnd(0.2, 0.5), 0.13, rnd(1.1, 2.6), i % 3 ? c : FLASH, 1, 1.6, -9); }
-    for (let i = this.n(16 * k); i--;) this.p(K.CHUNK, x, y + 0.5, z, vx * 0.6 + sx * rnd(2, 9) + rnd(4), rnd(4, 10), vz * 0.6 + sz * rnd(2, 9) + rnd(4), rnd(0.6, 1), 0.2, 0, i % 2 ? c : SOOT, 1, 0.4, -22); this.poof(x, y, z, this.dust, 0.9 * k); }
+    this.p(K.STAR, x + sx * 0.6, y + 1.9, z + sz * 0.6, vx, 0, vz, 0.12, 2.2 * k, 0.6, FLASH, 1, 0.4, 0); // a spark at the point of contact, then bits flying the way the blow went. Never a cloud over the riders
+    for (let i = this.n(14 * k); i--;) { const w = rnd(8, 20); this.p(K.STREAK, x + sx, y + rnd(1, 2.4), z + sz, vx * 0.7 + sx * w, rnd(0, 6), vz * 0.7 + sz * w, rnd(0.14, 0.3), 0.1, rnd(0.8, 1.7), i % 3 ? c : FLASH, 1, 1.6, -9); }
+    for (let i = this.n(12 * k); i--;) this.p(K.CHUNK, x + sx, y + 0.6, z + sz, vx * 0.7 + sx * rnd(4, 11), rnd(3, 8), vz * 0.7 + sz * rnd(4, 11), rnd(0.5, 0.9), 0.17, 0, i % 2 ? c : SOOT, 1, 0.4, -22); }
   // Flash, inked fireball that pops twice, shock ring along the ground, debris on arcs, then a column of smoke. k = 1 dynamite, 1.6 keg.
   explode(x, y, z, k = 1, lite = false) {
     const N = lite ? 0.6 : 1, dir = () => Math.random() * 6.283;

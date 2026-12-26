@@ -23,7 +23,12 @@ export const FOLLOW = 0.45; // how much of a bend the horse takes by itself, so 
 // MERCY, in seconds. Thrown again this soon and a rider only staggers; and the bots leave a rider they've just hurt alone. Easy, medium, hard.
 const MERCY = [30, 20, 0], TRUCE = [60, 28, 10], SHELLED = [25, 11, 0];
 // Jumps pop and drop: quick up, quicker down. Only over a hole (T.hang) does a horse get the old, longer hang, so every gap still clears.
-const RISE = 44, FALL = 74, POP = 1.1, HANG = 46, YANK = 1.3; // HANG = over a hole. YANK = a trick drags you back to earth sooner
+// Little hops (logs, a kick-jump) keep a touch more air so you can see them. Big jumps are heavier: real airtime, then a proper drop.
+const RISE = 40, FALL = 62, LITTLE = [38, 60], POP = 1.1, HANG = 46, YANK = 1.15; // HANG = over a hole. YANK = a trick drags you back to earth a little sooner
+export const BIG = 2; // r.hopped: 1 = jumped off a kick, BIG = thrown by a ramp, cliff, geyser or mushroom
+// What a big jump pays on landing: modest speed that lasts, so the jump is the quick way round but the next corner is still yours.
+export const FLIGHT = { bare: [0.8, 11], trick: [1.6, 14.5], more: 0.2 };
+const REFILL = [16, 8]; // seconds for an empty kick to grow back by itself: just adrift, and properly left behind. Never past one, and never for the pack
 const RIP = 12, BLAST = 17; // leaving a ramp or a cliff you surge forward: you cover the same ground in far less time, so it feels thrown, not floated
 export const FAR = 170; // metres behind the pack that counts as properly left behind
 const G = 30, RAD = 1.15, COAST = 15, CANTER = 27; // how fast a horse runs on without its rider
@@ -54,7 +59,8 @@ export class World {
       return o;
     });
   }
-  airLeft(r) { const T = this.track, h = Math.max(0, r.gy < -50 ? 2 : r.y - r.gy), g = (T.hang[r.idx % T.N] ? HANG * 1.15 : FALL) * YANK, u = Math.max(0, r.vy), up = (T.hang[r.idx % T.N] ? HANG : RISE) * YANK, d = Math.max(0, -r.vy); return u / up + (Math.sqrt(d * d + 2 * g * (h + (u * u) / (2 * up))) - d) / g; } // seconds until touchdown on level ground
+  pull(r, up) { return this.track.hang[r.idx % this.track.N] ? (up ? HANG : HANG * 1.15) : r.hopped === BIG ? (up ? RISE : FALL) : LITTLE[up ? 0 : 1]; }
+  airLeft(r) { const h = Math.max(0, r.gy < -50 ? 2 : r.y - r.gy), g = this.pull(r, false) * YANK, u = Math.max(0, r.vy), up = this.pull(r, true) * YANK, d = Math.max(0, -r.vy); return u / up + (Math.sqrt(d * d + 2 * g * (h + (u * u) / (2 * up))) - d) / g; } // seconds until touchdown on level ground
   emit(type, r, extra) { if (!this.predict) this.events.push({ type, i: r ? r.i : -1, x: r?.x, y: r?.y, z: r?.z, ...extra }); }
   lap(r) { return clamp(Math.floor(r.prog / this.track.length) + 1, 1, this.laps); }
 
@@ -170,6 +176,8 @@ export class World {
     if (r.trainT > 0) r.rode = 1; else if (r.rode) { r.rode = 0; r.invT = Math.max(r.invT, 1.2); this.boost(r, 1.4, 14); } // it spits you out at speed
     if (r.boostT <= 0) r.boostV = 0; if (r.chainT <= 0 && !r.drift) r.chain = 0;
     if (r.dropT > 0) return this.falling(r, dt);
+    // LEFT BEHIND: the horse gets its wind back, up to one kick, quicker the further adrift you are. Someone always has something to spend.
+    if (r.kick < 1 && (r.need || 0) > 25 && !r.down && !r.finT) this.earn(r, Math.min(1 - r.kick, dt / lerp(...REFILL, clamp((r.need - 25) / (FAR - 25), 0, 1))));
     let steer = clamp(inp.steer || 0, -1, 1), drift = !!inp.drift, brake = !!inp.brake, go = !!inp.go; const raw = drift; let tap = drift && !r.wasDrift;
     r.flags = (drift ? 1 : 0) | (brake ? 2 : 0) | (inp.assist ? 4 : 0) | (inp.held ? 8 : 0) | (go ? 16 : 0);
     // LASSO. While you've got one on something every tap hauls in rope, and the more rope the faster you come. So the button does nothing else.
@@ -272,7 +280,7 @@ export class World {
     if (r.stumbT > 0) { max = Math.min(max, 22); rate = 1; }
     if (r.spinT > 0) { max = Math.min(max, 13); rate = 1.6; }
     if (r.speed > max) rate = off ? 2.4 : (r.trainT > 0 ? 4 : Math.min(rate, 1.5)) + (brake || r.spinT > 0 ? 1 : 0) - (r.down ? 0.6 : 0);
-    if (r.air > 0) rate = r.speed < max ? rate * 0.3 : 0.4; // nothing slows you down up there
+    if (r.air > 0) rate = r.speed < max ? rate * 0.3 : r.trick && r.hopped === BIG ? 0 : 0.4; // nothing slows you down up there, least of all a trick
     r.speed += (max - r.speed) * (1 - Math.exp(-rate * dt)); if (r.speed < 0) r.speed = 0;
 
     r.kx *= Math.exp(-5 * dt); r.kz *= Math.exp(-5 * dt);
@@ -306,16 +314,16 @@ export class World {
     if (g < -50 && r.air <= 0) { r.air = 0.01; r.vy = Math.max(0, r.vy * 0.5); } // nothing underneath any more
     if (r.air > 0 && r.y < road - 1.7) { r.dropT = 1; r.drift = 0; r.charge = 0; r.boostT = 0; r.trainT = 0; r.trick = 0; r.trickT = 0; r.chain = 0; this.emit('plunge', r); return; }
     if (r.air > 0) {
-      const hang = T.hang[r.idx % T.N]; r.vy -= (hang ? (r.vy > 0 ? HANG : HANG * 1.15) : r.vy > 0 ? RISE : FALL) * (r.trick && !hang ? YANK : 1) * dt; if (r.vy < -58) r.vy = -58; r.y += r.vy * dt; r.air += dt;
+      const hang = T.hang[r.idx % T.N]; r.vy -= this.pull(r, r.vy > 0) * (r.trick && !hang ? YANK : 1) * dt; if (r.vy < -58) r.vy = -58; r.y += r.vy * dt; r.air += dt;
       if (r.y <= g && r.vy <= 6) {
-        const big = r.air > 0.34, thud = -r.vy, did = r.trick; r.y = g; r.air = 0; r.vy = 0;
-        if (r.trick) { const n = r.trick; r.trick = 0; r.trickT = 0; if (!r.hopped) this.earn(r, EARN.trick * n); this.boost(r, (r.hopped ? 0.1 : 0.6) + n * (r.hopped ? 0.12 : 0.35), 12 + n * 1.5); this.emit('boost', r, { k: 'trick', n }); }
+        const big = r.air > 0.34, thud = -r.vy, did = r.trick, flew = r.hopped === BIG && big; r.y = g; r.air = 0; r.vy = 0;
+        if (r.trick) { const n = r.trick; r.trick = 0; r.trickT = 0; const hop = r.hopped === 1; if (!hop) this.earn(r, EARN.trick * n); if (flew) { this.boost(r, FLIGHT.trick[0] + (n - 1) * FLIGHT.more, FLIGHT.trick[1]); if (!r.down) r.speed = Math.max(r.speed, TOP + FLIGHT.trick[1] - 1); } else this.boost(r, (hop ? 0.1 : 0.6) + n * (hop ? 0.12 : 0.35), 12 + n * 1.5); this.emit('boost', r, { k: 'trick', n }); } else if (flew && !r.down) { this.boost(r, ...FLIGHT.bare); this.emit('boost', r, { k: 'air' }); }
         r.hopped = 0; if (big) { this.emit('land', r, { v: Math.round(thud), n: did }); if (did && !this.predict) this.stomp(r); }
       }
     } else {
       const climb = (g - r.y) / dt;
       if (r.vy > 3.5 && climb < r.vy - 5) { r.air = 0.01; if (!T.hang[r.idx % T.N]) r.vy = Math.min(13, r.vy * POP); const ramp = T.ramps.some((p) => { const a = T.delta(p.s, r.s); return a > -1 && a < p.len + 4 && Math.abs(r.d) < p.w + 1; }), cliff = T.glide[r.idx % T.N], hole = T.hang[r.idx % T.N]; if (hole) r.vy = Math.max(r.vy, 11.5);
-        if (ramp || cliff) { r.speed = Math.max(r.speed, Math.min(r.speed + (cliff && !hole ? BLAST : RIP), 56), hole ? 45 : 0); this.emit('rip', r, { k: hole ? 'hole' : cliff ? 'cliff' : 'ramp' }); }
+        r.hopped = ramp || cliff || hole ? BIG : 0; if (ramp || cliff) { r.speed = Math.max(r.speed, Math.min(r.speed + (cliff && !hole ? BLAST : RIP), 56), hole ? 45 : 0); this.emit('rip', r, { k: hole ? 'hole' : cliff ? 'cliff' : 'ramp' }); }
         r.y += r.vy * dt; this.emit('jump', r); if (ramp) this.earn(r, EARN.ramp); }
       else { r.vy = clamp(climb, -20, 14); r.y = g; }
     }
@@ -336,12 +344,12 @@ export class World {
     // Cattle, mine carts, the night train.
     for (let n = 0; n < this.parts.length; n++) {
       const h = this.parts[n]; if (this.swat[n] > this.time) continue;
-      const ds = Math.abs(T.delta(h.s, r.s)); if (h.type === 'shroom') { if (r.air <= 0 && ds < 4 && r.trainT <= 0 && !r.down && (h.x - r.x) ** 2 + (h.z - r.z) ** 2 < 7.5) { r.vy = 13; r.y += 0.05; r.air = 0.01; r.hopped = 0; r.drift = 0; r.charge = 0; this.emit('boing', r); } continue; }
+      const ds = Math.abs(T.delta(h.s, r.s)); if (h.type === 'shroom') { if (r.air <= 0 && ds < 4 && r.trainT <= 0 && !r.down && (h.x - r.x) ** 2 + (h.z - r.z) ** 2 < 7.5) { r.vy = 13; r.y += 0.05; r.air = 0.01; r.hopped = BIG; r.drift = 0; r.charge = 0; this.emit('boing', r); } continue; }
       if (h.type === 'tree') { if (h.falls && ds < 1.7 && r.d > h.lo - 0.6 && r.d < h.hi + 0.6) { if (h.crush) this.hit(r, 'tree', -1, h.look); else if (r.air <= 0 && r.speed > 16 && r.trainT <= 0) { r.vy = LAUNCH; r.y += 0.05; r.air = 0.01; r.hopped = 0; r.drift = 0; r.charge = 0; this.emit('jump', r, { k: 'log' }); this.emit('clear', r); } else if (r.air <= 0) this.hit(r, 'log'); } continue; }
       if (h.type === 'log') { const near = Math.abs(r.d - h.d) < h.w + 0.5; // the horse sees it coming and jumps it, so you can trick off it. Only a dawdler trips.
         if (near && r.air <= 0 && r.speed > 16 && r.trainT <= 0 && Math.abs(T.delta(r.s, h.s)) < 1.4 + r.speed * 0.09 && T.delta(r.s, h.s) > -0.5) { r.vy = LAUNCH; r.y += 0.05; r.air = 0.01; r.hopped = 0; r.drift = 0; r.charge = 0; this.emit('jump', r, { k: 'log' }); this.emit('clear', r); }
         else if (near && ds < 1.3 && r.y - h.y < 1.1 && r.air <= 0) this.hit(r, 'log', -1, 'log', n); continue; }
-      if (h.type === 'vent') { if (h.on && r.air <= 0 && ds < 4 && (h.x - r.x) ** 2 + (h.z - r.z) ** 2 < h.w * h.w) { r.vy = 14; r.air = 0.01; r.drift = 0; r.charge = 0; this.emit('vent', r); } continue; }
+      if (h.type === 'vent') { if (h.on && r.air <= 0 && ds < 4 && (h.x - r.x) ** 2 + (h.z - r.z) ** 2 < h.w * h.w) { r.vy = 14; r.air = 0.01; r.hopped = BIG; r.drift = 0; r.charge = 0; this.emit('vent', r); } continue; }
       if (h.type === 'worm') { if (ds < h.r + 0.6 && r.y - h.y < 3 && ((h.inA && Math.abs(r.d - h.dA) < h.r + 0.5) || (h.inB && Math.abs(r.d - h.dB) < h.r + 0.5))) this.hit(r, 'worm'); continue; }
       if (h.type === 'strike') { if (h.on && ds < h.r + 0.6 && (h.x - r.x) ** 2 + (h.z - r.z) ** 2 < (h.r + 0.5) ** 2 && r.y - h.y < 6) this.hit(r, 'strike', -1, h.look); continue; }
       if (ds > 6 || !h.r) continue;
@@ -424,7 +432,7 @@ export class World {
       if (t && t.prog - r.prog < 85) { r.lassoTo = t.i; r.lassoT = 4; } else { const at = r.s + 62, o = T.at(at, scratch2), sg = o.curv > 0.002 ? -1 : o.curv < -0.002 ? 1 : r.d > 0 ? 1 : -1; r.lassoTo = -2; r.lassoT = 3.2; r.ancS = o.s; r.ancD = sg * (o.hw + 1.6); }
       r.reel = 0.3; r.drift = 0; r.charge = 0; r.stumbT = 0; } }
     else if (ROLLERS[id]) { const R = ROLLERS[id], hw = T.at(r.s, scratch2).hw; for (let k = 0; k < R.n; k++) spawn(E.ROLL, { s: r.s + 6 + k * 3.5, d: R.n > 1 ? clamp(r.d + (k - (R.n - 1) / 2) * 5.5, -hw + 2, hw - 2) : r.d, vs: Math.max(56, r.speed + 20), vd: R.n > 1 ? (k - (R.n - 1) / 2) * 3 : 0 }); }
-    else if (id === 'thumper' || id === 'bouncer') { r.y += 0.1; r.vy = 14.5; r.air = 0.01; r.hopped = 0; r.trick = 0; r.stumbT = 0; r.speed = Math.max(r.speed + 12, 48); this.boost(r, 1.2 + 0.8 * far, 17); this.emit('rip', r, { k: 'cliff' }); this.emit('vent', r); }
+    else if (id === 'thumper' || id === 'bouncer') { r.y += 0.1; r.vy = 14.5; r.air = 0.01; r.hopped = BIG; r.trick = 0; r.stumbT = 0; r.speed = Math.max(r.speed + 12, 48); this.boost(r, 1.2 + 0.8 * far, 17); this.emit('rip', r, { k: 'cliff' }); this.emit('vent', r); }
     else if (id === 'phantom') { r.invT = 3 + 1.5 * far; r.stumbT = 0; this.boost(r, r.invT, 13); this.emit('boost', r, { k: 'carrot' }); }
     else if (id === 'bolt') { const t = this.racers.filter((q) => q !== r && !q.finT && q.prog > r.prog && q.prog - r.prog < 220).sort((a, b) => a.prog - b.prog)[0]; if (t) spawn(E.BOLT, { s: t.s, d: t.d, target: t.i }); else { this.boost(r, 1.6, 18); this.emit('boost', r, { k: 'carrot' }); } }
     else if (id === 'star') { r.starT = 6.5; }

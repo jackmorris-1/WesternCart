@@ -125,3 +125,11 @@ test('every trail has its own item, only found there, and each one does its job'
     a.item = ITEM[id]; a.itemN = 1; w.use(a); const ev = []; for (let k = 0; k < 240; k++) { w.step([{ ...w.think(a), use: 0 }, { ...w.think(b), use: 0 }]); ev.push(...w.events); w.events.length = 0; } const got = ev.some((e) => e.i === 1 && ['stumble', 'hit', 'parry'].includes(e.type));
     if (ROLLERS[id] && ROLLERS[id].n % 2) assert.ok(got, `${id} missed`); if (id === 'bolt') assert.ok(ev.some((e) => e.type === 'zap')); if (['thumper', 'bouncer', 'phantom'].includes(id)) assert.ok(a.prog > b.prog - 12, `${id} ${b.prog - a.prog}`); }
 });
+
+test('a big jump with a trick beats the same jump without, and both beat riding round it', () => {
+  const go = (mode) => { const w = solo(), T = w.track, R = T.ramps[0]; const r = put(w, R.s - 20, 38); if (mode === 'skip') T.ramps.splice(0, 1); const from = r.prog; let took = 0;
+    for (let k = 0; k < 300; k++) { const i = w.think(r); w.step([{ ...i, go: true, use: 0, jab: undefined, drift: mode === 'trick' && r.air > 0 && k % 6 < 3 }]); took = Math.max(took, r.speed); w.events.length = 0; } return [r.prog - from, took]; };
+  const [skip] = go('skip'), [bare] = go('bare'), [trick, top] = go('trick'); assert.ok(bare > skip + 10 && trick > bare + 10, `skip ${skip} bare ${bare} trick ${trick}`); assert.ok(top < 57, `never too fast to turn: ${top}`); });
+test('left behind, one kick slowly grows back; with the pack, or with one banked, it does not', () => {
+  const after = (need, kick) => { const w = solo(), r = w.racers[0]; ride(w, 60, { steer: 0, go: true }); r.kick = kick; for (let k = 0; k < 120; k++) { r.need = need; w.stepRacer(r, { steer: 0, go: true }, 1 / 60, null); } return r.kick - kick; };
+  assert.equal(after(10, 0), 0); assert.equal(after(300, 1), 0); assert.ok(after(60, 0) > 0.1 && after(300, 0) > after(60, 0) && after(300, 0) < 0.3, `${after(60, 0)} ${after(300, 0)}`); assert.ok(Math.abs(after(300, 0.95) - 0.05) < 1e-6); });

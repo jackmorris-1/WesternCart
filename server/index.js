@@ -1,7 +1,7 @@
 // Dust Devil Derby server: serves the game, hands out room codes, introduces phones to the laptop
 // (WebRTC), and relays messages whenever a direct link isn't possible. The race itself runs on the laptop's page.
 import http from 'node:http'; import https from 'node:https'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import zlib from 'node:zlib';
-import { spawn } from 'node:child_process'; import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto'; import { spawn } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws'; import selfsigned from 'selfsigned';
 import { Rooms, viaTunnel } from './rooms.js';
 
@@ -22,6 +22,15 @@ function lanIPs() {
 const rooms = new Rooms({ lanIP: () => lanIPs()[0], hostGrace: +(process.env.HOST_GRACE || 60e3) });
 
 const cache = new Map();
+// A page is many small files that each ask for the next. Naming them all up front lets a phone fetch them in one go instead of step by step.
+const IMPORT = /(?:^|[;\n])\s*(?:import|export)\s[^'"()]*?from\s*['"](\.[^'"]+)['"]|(?:^|[;\n])\s*import\s*['"](\.[^'"]+)['"]/g;
+function modules(entry, seen = new Set()) { const f = path.join(PUBLIC, entry); if (seen.has(entry) || !fs.existsSync(f)) return seen; seen.add(entry); for (const m of fs.readFileSync(f, 'utf8').matchAll(IMPORT)) modules(path.posix.join(path.posix.dirname(entry), m[1] || m[2]), seen); return seen; }
+function servePage(req, res, file) {
+  let html = fs.readFileSync(file, 'utf8'); const src = /<script type="module" src="([^"]+)"/.exec(html)?.[1]; if (src) html = html.replace('</head>', [...modules(src)].map((m) => `<link rel="modulepreload" href="${m}">`).join('') + '\n</head>');
+  const etag = `"${createHash('sha1').update(html).digest('base64url')}"`; if (req.headers['if-none-match'] === etag) { res.writeHead(304); return res.end(); }
+  const gz = /gzip/.test(req.headers['accept-encoding'] || ''), h = { 'content-type': MIME['.html'], etag, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' }; if (gz) h['content-encoding'] = 'gzip';
+  res.writeHead(200, h); res.end(req.method === 'HEAD' ? undefined : gz ? zlib.gzipSync(html) : html);
+}
 function serveFile(req, res, file) {
   let st; try { st = fs.statSync(file); } catch { res.writeHead(404); return res.end('Not found'); }
   if (!st.isFile()) { res.writeHead(404); return res.end('Not found'); }
@@ -30,7 +39,7 @@ function serveFile(req, res, file) {
   const ext = path.extname(file), gz = /\.(m?js|css|html|svg|json)$/.test(file) && /gzip/.test(req.headers['accept-encoding'] || '');
   const key = file + etag + gz; let body = cache.get(key);
   if (!body) { body = fs.readFileSync(file); if (gz) body = zlib.gzipSync(body); if (cache.size > 200) cache.clear(); cache.set(key, body); }
-  const h = { 'content-type': MIME[ext] || 'application/octet-stream', etag, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' }; if (gz) h['content-encoding'] = 'gzip';
+  const h = { 'content-type': MIME[ext] || 'application/octet-stream', etag, 'cache-control': file.startsWith(VENDOR) ? 'public, max-age=604800' : /\.(webp|png|m4a|woff2)$/.test(file) ? 'public, max-age=300, stale-while-revalidate=86400' : 'no-cache', 'x-content-type-options': 'nosniff' }; if (gz) h['content-encoding'] = 'gzip'; // code is always checked, pictures and libraries hardly ever change
   res.writeHead(200, h); res.end(req.method === 'HEAD' ? undefined : body);
 }
 const json = (res, o, code = 200) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
@@ -46,9 +55,9 @@ function handler(req, res) {
   if (p.startsWith('/api/') && !sameSite(req)) return json(res, {}, 403);
   if (p.startsWith('/api/')) return rooms.http(req, res, p);
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
-  if (p === '/') return serveFile(req, res, path.join(PUBLIC, 'index.html'));
+  if (p === '/') return servePage(req, res, path.join(PUBLIC, 'index.html'));
   if (p === '/lab') return serveFile(req, res, path.join(PUBLIC, 'lab.html'));
-  if (p === '/join' || /^\/[A-Za-z]{4}$/.test(p)) return serveFile(req, res, path.join(PUBLIC, 'play.html'));
+  if (p === '/join' || /^\/[A-Za-z]{4}$/.test(p)) return servePage(req, res, path.join(PUBLIC, 'play.html'));
   const vendor = p.startsWith('/vendor/'), base = vendor ? VENDOR : PUBLIC, rel = path.normalize(vendor ? p.slice(8) : p.slice(1)), file = path.join(base, rel);
   if (!file.startsWith(base + path.sep) || (vendor && !VENDOR_OK.some((v) => rel.startsWith(path.normalize(v))))) { res.writeHead(404); return res.end('Not found'); }
   serveFile(req, res, file);
