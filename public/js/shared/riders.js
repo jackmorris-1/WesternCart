@@ -1,4 +1,5 @@
-// The eight riders. `look` everywhere in the game is an index into this list.
+// Everyone you can ride as. `look` everywhere in the game is an index into this list. Eight ride horses, six ride something else.
+// mount = body and animations (render/mounts.js). kit = mask, headgear, cloth and weapon style (0-7). None of it changes how you ride.
 export const RIDERS = [
   { name: 'Ruby Calhoun', color: '#e5382e', shirt: '#b3201c', hat: '#3a1f16', coat: '#8a4a22', mane: '#1d120d', skin: '#e0a67e', hair: '#5b2412' },
   { name: 'Dusty Marlow', color: '#ffb81f', shirt: '#d98a10', hat: '#e8d3a6', coat: '#d9a45a', mane: '#f3e4c2', skin: '#c98a5e', hair: '#2b1a12' },
@@ -8,9 +9,17 @@ export const RIDERS = [
   { name: 'Ghost Tanner', color: '#eef2f5', shirt: '#c4ccd4', hat: '#8d959c', coat: '#f1ece2', mane: '#cfc6b6', skin: '#ddb08c', hair: '#e8e2d6' },
   { name: 'Rosie Teague', color: '#ff6fae', shirt: '#cf3f82', hat: '#f6e3d2', coat: '#c0713a', mane: '#efd9b0', skin: '#f2c6a6', hair: '#a8401d' },
   { name: 'Cactus Jack', color: '#8bd435', shirt: '#5a9418', hat: '#6b4a22', coat: '#6e4a2e', mane: '#2a1a10', skin: '#a56b42', hair: '#33200f' },
+  { name: 'Tank Morrow', mount: 'bull', kit: 1, color: '#ff7a2b', shirt: '#b9460c', hat: '#2a1a12', coat: '#5c3524', mane: '#170e0b', skin: '#b97a50', hair: '#1a0f0c' },
+  { name: 'Holly Frost', mount: 'reindeer', kit: 6, color: '#6fd6ff', shirt: '#2f8fc0', hat: '#f1f6fa', coat: '#8b7563', mane: '#f0e9de', skin: '#f2c6a6', hair: '#e8e2d6' },
+  { name: 'Moses Grady', mount: 'moose', kit: 3, color: '#c9975a', shirt: '#8a5c28', hat: '#3a2716', coat: '#4a3226', mane: '#2a1b14', skin: '#c98a5e', hair: '#5b2412' },
+  { name: 'Fawn Avery', mount: 'deer', kit: 2, color: '#ffa48c', shirt: '#cf6048', hat: '#5a3524', coat: '#bd7337', mane: '#7a4420', skin: '#e0a67e', hair: '#a8401d' },
+  { name: 'Ellis Thorn', mount: 'elk', kit: 4, color: '#c9b63c', shirt: '#8a7a14', hat: '#33281a', coat: '#b98f5c', mane: '#4c2f1d', skin: '#a56b42', hair: '#2b1a12' },
+  { name: 'Spike Dalton', mount: 'hedgehog', kit: 7, color: '#2fd8cf', shirt: '#0f8f88', hat: '#1d2b2a', coat: '#7a563c', mane: '#4a3426', skin: '#ddb08c', hair: '#33200f' },
 ];
+RIDERS.forEach((r, i) => { r.mount ??= 'horse'; r.kit ??= i; });
 // What each rider hits with when they kick a rival. Looks only: reach, timing and force are the same for all eight. Same order as RIDERS.
 export const ARMS = [
   { id: 'boot', name: 'Big Boot', did: 'Booted' }, { id: 'hammer', name: 'Sledgehammer', did: 'Hammered' }, { id: 'sword', name: 'Long Sword', did: 'Sliced' }, { id: 'gun', name: 'Hand Cannon', did: 'Blasted' },
   { id: 'guitar', name: 'Electric Guitar', did: 'Shredded' }, { id: 'scythe', name: 'Ghost Scythe', did: 'Reaped' }, { id: 'pan', name: 'Frying Pan', did: 'Panned' }, { id: 'cactus', name: 'Whole Cactus', did: 'Spiked' },
 ];
+for (let i = ARMS.length; i < RIDERS.length; i++) ARMS.push(ARMS[RIDERS[i].kit]);

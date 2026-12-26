@@ -9,6 +9,8 @@ import { icon } from '../shared/icons.js';
 import { TRACKS, trackById } from '../shared/tracks.js';
 import { Track } from '../shared/track.js';
 import { RIDERS } from '../shared/riders.js';
+import { MOUNTS } from '../render/mounts.js';
+import { Preview } from '../render/preview.js';
 import { World, DT, DRIFT_LV } from '../shared/world.js';
 import { Poses } from '../shared/poses.js';
 import qrcode from '/vendor/qrcode-generator/dist/qrcode.mjs';
@@ -29,11 +31,11 @@ let screen = 'boot', party = false, attract = null, racing = false, hold = false
 // ---------------------------------------------------------------- picture behind the menus
 async function showAttract(id) {
   if (attract?.id === id && !attract.stale) return; const my = attract = { id }; const def = trackById(id);
-  const riders = RIDERS.map((r, look) => ({ name: r.name, look }));
+  const riders = RIDERS.map((r, look) => ({ name: r.name, look })).sort((a, b) => (b.look === pick.look) - (a.look === pick.look) || Math.random() - 0.5).slice(0, 8);
   const world = new World(def, riders.map(() => ({ bot: true })), { level: 1, laps: 99, seed: (Math.random() * 1e6) | 0, count: 0.01 });
   for (let i = 0; i < 60 * 9; i++) { world.step([]); world.events.length = 0; }
   body.classList.add('loading'); await frames(2); if (attract !== my || racing) return;
-  await stage.load(def, riders); if (attract !== my) return; sound.looks = riders.map((r) => r.look);
+  await stage.load(def, riders); if (attract !== my) return; sound.looks = riders.map((r) => RIDERS[r.look].kit);
   for (const h of stage.horses || []) h.tag.material.visible = false; // name labels would show through the logo
   stage.setViews([{ director: true, x: 0, y: 0, w: 1, h: 1 }]); Object.assign(my, { world, poses: new Poses(8), acc: 0 }); my.poses.capture(world); body.classList.remove('loading');
 }
@@ -99,6 +101,7 @@ function move(dir) { // arrow keys go to the nearest thing in that direction
 }
 
 // ---------------------------------------------------------------- shared bits of markup
+const pic = (look) => `<img class="pic" src="/assets/riders/${look}.webp" alt="" draggable="false">`;
 const kbd = (k) => `<kbd>${esc(k)}</kbd>`;
 const trackCards = () => `<div class="tracks" role="radiogroup" aria-label="Trail">${TRACKS.map((t) => { const m = trackMap(trackOf(t.id)); return `<button role="radio" class="track t-${t.theme}" data-track="${t.id}"><span class="tm" style="aspect-ratio:${m.w}/${m.h}">${m.svg}</span><span class="tn"><b>${esc(t.name)}</b><small>${esc(t.blurb)}</small></span></button>`; }).join('')}</div>`;
 const levelPick = () => `<div class="seg" role="radiogroup" aria-label="Rivals">${LEVELS.map(([n], i) => `<button role="radio" data-level="${i}">${n}</button>`).join('')}</div>`;
@@ -116,9 +119,9 @@ function title() {
 <button class="btn red big" data-main data-go="solo">Ride solo</button><button class="btn gold big" data-go="party">Host a party</button><a class="btn line" href="/join">Join on this device</a></nav></div>`);
 }
 function solo() {
-  party = false; show('solo', `<div class="solo"><section class="hero" data-in="left"><button class="back" data-back>${icon('back')} Back</button><div class="bust"></div><h2></h2></section>
-<section class="setup" data-in><h3>Rider</h3><div class="looks" role="radiogroup" aria-label="Rider">${RIDERS.map((r, i) => `<button role="radio" data-look="${i}" aria-label="${esc(r.name)}" style="--c:${r.color}">${portrait(i)}</button>`).join('')}</div>
-<h3>Trail</h3>${trackCards()}<h3>Rivals</h3><div class="row">${levelPick()}<button class="btn red big" data-main data-go="ride">Ride out</button></div></section></div>`);
+  party = false; show('solo', `<div class="solo"><section class="hero" data-in="left"><button class="back" data-back>${icon('back')} Back</button><div class="live"></div><div class="plate"><button data-turn="-1" aria-label="Previous rider">${icon('back')}</button><div><h2></h2><p></p></div><button data-turn="1" aria-label="Next rider">${icon('back')}</button></div></section>
+<section class="setup" data-in><h3>Rider</h3><div class="looks" role="radiogroup" aria-label="Rider">${RIDERS.map((r, i) => `<button role="radio" data-look="${i}" aria-label="${esc(r.name)}" style="--c:${r.color}">${pic(i)}</button>`).join('')}</div>
+<h3>Trail</h3>${trackCards()}<div class="row"><h3>Rivals</h3>${levelPick()}<button class="btn red big" data-main data-go="ride">Ride out</button></div></section></div>`);
 }
 function lobby() {
   party = true; screen = 'lobby'; show('lobby', `<div class="lobby"><section class="join" data-in="left"><button class="back" data-back>${icon('back')} Leave</button>
@@ -146,7 +149,7 @@ function drawRiders() {
     let html, cls;
     if (w.p) { const p = w.p, r = RIDERS[p.look] || RIDERS[0]; cls = `rider${p.connected === false ? ' away' : ''}${p.ready ? ' ready' : ''}`; c.style.setProperty('--c', r.color);
       const sub = p.kind === 'keys' ? `${icon('keyboard')}${keysN > 1 && p === locals()[1] ? 'Arrow keys, / . and L' : keysN > 1 ? 'WASD, Space, E and F' : 'Keyboard'}` : p.connected === false ? 'Phone dropped, hang on' : `${bars(p)}${p.rtt ? `${Math.round(p.rtt)} ms` : 'Connecting'}${p.view ? ', on their phone' : ''}`;
-      html = `<div class="face">${portrait(p.look)}</div>${spot(p)}<div class="who"><b>${esc(p.name)}</b><span>${sub}</span></div>${p.kind === 'keys' ? `<div class="acts"><button data-next="${esc(p.id)}">Change rider</button>${onScreen > 1 ? `<button data-swap="${esc(p.id)}">Move square</button>` : ''}<button data-drop="${n}" data-id="${esc(p.id)}">Remove</button></div>` : `<div class="acts">${p.ready ? '<em>Ready</em>' : p.connected === false ? '<i></i>' : '<span>Getting ready</span>'}<button data-kick="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">Remove</button></div>`}`; }
+      html = `<div class="face">${pic(p.look)}</div>${spot(p)}<div class="who"><b>${esc(p.name)}</b><span>${sub}</span></div>${p.kind === 'keys' ? `<div class="acts"><button data-next="${esc(p.id)}">Change rider</button>${onScreen > 1 ? `<button data-swap="${esc(p.id)}">Move square</button>` : ''}<button data-drop="${n}" data-id="${esc(p.id)}">Remove</button></div>` : `<div class="acts">${p.ready ? '<em>Ready</em>' : p.connected === false ? '<i></i>' : '<span>Getting ready</span>'}<button data-kick="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">Remove</button></div>`}`; }
     else if (w.add) { cls = 'rider add'; html = `<button data-add>${icon('keyboard')}<b>Ride on this keyboard</b></button>`; }
     else { cls = `rider empty${w.bot ? '' : ' off'}`; html = `<span>${w.bot ? 'Bot rides here' : 'Empty'}</span>`; }
     if (c.className !== cls) c.className = cls; if (c._h !== html) { c._h = html; const f = c.contains(document.activeElement); c.innerHTML = html; if (f) $('button', c)?.focus(); } if (box.children[n] !== c) box.insertBefore(c, box.children[n] || null);
@@ -158,7 +161,7 @@ function drawRiders() {
 }
 function refresh() {
   const s = plan(); mark('[data-track]', (b) => b.dataset.track === s.track); mark('[data-level]', (b) => +b.dataset.level === s.level); mark('[data-look]', (b) => +b.dataset.look === pick.look);
-  const h = $('.hero', ui); if (h) { h.style.setProperty('--c', RIDERS[pick.look].color); if (h.dataset.v !== String(pick.look)) { h.dataset.v = pick.look; const b = $('.bust', h); b.innerHTML = portrait(pick.look); $('h2', h).textContent = RIDERS[pick.look].name; if (!calm.matches) b.animate([{ transform: 'translateY(8%) rotate(-3deg)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.16,1,.3,1)' }); } }
+  const h = $('.hero', ui); if (h) { h.style.setProperty('--c', RIDERS[pick.look].color); if (h.dataset.v !== String(pick.look)) { h.dataset.v = pick.look; const b = $('.live', h); Preview.get().mount(b, pick.look); $('h2', h).textContent = RIDERS[pick.look].name; const mt = MOUNTS[RIDERS[pick.look].mount].name.toLowerCase(); $('.plate p', h).textContent = `Rides ${/^[aeiou]/.test(mt) ? 'an' : 'a'} ${mt}`; if (!calm.matches) b.animate([{ transform: 'translateY(5%) scale(.94)' }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.16,1,.3,1)' }); } }
   if (screen === 'lobby') { drawCode(); drawRiders(); }
 }
 // The briefing: five seconds, once for each new face. Anyone who has already seen it goes straight to the grid.
@@ -189,7 +192,7 @@ async function wipe(text, work) {
 async function enterRace() {
   clearTimeout(endTimer); busy = false; hold = true; paused = false; body.classList.remove('loading');
   await wipe(session.trackDef.name, async () => {
-    busy = true; attract = null; ui.innerHTML = ''; await frames(1); await Promise.all([stage.load(session.trackDef, session.riders), Promise.race([sound.loadScore(session.trackDef.id), new Promise((r) => setTimeout(r, 6000))])]); sound.looks = session.riders.map((r) => r.look); racing = true; lastPoses = new Poses(session.world.racers.length); lastPoses.capture(session.world); lastPoses = lastPoses.at(1); setupViews(); screen = 'race'; body.dataset.screen = 'race'; hud.root.hidden = false; last = performance.now(); busy = false; play('race');
+    busy = true; attract = null; ui.innerHTML = ''; await frames(1); await Promise.all([stage.load(session.trackDef, session.riders), Promise.race([sound.loadScore(session.trackDef.id), new Promise((r) => setTimeout(r, 6000))])]); sound.looks = session.riders.map((r) => RIDERS[r.look].kit); racing = true; lastPoses = new Poses(session.world.racers.length); lastPoses.capture(session.world); lastPoses = lastPoses.at(1); setupViews(); screen = 'race'; body.dataset.screen = 'race'; hud.root.hidden = false; last = performance.now(); busy = false; play('race');
   });
   if (!brief()) raceScreen();
 }
@@ -197,7 +200,7 @@ function results() {
   const rows = session.results || [], top = rows.slice(0, 3), order = [top[1], top[0], top[2]].filter(Boolean), nextT = TRACKS[(TRACKS.findIndex((t) => t.id === session.trackDef.id) + 1) % TRACKS.length], many = rows.some((r) => r.total !== r.points);
   hud.clear(); views = [{ director: true, x: 0, y: 0, w: 1, h: 1 }]; stage.setViews(views); play('results'); const me = rows.find((r) => r.kind === 'keys'), humans = session.riders.filter((r) => r.kind !== 'bot').length;
   const head = humans === 1 && me ? (me.place === 1 ? 'You win!' : `${me.place}${suffix(me.place)} place`) : `${rows[0]?.name.split(' ')[0]} wins!`;
-  show('results', `<div class="results"><section class="podium" data-in="left" style="--c:${RIDERS[rows[0]?.look ?? 0].color}"><h2>${esc(head)}</h2><div class="steps">${order.map((r) => `<div class="s${r.place}">${portrait(r.look)}<b>${r.place}</b></div>`).join('')}</div></section>
+  show('results', `<div class="results"><section class="podium" data-in="left" style="--c:${RIDERS[rows[0]?.look ?? 0].color}"><h2>${esc(head)}</h2><div class="steps">${order.map((r) => `<div class="s${r.place}">${pic(r.look)}<b>${r.place}</b></div>`).join('')}</div></section>
 <section class="sheet" data-in><table><thead><tr><th></th><th></th><th>Rider</th><th>Time</th><th>Points</th>${many ? '<th>Total</th>' : ''}</tr></thead><tbody>${rows.map((r) => `<tr class="${r.kind !== 'bot' ? 'you' : ''}" style="--c:${RIDERS[r.look].color}"><td><b>${r.place}</b></td><td>${portrait(r.look)}</td><td>${esc(r.name)}</td><td>${r.time ? clock(r.time) : ''}</td><td>+${r.points}</td>${many ? `<td><b>${r.total}</b></td>` : ''}</tr>`).join('')}</tbody></table>
 <div class="row"><button class="btn red big" data-main data-next-track="${nextT.id}"><span>Next: ${esc(nextT.name)}</span></button><button class="btn gold" data-go="again">Ride again</button><button class="btn line" data-back data-go="setup">${party ? 'Lobby' : 'Change setup'}</button></div></section></div>`);
 }
@@ -233,11 +236,12 @@ ui.addEventListener('click', (e) => {
   if (d.go) { sound.ui(d.go === 'ride' || d.go === 'start' ? 'ready' : 'tap'); return GO[d.go]?.(); }
   if (d.back !== undefined) { sound.ui('back'); return title(); }
   sound.ui('tap');
-  if (d.look !== undefined) { pick.look = +d.look; store.set('look', pick.look); refresh(); }
+  if (d.turn) { pick.look = (pick.look + +d.turn + RIDERS.length) % RIDERS.length; store.set('look', pick.look); refresh(); }
+  else if (d.look !== undefined) { pick.look = +d.look; store.set('look', pick.look); refresh(); }
   else if (d.track) setTrack(d.track); else if (d.level !== undefined) setLevel(+d.level);
   else if (d.step) session.set({ riders: Math.max(2, Math.min(8, (session.settings.riders || 8) + +d.step)) });
   else if (d.add !== undefined) { const slot = locals().some((p) => p.slot === 0) ? 1 : 0; session.addLocal(slot); if (!slot) session.setLook('k0', pick.look); }
-  else if (d.next) { const taken = session.players.filter((p) => p.kind !== 'bot').map((p) => p.look), p = session.players.find((q) => String(q.id) === d.next); let l = p.look; for (let i = 0; i < 8; i++) { l = (l + 1) % 8; if (!taken.includes(l)) break; } session.setLook(p.id, l); }
+  else if (d.next) { const taken = session.players.filter((p) => p.kind !== 'bot').map((p) => p.look), p = session.players.find((q) => String(q.id) === d.next); let l = p.look; for (let i = 0; i < RIDERS.length; i++) { l = (l + 1) % RIDERS.length; if (!taken.includes(l)) break; } session.setLook(p.id, l); }
   else if (d.swap) { const p = session.players.find((q) => String(q.id) === d.swap), n = session.players.filter((q) => q.square != null).length; session.setSquare(p, (p.square + 1) % n); }
   else if (d.drop) session.removeLocal(+d.id.slice(1));
   else if (d.kick) { const p = session.players.find((q) => String(q.id) === d.kick); session.kick(p?.pid ?? p?.id); }

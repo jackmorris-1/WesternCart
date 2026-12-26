@@ -237,3 +237,12 @@ p { text-wrap: pretty; }
 
 /* Attack swipes, always on show at the two edges of the right side */
 #deck .act .sides { position: absolute; left: 17%; right: calc(var(--pr) + 4%); width: auto; top: 53cqh; display: flex; justify-content: space-between; pointer-events: none; font-weight: 800; font-size: min(6.4cqh, 24px); line-height: 1; } #deck .act .sides b { font: 800 min(6.4cqh, 24px)/1 Barlow, sans-serif; white-space: nowrap; width: auto; } #deck.view .act .sides, #deck.keys .act .sides, #deck.counting .act .sides, #deck.dragged .act .sides { display: none; }
+
+/* Rider pictures and the live model. Sideways on a phone, with the browser's bars showing, the whole page still fits without scrolling. */
+.pic { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; } .live3d { display: block; width: 100%; height: 100%; touch-action: pan-y; } .posse .pic { width: 44px; height: 44px; margin: -6px 0; } .hero { height: clamp(150px, 32vh, 300px); } .warn .pic { width: 100%; }
+.riders { grid-template-columns: repeat(5, 1fr); gap: 6px; } .riders button { aspect-ratio: 1.12; padding: 0; overflow: hidden; } .riders .pic { transform: scale(1.12); }
+@media (orientation: landscape) and (max-height: 560px) {
+  .pickpage { height: 100%; min-height: 0; align-content: stretch !important; grid-template-rows: minmax(0, 1fr); padding-top: calc(8px + var(--st)); padding-bottom: calc(8px + var(--sb)); } .pickpage > .logo { display: none; } .pickpage > .col { min-height: 0; gap: 8px; justify-content: center; } .pickpage .hero { flex: 1; height: auto; min-height: 0; overflow: hidden; } .pickpage h1 { font-size: 26px; }
+  .pickpage .riders { grid-template-columns: repeat(7, 1fr); gap: 5px; } .pickpage .riders button { aspect-ratio: auto; height: min(19vh, 72px); border-width: 3px; } .pickpage .name input { height: min(14vh, 52px); font-size: 26px; } .pickpage .go { min-height: min(19vh, 62px); font-size: 24px; }
+}
+@media (orientation: portrait) { .pickpage { height: 100%; min-height: 0; gap: 10px; } .pickpage > .logo, .pickpage > .grow { display: none; } .pickpage > .col:first-child { flex: 1; min-height: 0; } .pickpage .hero { flex: 1; height: auto; min-height: 0; } .pickpage .riders { grid-template-columns: repeat(7, 1fr); gap: 5px; } .pickpage .riders button { aspect-ratio: .95; border-width: 3px; } .pickpage .name input { height: 50px; } }

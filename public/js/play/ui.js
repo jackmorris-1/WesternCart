@@ -32,8 +32,8 @@ function h(tag, attrs = {}, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) e.append(c); return e;
 }
 const art = (id) => h('i', { svg: icon(id), 'aria-hidden': 'true' });
-const horseSvg = (look) => icon('horse').replaceAll('#a4602c', RIDERS[look].coat).replaceAll('#3a1f16', RIDERS[look].mane).replaceAll('#e5382e', RIDERS[look].color); // each rider's own horse
-const horse = (look) => h('i', { svg: horseSvg(look), 'aria-hidden': 'true' });
+const horse = (look) => h('img', { class: 'pic', src: `/assets/riders/${look}.webp`, alt: '', draggable: 'false' });
+const showLive = (box, look) => { const want = (box.dataset.look = look); if (!box.firstChild) box.append(horse(look)); import('../render/preview.js').then(({ Preview }) => { if (box.isConnected && +box.dataset.look === want) Preview.get().mount(box, want); }).catch(() => box.replaceChildren(horse(look))); }; // the real model, once it has loaded
 const paint = (look) => { document.documentElement.style.setProperty('--c', RIDERS[look].color); };
 const suffix = (n) => (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
 const placeEl = (n) => h('div', { class: 'place', 'aria-label': `${n}${suffix(n)}` }, String(n), h('sup', {}, suffix(n)));
@@ -68,8 +68,8 @@ function riderPicker(taken, pick) {
 
 function riderScreen() {
   paint(me.look); let input, title; const hero = h('div', { class: 'hero' });
-  const show = () => { hero.replaceChildren(horse(me.look)); title.textContent = RIDERS[me.look].name; input.placeholder = RIDERS[me.look].name.split(' ')[0]; };
-  const page = h('form', { class: 'page two', onsubmit: (e) => { e.preventDefault(); me.name = input.value.trim(); put('name', me.name); input.blur(); toSteering(); } }, logo(),
+  const show = () => { setTimeout(() => showLive(hero, me.look)); title.textContent = RIDERS[me.look].name; input.placeholder = RIDERS[me.look].name.split(' ')[0]; };
+  const page = h('form', { class: 'page two pickpage', onsubmit: (e) => { e.preventDefault(); me.name = input.value.trim(); put('name', me.name); input.blur(); toSteering(); } }, logo(),
     h('div', { class: 'col' }, hero, title = h('h1', { style: 'text-align:center' })),
     h('div', { class: 'col' }, riderPicker(new Set(), show),
       h('div', { class: 'name' }, h('label', { for: 'nm' }, 'Your name'), input = h('input', { id: 'nm', maxlength: 14, autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done', value: me.name })),
@@ -147,9 +147,9 @@ function squarePicker() {
 let picking = false;
 function lobbyScreen() {
   const you = lobby.you || {}, taken = new Set(lobby.players.filter((p) => p.pid !== you.pid).map((p) => p.look)), others = lobby.players.filter((p) => p.pid !== you.pid), waitingOn = others.filter((p) => !p.ready).length;
-  const page = picking ? h('div', { class: 'page two' }, h('h1', {}, 'Pick your horse'), riderPicker(taken, (v) => client.send({ k: 'look', v })), h('div', { class: 'grow' }), h('button', { class: 'go', onclick: () => { picking = false; lobbyScreen(); } }, 'That’s my horse'))
+  const page = picking ? (() => { const hero = h('div', { class: 'hero' }), name = h('h1', { style: 'text-align:center' }), show = () => { name.textContent = RIDERS[me.look].name; setTimeout(() => showLive(hero, me.look)); }; show(); return h('div', { class: 'page two pickpage' }, h('div', { class: 'col' }, hero, name), h('div', { class: 'col' }, riderPicker(taken, (v) => { show(); client.send({ k: 'look', v }); }), h('button', { class: 'go', onclick: () => { picking = false; lobbyScreen(); } }, 'Ride this one'))); })()
     : h('div', { class: 'page two' }, h('div', { class: 'col' }, h('h1', {}, `You’re in, ${you.name || me.name}`), trackPicker(), me.mode === 'tilt' ? h('div', { class: 'col', style: 'gap:6px' }, h('p', {}, 'Turn your phone sideways and tip it to try the steering.'), h('div', { class: 'try' }, h('u', {}))) : h('p', { class: me.tiltWhy ? 'note' : null }, me.tiltWhy || (me.mode === 'keys' ? 'Hold W to gallop. A and D steer. Hold Space in bends to drift, tap it to kick your horse or do tricks in the air. Q and R kick rivals. E throws your item ahead, F throws it behind.' : 'Turn your phone sideways. Left thumb: hold to gallop, slide to steer. Right thumb: tap to kick, hold to drift, swipe sideways to kick a rival, up to throw your item ahead, down to throw it behind.')),
-      h('div', { class: 'opts', style: 'width:auto' }, h('button', { class: 'alt', onclick: () => { picking = true; lobbyScreen(); } }, 'Change horse'), h('button', { class: 'alt', onclick: () => controls(app) }, 'Controls'))),
+      h('div', { class: 'opts', style: 'width:auto' }, h('button', { class: 'alt', onclick: () => { picking = true; lobbyScreen(); } }, 'Change rider'), h('button', { class: 'alt', onclick: () => controls(app) }, 'Controls'))),
       h('div', { class: 'col fill' }, squarePicker(), posse(lobby.players, (p) => (p.ready ? 'Ready' : 'Not ready')), h('div', { class: 'grow' }),
         you.boss ? h('button', { class: 'go', onclick: () => { buzz(20); client.send({ k: 'start' }); } }, waitingOn ? 'Start anyway' : 'Start the race')
           : h('button', { class: `go${you.ready ? ' on' : ''}`, onclick: () => { buzz(12); client.send({ k: 'ready', v: !you.ready }); } }, you.ready ? 'Ready. Waiting for the start' : 'I’m ready')));
@@ -300,7 +300,7 @@ function drawHud(was = {}) {
 const did = (i) => ARMS[race?.riders?.[i]?.look]?.did || 'Booted';
 const HITS = { snake: 'Snakebit!', tumble: 'Tumbled!', shoe: 'Horseshoed!', boom: 'Kaboom!', devil: 'Twisted!', ram: 'Flattened!', train: 'Train!', cow: 'Moo!', cart: 'Mine cart!', goat: 'The goat!', bull: 'Bull!', ball: 'Wrecked!', wall: 'Splat!', kick: 'Kicked off!', slam: 'Slammed!', tree: 'Timber!', rocket: 'Rocketed!', keg: 'Kaboom!', snowball: 'Snowballed!', axe: 'Chopped!', chariot: 'Run over!', moai: 'Head butted!', chomp: 'Chomped!', ballbug: 'Bug bowled!', rock: 'Rocked!', stalactite: 'Skewered!', bolt: 'Zapped!', worm: 'Wormed!' };
 function onFx(e) {
-  if (snd && race?.riders) snd.looks = race.riders.map((r) => r.look);
+  if (snd && race?.riders) snd.looks = race.riders.map((r) => RIDERS[r.look]?.kit ?? 0);
   if (!deck || deck.finish) return; if (e.i === race?.you) { if (e.type === 'boost' && e.k === 'slide') learn('slide'); if (e.type === 'use') { learn('item'); if (deck.taught) learn('back'); } if (e.type === 'boost' && e.k === 'trick') learn('trick'); } if (deck.sound && !deck.stage) snd?.event(e, 1);
   if (e.type === 'hit') { shout(HITS[e.k] || 'Oof!', null, 0.8); deck.el.classList.remove('hit'); void deck.el.offsetWidth; deck.el.classList.add('hit'); buzz([80, 40, 120]); }
   else if (e.type === 'parry') { if (e.i === race?.you) { learn('parry'); shout('Parried!', null, 0.8); buzz([25, 15, 120]); } }

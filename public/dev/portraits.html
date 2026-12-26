@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>Rider pictures</title><script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js"}}</script><body style="background:#b88">
+<script type="module">
+// Draws the picture of each rider used on the menus. tools/portraits.js saves them to public/assets/riders. Run it again after changing a model.
+import { Preview } from '/js/render/preview.js'; import { RIDERS } from '/js/shared/riders.js';
+const p = Preview.get(); window.shots = RIDERS.map((_, i) => { p.show(i); p.blob.visible = false; for (let k = 0; k < 50; k++) p.z.animate({ speed: 0, place: 1 }, 1 / 60); p.z.group.rotation.y = -0.72; p.z.group.updateMatrixWorld(true); p.draw(480, 400, 1, 7.4); const im = new Image(), u = p.canvas.toDataURL('image/webp', 0.86); im.src = u; document.body.append(im); return u; }); window.done = true;
+</script>

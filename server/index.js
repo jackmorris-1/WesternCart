@@ -10,7 +10,7 @@ const PORT = +(process.env.PORT || 3000), TLS_PORT = +(process.env.TLS_PORT || 3
 const argv = process.argv.slice(2);
 const PUBLIC = path.join(ROOT, 'public'), VENDOR = path.join(ROOT, 'node_modules');
 const VENDOR_OK = ['three/build/', 'qrcode-generator/dist/', '@fontsource/'];
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.m4a': 'audio/mp4', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webp': 'image/webp', '.png': 'image/png', '.m4a': 'audio/mp4', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 let publicUrl = process.env.PUBLIC_URL || null;
 
 function lanIPs() {

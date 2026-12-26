@@ -151,10 +151,11 @@ export class Session {
 
   // ---- Race ----
   build(def, riders, opts) { this.trackDef = def; this.riders = riders; this.world = new World(def, riders.map((r) => ({ bot: r.kind === 'bot' })), { seed: (Math.random() * 1e9) | 0, ...opts }); this.poses = new Poses(riders.length); this.poses.capture(this.world); this.queue.length = 0; this.acc = 0; }
-  attract() { const def = TRACKS[Math.floor(Math.random() * TRACKS.length)]; this.build(def, RIDERS.map((r, i) => ({ id: `a${i}`, kind: 'bot', name: r.name.split(' ')[0], look: i })), { laps: 99, level: 2, count: 0.05 }); this.world.rand(); for (let i = 0; i < 60 * 6; i++) this.world.step([]); this.world.events.length = 0; this.poses.fresh = true; this.poses.capture(this.world); this.emit('race', { attract: true }); }
+  attract() { const def = TRACKS[Math.floor(Math.random() * TRACKS.length)]; this.build(def, RIDERS.slice(-MAX).map((r, k) => [r, RIDERS.length - MAX + k]).map(([r, i]) => ({ id: `a${i}`, kind: 'bot', name: r.name.split(' ')[0], look: i })), { laps: 99, level: 2, count: 0.05 }); this.world.rand(); for (let i = 0; i < 60 * 6; i++) this.world.step([]); this.world.events.length = 0; this.poses.fresh = true; this.poses.capture(this.world); this.emit('race', { attract: true }); }
   start() {
     const humans = this.players.filter((p) => p.connected); if (!humans.length) { if (this.party) return false; }
     const s = this.settings, used = new Set(humans.map((p) => p.look)), free = RIDERS.map((_, i) => i).filter((i) => !used.has(i));
+    for (let i = free.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [free[i], free[j]] = [free[j], free[i]]; } // a different field every race
     const bots = free.slice(0, Math.max(0, Math.max(s.riders, humans.length) - humans.length)).map((look) => ({ id: `b${look}`, kind: 'bot', name: RIDERS[look].name.split(' ')[0], look }));
     const mix = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     const riders = [...mix(bots), ...mix(humans.map((p) => ({ id: p.id, kind: p.kind, name: p.name, look: p.look, view: p.view, slot: p.slot, pid: p.pid })))]; // people start at the back and fight forward
