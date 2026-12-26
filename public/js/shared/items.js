@@ -18,7 +18,22 @@ export const ITEMS = [
   { id: 'rocket', name: 'Firework Rocket', hint: 'Straight, fast and goes bang' },
   { id: 'keg', name: 'Powder Keg', hint: 'Roll it on or drop it behind. Huge bang' },
   { id: 'saddle', name: 'Rocket Saddle', hint: 'Blasts you along and holds the trail' },
+  // One of these per trail, found nowhere else. See LOCAL below.
+  { id: 'bullrun', name: 'Loose Bull', hint: 'Open the gate and let him run' },
+  { id: 'flood', name: 'Flash Flood', hint: 'A wall of water, bank to bank' },
+  { id: 'idol', name: 'Rolling Idol', hint: 'Every temple has one' },
+  { id: 'thumper', name: 'Worm Call', hint: 'A worm throws you up the trail' },
+  { id: 'orecart', name: 'Runaway Cart', hint: 'No brakes, no driver' },
+  { id: 'bouncer', name: 'Sky Shroom', hint: 'Bounce clean over everybody' },
+  { id: 'bolt', name: 'Bottled Lightning', hint: 'Strikes the rider ahead' },
+  { id: 'tumblers', name: 'Tumble Trio', hint: 'Three at once, bank to bank' },
+  { id: 'stampede', name: 'Stampede', hint: 'The whole herd, right now' },
+  { id: 'phantom', name: 'Ghost Ride', hint: 'Fast, and nothing can touch you' },
+  { id: 'avalanche', name: 'Avalanche', hint: 'It only gets bigger' },
 ];
+// Which trail hands out which, and for the ones that roll: what it looks like, how many, how wide.
+export const LOCAL = { rodeo: 'bullrun', river: 'flood', wonders: 'idol', dunes: 'thumper', mine: 'orecart', falls: 'bouncer', storm: 'bolt', sundown: 'tumblers', deadman: 'stampede', ghost: 'phantom' };
+export const ROLLERS = { bullrun: { look: 'bull', n: 1, r: 2.6 }, flood: { look: 'flood', n: 1, r: 6.5 }, idol: { look: 'boulder', n: 1, r: 2.8 }, orecart: { look: 'cart', n: 2, r: 2 }, tumblers: { look: 'tumble', n: 3, r: 1.9 }, stampede: { look: 'cow', n: 4, r: 1.9 }, avalanche: { look: 'snowball', n: 1, r: 3 } };
 // Swipe down (or the back key) sends these behind you instead.
 export const BACKWARD = new Set(['snake', 'horseshoe', 'tumbleweed', 'dynamite', 'sixshooter', 'shotgun', 'gatling', 'rocket', 'keg', 'lasso']);
 export const ITEM = Object.fromEntries(ITEMS.map((it, i) => (it ? [it.id, i] : ['none', 0])));
@@ -43,6 +58,7 @@ export function pickItem(place, count, rand, block = {}, far = 1) {
   const f = count < 2 ? 0.4 : ((place - 1) / (count - 1)) * (0.82 + 0.18 * far), q = f * 4, a = Math.min(3, Math.floor(q)), t = q - a;
   let total = 0; const list = [];
   for (const k in W) { if (block[k]) continue; const w = W[k][a] * (1 - t) + W[k][a + 1] * t; if (w > 0) { total += w; list.push([k, w]); } }
+  if (block.mine) { const w = [8, 18, 20, 20, 16], v = w[a] * (1 - t) + w[a + 1] * t; total += v; list.push([block.mine, v]); }
   let r = rand() * total;
   for (const [k, w] of list) if ((r -= w) <= 0) return ITEM[k];
   return ITEM.carrot;

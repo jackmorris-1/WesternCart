@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { TRACKS } from '../public/js/shared/tracks.js'; import { Track } from '../public/js/shared/track.js'; import { World } from '../public/js/shared/world.js'; import { pickItem, ITEM } from '../public/js/shared/items.js'; import { rng } from '../public/js/shared/track.js';
+import { TRACKS } from '../public/js/shared/tracks.js'; import { Track } from '../public/js/shared/track.js'; import { World } from '../public/js/shared/world.js'; import { pickItem, ITEM, ITEMS } from '../public/js/shared/items.js'; import { rng } from '../public/js/shared/track.js';
 
 const byId = (id) => TRACKS.find((t) => t.id === id), ring = byId('rodeo');
 export function run(def, { n = 8, level = 1, seed = 1, humans = 0, drive, max = 60 * 400 } = {}) {
@@ -117,4 +117,11 @@ test('being left behind gets you a longer train and better crates than sitting o
 test('lasso: taps haul you past the rider you roped, and with nobody there it slings you off a post', () => {
   const go = (gap, taps) => { const w = new World(byId('sundown'), [{}, {}], { count: 0.01, seed: 2 }), [a, b] = w.racers; w.step([]); const at = (r, s, d) => { const p = w.track.place(s, d); Object.assign(r, { x: p.x, y: p.y, z: p.z, s: p.s, d, yaw: p.yaw, vyaw: p.yaw, prog: s, idx: Math.round(p.s / w.track.ds), speed: 36, invT: 0 }); }; at(a, 60, 1); at(b, 60 + gap, 1); a.item = ITEM.lasso; a.itemN = 1; w.gaps(); w.use(a); let sling = 0; for (let k = 0; k < 300; k++) { w.step([{ ...w.think(a), use: 0, drift: taps && Math.floor(k / 5) % 2 === 0 }, { ...w.think(b), use: 0 }]); for (const e of w.events) if (e.type === 'boost' && e.k === 'sling') sling++; w.events.length = 0; } return { sling, lead: a.prog - b.prog }; };
   const on = go(45, true), off = go(45, false); assert.ok(on.sling === 1 && on.lead > 0, `lead ${on.lead}`); assert.ok(on.lead > off.lead + 30, `${on.lead} ${off.lead}`); assert.equal(go(400, true).sling, 1);
+});
+test('every trail has its own item, only found there, and each one does its job', async () => {
+  const { LOCAL, ROLLERS } = await import('../public/js/shared/items.js');
+  for (const def of TRACKS) { const id = LOCAL[def.id]; assert.ok(id && ITEM[id], def.id); let mine = 0; const r = rng(3); for (let k = 0; k < 400; k++) { const it = pickItem(4, 8, r, { mine: id }); if (it === ITEM[id]) mine++; else assert.ok(!Object.values(LOCAL).includes(ITEMS[it].id)); } assert.ok(mine > 25 && mine < 140, `${id} ${mine}`);
+    const w = new World(def, [{}, {}], { count: 0.01, seed: 4 }); w.step([]); const [a, b] = w.racers; for (const [q, s] of [[a, 60], [b, 90]]) { const p = w.track.place(s, 0); Object.assign(q, { x: p.x, y: p.y, z: p.z, s: p.s, d: 0, yaw: p.yaw, vyaw: p.yaw, prog: s, idx: Math.round(p.s / w.track.ds), speed: 34, invT: 0 }); }
+    a.item = ITEM[id]; a.itemN = 1; w.use(a); const ev = []; for (let k = 0; k < 240; k++) { w.step([{ ...w.think(a), use: 0 }, { ...w.think(b), use: 0 }]); ev.push(...w.events); w.events.length = 0; } const got = ev.some((e) => e.i === 1 && ['stumble', 'hit', 'parry'].includes(e.type));
+    if (ROLLERS[id] && ROLLERS[id].n % 2) assert.ok(got, `${id} missed`); if (id === 'bolt') assert.ok(ev.some((e) => e.type === 'zap')); if (['thumper', 'bouncer', 'phantom'].includes(id)) assert.ok(a.prog > b.prog - 12, `${id} ${b.prog - a.prog}`); }
 });

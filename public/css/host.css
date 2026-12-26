@@ -193,3 +193,4 @@ kbd { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75
 .solo .track { height: calc(var(--u)*11.8); } .solo .tm { height: calc(var(--u)*6.4); } .solo .row { margin-top: calc(var(--u)*1.7); align-items: center; gap: calc(var(--u)*1.4); } .solo .row h3 { margin: 0 !important; } .solo .setup > h3:first-child { padding-right: calc(var(--u)*10); }
 .face { overflow: hidden; } .face .pic { transform: scale(1.18) translateY(2%); } .steps .pic { width: calc(var(--u)*13); height: calc(var(--u)*13); margin: 0 calc(var(--u)*-.6) calc(var(--u)*-1); } .s1 .pic { width: calc(var(--u)*17) !important; height: calc(var(--u)*17) !important; margin: 0 calc(var(--u)*-1) calc(var(--u)*-1.2) !important; }
 .solo .looks .dice { background: var(--ink3); color: var(--gold); font: 400 calc(var(--u)*4)/1 Rye, serif; }
+.v-tap.reel { top: 12%; scale: .72; }

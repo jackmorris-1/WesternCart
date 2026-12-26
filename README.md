@@ -1,5 +1,7 @@
 # Dust Devil Derby
 
+**Picking this up? Read [HANDOVER.md](HANDOVER.md) first.**
+
 A Western horse racing party game. The laptop is the big screen. Phones are the reins.
 
 ## Play

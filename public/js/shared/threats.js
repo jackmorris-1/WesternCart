@@ -1,10 +1,11 @@
 // What's about to reach this rider, and from which side: rivals closing in, items on their way, hazards on a collision course.
 // Only reads the world, so it's safe on the host, on phones (predict mode) and in tests.
 import { E, JAB_REST } from './world.js';
+import { LOCAL } from './items.js';
 import { wrapAngle } from './track.js';
 
-const NAME = { [E.TUMBLE]: 'tumbleweed', [E.SHOE]: 'horseshoe', [E.TNT]: 'dynamite', [E.DEVIL]: 'devil', [E.GOAT]: 'goat', [E.BULLET]: 'sixshooter', [E.ROCKET]: 'rocket', [E.KEG]: 'keg' }; // snakes just sit there, so they aren't coming for anyone
-const REACH = { [E.TUMBLE]: 2.5, [E.SHOE]: 4, [E.TNT]: 1.2, [E.DEVIL]: 5, [E.GOAT]: 4, [E.BULLET]: 0.7, [E.ROCKET]: 2.2, [E.KEG]: 1.6 }; // seconds of warning
+const NAME = { [E.TUMBLE]: 'tumbleweed', [E.SHOE]: 'horseshoe', [E.TNT]: 'dynamite', [E.DEVIL]: 'devil', [E.GOAT]: 'goat', [E.BULLET]: 'sixshooter', [E.ROCKET]: 'rocket', [E.KEG]: 'keg', [E.ROLL]: 'local', [E.BOLT]: 'bolt' }; // snakes just sit there, so they aren't coming for anyone
+const REACH = { [E.TUMBLE]: 2.5, [E.SHOE]: 4, [E.TNT]: 1.2, [E.DEVIL]: 5, [E.GOAT]: 4, [E.BULLET]: 0.7, [E.ROCKET]: 2.2, [E.KEG]: 1.6, [E.ROLL]: 2.4, [E.BOLT]: 9 }; // seconds of warning
 const RUN = { snowball: -14, boulder: -16, bull: -17, cart: -13, log: 9, cow: 0, ball: 0, tree: 0, worm: 0, strike: 0 }; // how fast each hazard comes along the trail
 const NOW = 0.4, AHEAD = 1.5, G = 30, NONE = [];
 const counts = new WeakMap(); // how many parts each hazard makes, so a part can be traced back to its hazard
@@ -35,8 +36,8 @@ export function threats(world, i) {
   }
 
   if (!proof) for (const e of world.ents) {
-    const id = NAME[e.type]; if (!id || e.dead) continue; const lit = (e.type === E.TNT || e.type === E.KEG) && e.t >= 10; if (e.owner === i && !lit) continue; // your own only counts once it's lying there fizzing
-    const x = T.delta(r.s, e.s), dd = e.d - r.d, rel = e.vs - vs, mine = e.target === i, R = e.type === E.DEVIL ? 2.4 : 1.8; if (Math.abs(x) > 200) continue;
+    const id = e.type === E.ROLL ? LOCAL[T.def.id] : NAME[e.type]; if (!id || e.dead) continue; const lit = (e.type === E.TNT || e.type === E.KEG) && e.t >= 10; if (e.owner === i && !lit) continue; // your own only counts once it's lying there fizzing
+    const x = T.delta(r.s, e.s), dd = e.d - r.d, rel = e.vs - vs, mine = e.target === i, R = e.type === E.DEVIL ? 2.4 : e.type === E.ROLL ? 2.6 : 1.8; if (Math.abs(x) > 200) continue;
     let eta = Math.abs(x) <= R ? 0 : x * rel < 0 ? (Math.abs(x) - R) / Math.abs(rel) : 99;
     const homes = mine && (e.type === E.SHOE || e.type === E.GOAT || e.type === E.DEVIL || e.type === E.ROCKET), t = Math.min(eta, 0.6);
     let on = eta < REACH[e.type] && (homes || Math.abs(dd + (e.vd - vd) * t) < R + 0.4); if (e.type === E.TNT && e.h > 2.2 && eta < 0.2) on = false; // still sailing overhead
@@ -46,8 +47,9 @@ export function threats(world, i) {
       else if (e.type === E.TNT) { const land = (e.vh + Math.sqrt(e.vh * e.vh + 2 * G * Math.max(0, e.h))) / G; bang = land + 1.1; at = x + rel * land - vs * 1.1; }
       if (bang < 1.5 && Math.abs(at) < blast && Math.abs(dd) < blast) { on = true; eta = Math.min(eta, Math.max(0, bang)); }
     }
+    if (e.type === E.BOLT) { on = mine || Math.abs(x) < 25; eta = Math.max(0, 1.32 - e.t); }
     if (!on || r.invT > eta) continue;
-    add('item', e.type === E.BULLET && world.racers[e.owner]?.gatT > 0 ? 'gatling' : id, dd, x, eta, e.type !== E.TNT && e.type !== E.KEG);
+    add('item', e.type === E.BULLET && world.racers[e.owner]?.gatT > 0 ? 'gatling' : id, dd, x, eta, e.type !== E.TNT && e.type !== E.KEG && e.type !== E.BOLT);
   }
 
   if (!proof && world.parts.length) {
