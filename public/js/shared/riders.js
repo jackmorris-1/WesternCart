@@ -1,5 +1,5 @@
-// Everyone you can ride as. `look` everywhere in the game is an index into this list. Eight ride horses, seven ride something else.
-// mount = body and animations (render/mounts.js). kit = mask, headgear, cloth and weapon style (0-7). None of it changes how you ride.
+// Everyone you can ride as. `look` everywhere in the game is an index into this list. Nine ride horses, seven ride something else.
+// mount = body and animations (render/mounts.js). kit = weapon style (0-7) and the little flat portrait in the race list. Clothes, faces and patterns are in render/people.js. None of it changes how you ride.
 export const RIDERS = [
   { name: 'Riot Ruby', color: '#e5382e', shirt: '#b3201c', hat: '#3a1f16', coat: '#8a4a22', mane: '#1d120d', skin: '#e0a67e', hair: '#5b2412' },
   { name: 'Midas Vane', color: '#ffb81f', shirt: '#d98a10', hat: '#e8d3a6', coat: '#d9a45a', mane: '#f3e4c2', skin: '#c98a5e', hair: '#2b1a12' },
@@ -16,6 +16,7 @@ export const RIDERS = [
   { name: 'Static Thorn', mount: 'elk', kit: 4, color: '#c9b63c', shirt: '#8a7a14', hat: '#33281a', coat: '#b98f5c', mane: '#4c2f1d', skin: '#a56b42', hair: '#2b1a12' },
   { name: 'Cliff Hanger', mount: 'goat', kit: 7, color: '#2fd8cf', shirt: '#0f8f88', hat: '#1d2b2a', coat: '#f0e9da', mane: '#d8cbb2', skin: '#ddb08c', hair: '#33200f' },
   { name: 'Fang Harlow', mount: 'wolf', kit: 5, color: '#b7a6ff', shirt: '#6f5fc4', hat: '#23202e', coat: '#7f889c', mane: '#363a4c', skin: '#c98a5e', hair: '#e8e2d6' },
+  { name: 'Ransom Cole', kit: 3, night: 1, color: '#b5173f', shirt: '#6d0d27', hat: '#17121a', coat: '#1a151b', mane: '#e9dcc4', skin: '#6b4027', hair: '#120b0a' }, // night = a black horse, drawn in pale ink instead of dark
 ];
 RIDERS.forEach((r, i) => { r.mount ??= 'horse'; r.kit ??= i; });
 // What each rider hits with when they kick a rival. Looks only: reach, timing and force are the same for all eight. Same order as RIDERS.

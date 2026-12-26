@@ -21,7 +21,7 @@ const nose = (k, c = C('#160d0a'), w = H, y = 1.8, z = 1.7, spread = 0.034) => b
 const scut = (b, k, c, len = 0.2, r = 0.06) => k.tube([[0, 1.46, -1.0], [0, 1.44, -1.1], [0, 1.36, -1.1 - len * 0.6], [0, 1.26, -1.1 - len]], [r * 0.7, r, r * 0.9, 0.008], c, mul(c, 0.9), [['tail1', 1]]);
 // shaggy hair hanging under the neck
 const beard = (b, k, c, len, n = 16, a = 0, z = 1) => { for (let i = 0; i < n; i++) { const t = lerp(a, z, (i + 0.5) / n), y = lerp(1.2, 1.94, t), zz = lerp(0.78, 1.2, t), l = len * (0.75 + k.rnd() * 0.5) * (0.55 + Math.sin(t * Math.PI) * 0.6), x = (k.rnd() - 0.5) * 0.16, w = [[t < 0.35 ? 'chest' : t < 0.75 ? 'neck1' : 'neck2', 1]]; k.tube([[x, y + 0.05, zz - 0.09], [x * 1.25, y - l * 0.35, zz + 0.0], [x * 1.1, y - l, zz - 0.05]], [0.05, 0.045, 0.004], mul(c, 0.8 + k.rnd() * 0.4), mul(c, 0.75), w); } };
-const antler = (k, beam, r, tines, c = BONE) => both((x) => { const m = (p) => [p[0] * x, p[1], p[2]]; k.tube(beam.map(m), beam.map((_, i) => lerp(r, r * 0.28, i / (beam.length - 1))), c, TIP, H); for (const [a, ...rest] of tines) k.tube([a, ...rest].map(m), [r * 0.62, ...rest.map((_, i) => lerp(r * 0.5, 0.004, (i + 1) / rest.length))], c, TIP, H); });
+const antler = (k, beam, r, tines, c = BONE) => { const T = k.b.tile; k.b.tile = 'horn'; both((x) => { const m = (p) => [p[0] * x, p[1], p[2]]; k.tube(beam.map(m), beam.map((_, i) => lerp(r, r * 0.28, i / (beam.length - 1))), c, TIP, H); for (const [a, ...rest] of tines) k.tube([a, ...rest].map(m), [r * 0.62, ...rest.map((_, i) => lerp(r * 0.5, 0.004, (i + 1) / rest.length))], c, TIP, H); }); k.b.tile = T; };
 const patch = (q, x, y, z, r) => sst(r, r * 0.8, Math.hypot(q.x - x, q.y - y, q.z - z));
 
 export const MOUNTS = {
