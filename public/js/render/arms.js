@@ -19,48 +19,62 @@ const BUILD = {
   pan: (c) => merge([[cyl(0.06, 0.075, 0.95, 7), DARK, [0, 0.3, 0]], [tor(0.09, 0.03, PI * 2, 8), c, [0, -0.24, 0], [0, PI / 2, 0]], [cyl(0.62, 0.5, 0.18, 16), '#3d3a45', [0, 1.32, 0], [-PI / 2, 0, 0]], [cyl(0.52, 0.52, 0.02, 16), '#6b6776', [0, 1.32, -0.09], [PI / 2, 0, 0]], [cyl(0.46, 0.46, 0.03, 16), c, [0, 1.32, 0.095], [PI / 2, 0, 0]], [ball(0.27, 1), '#ffffff', [0.05, 1.34, -0.11], [0, 0, 0], [1, 1.1, 0.16]], [ball(0.12, 1), '#ffb81f', [0.05, 1.36, -0.15], [0, 0, 0], [1, 1, 0.55]]]),
   cactus: () => merge([[cyl(0.13, 0.17, 0.5, 8), '#4a7a1c', [0, 0, 0]], [cyl(0.29, 0.2, 1.7, 9), '#6fb52a', [0, 1.05, 0]], [ball(0.29, 1), '#6fb52a', [0, 1.9, 0]], ...[1, -1].flatMap((k) => { const y = k > 0 ? 1.05 : 1.35; return [[cyl(0.13, 0.13, 0.45, 7), '#5fa023', [0, y, k * 0.38], [PI / 2, 0, 0]], [ball(0.14, 0), '#5fa023', [0, y, k * 0.6]], [cyl(0.13, 0.13, 0.5, 7), '#79c22f', [0, y + 0.25, k * 0.6]], [ball(0.13, 0), '#79c22f', [0, y + 0.5, k * 0.6]]]; }), ...spikes(0.36, 0.4, 1.9, 22), [ball(0.15, 0), '#ff4fa0', [0, 2.2, 0]], [ball(0.08, 0), '#ffd447', [0, 2.33, 0]]]),
 };
-// path: over = over the shoulder and down, slash = high behind to low in front, up = from the stirrup, poke = straight out, aim = a gun. a = cocked, landed, followed through (radians). len = grip to tip.
+// Every swing is worked out backwards from the rider it is going to hit: `to` is the line from the hand to them, `from` is where the weapon is wound up (off that line, in the horse's own space: +y up, +z forward).
+// wind = how far back it is cocked, past = how far it carries on afterwards (radians). at = the bit that touches: up the handle, and out to the hitting side. y, near = where on the victim: height above their ribs, and how far short of their middle.
 const MOVE = {
-  boot: { path: 'leg', a: [0, 0, 0], len: 1.1, in: 0.3 }, hammer: { path: 'over', a: [-0.9, 1.62, 1.95], len: 1.95, in: 1.2 }, sword: { path: 'slash', a: [-1.75, 0.05, 0.6], len: 2.6, in: 0.5 }, gun: { path: 'aim', a: [0, 0, 0.95], len: 1.6, in: 0 },
-  guitar: { path: 'over', a: [-1.5, 1.5, 2.1], len: 1.95, in: 0.7 }, scythe: { path: 'over', a: [-1.9, 1.15, 2.2], len: 2.35, in: 1.0 }, pan: { path: 'up', a: [0.15, 1.75, 2.75], len: 1.8, in: 0.7 }, cactus: { path: 'poke', a: [0, 0, 0], len: 2.2, in: 0.5 },
+  boot: { path: 'leg', from: [0, 1, 0], wind: 0, past: 0, at: [1.09, 0], y: -0.25, near: 0.5, z: -0.35, big: [1.2, 1.4] },
+  hammer: { path: 'swing', from: [0, 1, -0.12], wind: 2.3, past: 0.75, at: [1.75, 0.55], y: 0.5, near: 0.1, big: [1.25, 1.45] },
+  sword: { path: 'swing', from: [0, 0.85, -0.45], wind: 2.0, past: 0.95, at: [1.75, 0.15], y: 0.1, near: 0, big: [1.15, 1.45] },
+  gun: { path: 'aim', from: [0, 1, 0], wind: 1.15, past: 0.95, at: [1.57, 0], y: 0.15, near: 0.45, z: -0.3, big: [1.15, 1.5] },
+  guitar: { path: 'swing', from: [0, 1, -0.3], wind: 2.5, past: 0.8, at: [1.35, 0.5], y: 0.4, near: 0.4, big: [1.15, 1.35] },
+  scythe: { path: 'swing', from: [0, 1, 0.1], wind: 2.1, past: 0.9, at: [1.85, 1.15], y: 0.35, near: 0, big: [1.1, 1.4] },
+  pan: { path: 'swing', from: [0, 0.62, -0.78], wind: 2.1, past: 0.9, at: [1.32, 0.1], y: 0.3, near: 0.45, big: [1.25, 1.3] },
+  cactus: { path: 'poke', from: [0, 1, -0.2], wind: 1.0, past: -0.25, at: [2, 0], y: 0, near: 0.35, big: [1.05, 1.4] },
 };
+for (const m of Object.values(MOVE)) { m.lead = Math.atan2(m.at[1], m.at[0]); m.len = Math.hypot(m.at[0], m.at[1]); }
 export const SPAN = 0.76, HIT_AT = 0.18 / SPAN; // the weapon connects on the very beat the sim lands the blow (SWING in world.js): wind up where you can see it, then snap
-const angle = (m, u) => u < HIT_AT ? lerp(m.a[0], m.a[1], sst(HIT_AT * 0.45, HIT_AT, u)) : lerp(m.a[1], m.a[2], 1 - (1 - clamp((u - HIT_AT) / 0.5, 0, 1)) ** 2.4);
-function aim(m, u, x, out, nudge = 0) { // which way the weapon points, in the horse's own space. x = +1 for the left side
-  const a = angle(m, u) + nudge; if (m.path === 'over') return out.set(x * Math.sin(a), Math.cos(a), 0.16).normalize(); if (m.path === 'slash') return out.set(x * Math.cos(a), 0.12 - 0.8 * Math.sin(a), Math.sin(a) * 0.8).normalize(); if (m.path === 'up') return out.set(x * Math.sin(a), -Math.cos(a), 0.25).normalize();
-  const buck = m.path === 'aim' ? Math.sin(clamp((u - HIT_AT) / 0.55, 0, 1) * PI) * m.a[2] : 0.08; return out.set(x * Math.cos(buck), Math.sin(buck), 0.05).normalize();
-}
-const thrust = (u) => (u < HIT_AT ? lerp(-1.2, 0.16, sst(HIT_AT * 0.45, HIT_AT, u)) : 0.16 * (1 - sst(0.45, 0.9, u))) + Math.sin(u * 70) * 0.1 * (1 - sst(HIT_AT, HIT_AT + 0.27, u)); // out like a piston, then it shivers
-const RIB = 14, d0 = new THREE.Vector3(), d1 = new THREE.Vector3(), ex = new THREE.Vector3(), ez = new THREE.Vector3(), M = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0);
+const COCKED = HIT_AT * 0.5, STUCK = HIT_AT + 0.09; // back it goes, down it comes, and it stays planted in them for a beat before it swings on through
+const theta = (m, u) => {
+  if (u < HIT_AT) return m.wind * (1 - Math.pow(clamp((u - COCKED) / (HIT_AT - COCKED), 0, 1), 1.6)) + (m.path === 'swing' ? m.lead : 0);
+  if (m.path === 'aim') return m.past * Math.sin(clamp((u - HIT_AT) / 0.55, 0, 1) * PI); // it kicks
+  return (m.path === 'swing' ? m.lead : 0) - m.past * (1 - (1 - clamp((u - STUCK) / 0.4, 0, 1)) ** 2.2);
+};
+const thrust = (u) => (u < HIT_AT ? lerp(-0.9, 0, sst(COCKED, HIT_AT, u)) : Math.sin((u - HIT_AT) * 70) * 0.09 * (1 - sst(HIT_AT, HIT_AT + 0.27, u)) - 0.3 * sst(0.45, 0.9, u)); // out like a piston, then it shivers
+const RIB = 14, d0 = new THREE.Vector3(), d1 = new THREE.Vector3(), ex = new THREE.Vector3(), ez = new THREE.Vector3(), mid = new THREE.Vector3(), M = new THREE.Matrix4();
 export function createArm(look) {
   const kind = ARMS[look].id, m = MOVE[kind], group = new THREE.Group(); group.visible = false; let model = null;
-  // The smear: a ribbon through where the tip has just been. Worked out from the swing itself, so it is smooth at any frame rate.
-  const pos = new Float32Array((RIB + 1) * 6), al = new Float32Array((RIB + 1) * 2), g = new THREE.BufferGeometry(), ix = []; for (let i = 0; i < RIB; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('al', new THREE.BufferAttribute(al, 1)); g.setIndex(ix);
-  const smear = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { c: { value: new THREE.Color(kind === 'scythe' ? '#7fe9ff' : RIDERS[look].color) }, k: { value: 0 } }, vertexShader: 'attribute float al; varying float a; void main(){ a=al; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }', fragmentShader: 'varying float a; uniform vec3 c; uniform float k; void main(){ float t=clamp(a,0.0,1.0); vec3 q=mix(c*1.15,vec3(1.6,1.55,1.4),smoothstep(0.55,0.8,t)); gl_FragColor=vec4(q,smoothstep(0.02,0.35,t)*k); }' })); smear.frustumCulled = false; smear.visible = false;
-  const holder = new THREE.Group(); group.add(holder);
+  const to = new THREE.Vector3(1, 0, 0), back = new THREE.Vector3(0, 1, 0); let size = 1; // aimed afresh until it lands, then left alone while they fly off
+  const point = (hand, x, t) => { mid.set(t?.on ? t.x : x * 2.7, (t?.on ? t.y : 2.15) + m.y, (t?.on ? t.z - 0.3 : 0.2) + (m.z || 0)).sub(hand); const flat = Math.hypot(mid.x, mid.z) || 1, k = Math.max(0.3, flat - m.near) / flat; mid.x *= k; mid.z *= k; const l = mid.length() || 1; to.copy(mid).multiplyScalar(1 / l); back.fromArray(m.from).addScaledVector(to, -back.dot(to)).normalize(); return l; };
+  const dir = (a, out) => out.copy(to).multiplyScalar(Math.cos(a)).addScaledVector(back, Math.sin(a));
+  // The smear: a dry brush stroke through where the business end has just been. Worked out from the swing itself, so it is smooth at any frame rate. Thin, so you see through to the riders.
+  const pos = new Float32Array((RIB + 1) * 6), al = new Float32Array((RIB + 1) * 4), g = new THREE.BufferGeometry(), ix = []; for (let i = 0; i < RIB; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  for (let i = 0; i <= RIB; i++) { al[i * 4] = al[i * 4 + 2] = i / RIB; al[i * 4 + 1] = 1; }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('al', new THREE.BufferAttribute(al, 2)); g.setIndex(ix);
+  const smear = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { c: { value: new THREE.Color(kind === 'scythe' ? '#7fe9ff' : RIDERS[look].color) }, k: { value: 0 } }, vertexShader: 'attribute vec2 al; varying vec2 a; void main(){ a=al; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }', fragmentShader: `varying vec2 a; uniform vec3 c; uniform float k; float h(float n){ return fract(sin(n*91.7)*4375.5); }
+    void main(){ float b=a.y*11.0, i=floor(b), start=h(i)*0.75, hair=step(start,a.x)*step(abs(fract(b)-0.5),0.2+0.3*a.x)*step(h(i+floor(a.x*17.0)*7.0),0.45+0.6*a.x); if(hair<0.5) discard; gl_FragColor=vec4(h(i*3.0)<0.3?vec3(0.03,0.01,0.03):c,k); }` })); smear.frustumCulled = false; smear.visible = false;
+  const holder = new THREE.Group(); group.add(holder); const REST = new THREE.Vector3();
   return {
     kind, group, smear,
-    // Bends the rider into it. set/add write bone angles; returns how hard the body is thrown over.
-    pose(u, x, set, add) {
-      const d = x > 0 ? 'L' : 'R', o = x > 0 ? 'R' : 'L', w = sst(-0.02, 0.06, u) * (1 - sst(0.78, 1, u)), a = angle(m, u), hit = sst(HIT_AT * 0.45, HIT_AT, u) * (1 - sst(0.6, 1, u)); let up = 0;
-      if (m.path === 'over') { set('au' + d, -0.35, 0, x * clamp(PI - Math.abs(a) * 0.85, 1.2, 2.9), w); add('spine', 0.25 * hit, 0, x * (0.35 * (1 - hit) * w) - x * 0.6 * hit); up = lerp(0.3 * w, 0.1, hit); }
-      else if (m.path === 'slash') { set('au' + d, 0, -x * clamp(a, -1.2, 1.2) * 0.75, x * (1.55 - a * 0.45), w); add('spine', 0.1 * hit, -x * a * 0.42 * w, -x * 0.42 * hit); up = 0.14 * hit; }
-      else if (m.path === 'up') { set('au' + d, -0.2, 0, x * clamp(a, 0.3, 2.7), w); add('spine', 0, 0, -x * 0.7 * (1 - hit) * w + x * 0.15 * hit); up = 0.26 * hit; }
-      else if (m.path === 'poke') { set('au' + d, 0, 0, x * 1.5, w); add('spine', 0, 0, x * 0.4 * (1 - hit) * w - x * 0.6 * hit); add('seat', 0, 0, -x * 0.2 * hit); up = 0.1; }
-      else { const b = Math.sin(clamp((u - HIT_AT) / 0.55, 0, 1) * PI); set('au' + d, 0, 0, x * (1.55 + b * 0.8), w); add('spine', -0.1 * b, 0, x * 0.5 * b); up = 0.05; }
-      set('al' + d, 0.65, x * 0.65, 0, w); set('au' + o, -0.6, 0, -x * lerp(0.7, 1.9, hit), w); set('al' + o, -0.35, 0, 0, w); set('rhead', 0, x * 0.75, x * 0.1, w); return up;
+    // Bends the rider into it. set/add write bone angles; returns how hard the body is thrown over. t = who it is aimed at, see `aimAt` in stage.js
+    pose(u, x, set, add, t) {
+      const d = x > 0 ? 'L' : 'R', o = x > 0 ? 'R' : 'L', w = sst(-0.02, 0.06, u) * (1 - sst(0.78, 1, u)), hit = sst(COCKED, HIT_AT, u) * (1 - sst(0.6, 1, u)), cock = (1 - sst(COCKED, HIT_AT, u)) * w;
+      if (u < HIT_AT) point(REST.set(x * 0.55, 2.1, 0.1), x, t); dir(theta(m, u), d0); const lift = Math.acos(clamp(-d0.y, -1, 1));
+      set('au' + d, clamp(-d0.z * 0.9, -1.2, 1), 0, x * clamp(lift, 0.7, 2.75), w); set('al' + d, -0.75 * cock, 0, 0, w);
+      add('spine', (m.path === 'swing' ? 0.3 : 0.1) * hit - 0.18 * cock, -x * 0.25 * hit + x * 0.3 * cock, x * 0.34 * cock - x * 0.55 * hit); add('seat', 0, 0, -x * 0.16 * hit); // lean away to load it, then throw the whole body in
+      if (m.path === 'aim') add('spine', -0.15 * Math.sin(clamp((u - HIT_AT) / 0.55, 0, 1) * PI), 0, x * 0.75 * Math.sin(clamp((u - HIT_AT) / 0.55, 0, 1) * PI)); // and the cannon throws them back
+      set('au' + o, -0.6, 0, -x * lerp(0.7, 1.9, hit), w); set('al' + o, -0.35, 0, 0, w); set('rhead', 0, x * 0.75, x * 0.1, w); return 0.16 * cock + 0.12 * hit;
     },
     hide() { group.visible = smear.visible = false; },
     // hand = where it is held, in the same space the group lives in.
-    place(u, x, hand, s = 1) {
+    place(u, x, hand, t) {
       if (!model) { model = BUILD[kind](kind === 'scythe' ? '#eaffff' : RIDERS[look].color); holder.add(model); }
-      group.visible = true; const big = s * sst(-0.05, 0.035, u) * (1 - sst(0.84, 1, u)) * (1 + 0.28 * Math.sin(clamp(u / 0.3, 0, 1) * PI)); group.scale.setScalar(Math.max(0.001, big)); group.position.copy(hand);
-      aim(m, u, x, d0); if (m.path === 'aim' || m.path === 'leg' || m.path === 'poke') ez.copy(UP); else ez.subVectors(aim(m, u, x, d1, 0.02), d0); if (m.path === 'poke') group.position.addScaledVector(d0, thrust(u) * s);
-      if (m.path === 'leg') ez.set(0, 0.96, 0.28); ez.addScaledVector(d0, -ez.dot(d0)).normalize(); ex.crossVectors(d0, ez); M.makeBasis(ex, d0, ez); group.quaternion.setFromRotationMatrix(M);
-      const k = sst(HIT_AT * 0.5, HIT_AT * 0.8, u) * (1 - sst(HIT_AT + 0.08, HIT_AT + 0.3, u)); smear.visible = k > 0.01 && m.path !== 'aim' && m.path !== 'leg' && m.path !== 'poke'; if (!smear.visible) return; smear.material.uniforms.k.value = k * 0.92;
-      const from = Math.max(HIT_AT * 0.45, u - 0.13); for (let i = 0; i <= RIB; i++) { const t = i / RIB; aim(m, lerp(from, u, t), x, d1); const L = m.len * big, q = i * 6, th = lerp(0.8, m.in / m.len, t); pos[q] = hand.x + d1.x * L; pos[q + 1] = hand.y + d1.y * L; pos[q + 2] = hand.z + d1.z * L; pos[q + 3] = hand.x + d1.x * L * th; pos[q + 4] = hand.y + d1.y * L * th; pos[q + 5] = hand.z + d1.z * L * th; al[i * 2] = t; al[i * 2 + 1] = t * 0.45; }
-      g.attributes.position.needsUpdate = g.attributes.al.needsUpdate = true;
+      if (u < HIT_AT + 0.02) { const far = point(hand, x, t); size = clamp(far / m.len, m.big[0], m.big[1]); holder.scale.y = clamp(far / m.len / size, 1, 1.8); holder.position.y = kind === 'boot' ? 0 : clamp(far / size - m.len, kind === 'gun' ? -0.35 : -0.9, 0); } // too near and they choke up on the handle, too far and it stretches
+      group.visible = true; const big = size * sst(-0.05, 0.05, u) * (1 - sst(0.84, 1, u)); group.scale.setScalar(Math.max(0.001, big)); group.position.copy(hand);
+      const a = theta(m, u); dir(a, d0); if (m.path === 'leg') { ez.set(0, 0.95, 0.3); const load = 1 - sst(COCKED, HIT_AT, u); group.position.addScaledVector(d0, -0.75 * size * load); group.scale.multiplyScalar(1 - 0.35 * load); } else if (m.path === 'swing') ez.copy(dir(a - 0.02, d1)).sub(d0); else ez.set(0, 1, 0); if (m.path === 'poke') group.position.addScaledVector(d0, thrust(u) * size);
+      ez.addScaledVector(d0, -ez.dot(d0)).normalize(); ex.crossVectors(d0, ez); M.makeBasis(ex, d0, ez); group.quaternion.setFromRotationMatrix(M);
+      const k = sst(COCKED, HIT_AT * 0.75, u) * (1 - sst(HIT_AT + 0.05, HIT_AT + 0.2, u)); smear.visible = k > 0.01 && m.path === 'swing'; if (!smear.visible) return; smear.material.uniforms.k.value = k * 0.85;
+      const from = Math.max(COCKED, u - 0.12), L = ((m.at[0] + 0.25) * holder.scale.y + holder.position.y) * big; for (let i = 0; i <= RIB; i++) { dir(theta(m, lerp(from, u, i / RIB)), d1); const q = i * 6, n = L * lerp(0.97, 0.72, i / RIB); pos[q] = hand.x + d1.x * L; pos[q + 1] = hand.y + d1.y * L; pos[q + 2] = hand.z + d1.z * L; pos[q + 3] = hand.x + d1.x * n; pos[q + 4] = hand.y + d1.y * n; pos[q + 5] = hand.z + d1.z * n; }
+      g.attributes.position.needsUpdate = true;
     },
     dispose() { model?.geometry.dispose(); g.dispose(); smear.material.dispose(); group.removeFromParent(); smear.removeFromParent(); },
   };
