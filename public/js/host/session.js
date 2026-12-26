@@ -175,9 +175,12 @@ export class Session {
   }
   // ---- Grand Prix ----
   dropCup() { clearTimeout(this.cupTimer); this.cup = null; this.field = []; this.cupAt = 0; }
-  nextRace() { if (!this.cup || this.cup.over || this.phase !== 'results') return false; this.cup.advance(); if (this.launch() === false) { this.toLobby(); return false; } return true; }
+  nextRace() { if (!this.cup || this.cup.over || this.phase !== 'results') return false; if (!this.anyone()) { clearTimeout(this.cupTimer); this.cupHold(); return false; } this.cup.advance(); if (this.launch() === false) { this.toLobby(); return false; } return true; }
   restart() { if (this.cup && this.phase === 'race') return this.launch(); return this.again(); } // same trail, last attempt forgotten
-  cupWait() { clearTimeout(this.cupTimer); if (!this.cup || this.cup.over) return; const ms = (LINGER + GAP) * 1000; this.cupAt = performance.now() + ms; this.cupTimer = setTimeout(() => { if (this.phase === 'results') this.nextRace(); }, ms); }
+  cupWait(secs = LINGER + GAP) { clearTimeout(this.cupTimer); if (!this.cup || this.cup.over) return; const ms = secs * 1000; this.cupAt = performance.now() + ms; this.cupTimer = setTimeout(() => { if (this.phase !== 'results') return; if (this.anyone()) this.nextRace(); else this.cupHold(); }, ms); }
+  anyone() { return !this.party || this.players.some((p) => p.connected); }
+  // Every phone is asleep or away: keep the standings up instead of throwing the cup out, and give whoever comes back a few seconds.
+  cupHold() { this.cupAt = 0; this.emit('cupwait'); const look = () => { if (this.phase !== 'results' || !this.cup) return; if (this.anyone()) { this.cupWait(5); this.emit('cupwait'); } else this.cupTimer = setTimeout(look, 500); }; look(); }
   // The big screen calls this once the podium has been seen, so no phone gives the ending away.
   reveal() { if (!this.cup?.over || this.cup.told) return; this.cup.told = true; for (const p of this.players) if (p.pid && p.connected) this.sendResults(p); }
   cupFor(p) {
@@ -225,7 +228,7 @@ export class Session {
   }
   finish() {
     const w = this.world; this.phase = 'results';
-    this.results = w.order.map((q) => { const r = this.riders[q.i], points = POINTS[q.place - 1] || 0, total = (this.totals.get(r.id) || 0) + points; this.totals.set(r.id, total); return { id: r.id, kind: r.kind, place: q.place, name: r.name, look: r.look, time: q.estT, finished: !!q.finT, points, total }; });
+    this.results = w.order.map((q) => { const r = this.riders[q.i], points = POINTS[q.place - 1] || 0, total = this.cup ? points : (this.totals.get(r.id) || 0) + points; if (!this.cup) this.totals.set(r.id, total); return { id: r.id, kind: r.kind, place: q.place, name: r.name, look: r.look, time: q.estT, finished: !!q.finT, points, total }; });
     if (this.cup) this.cup.finish(this.results); this.cupWait();
     this.emit('results', this.results); this.emit('change'); for (const p of this.players) if (p.pid && p.connected) this.sendResults(p);
     this.sendLobby();
