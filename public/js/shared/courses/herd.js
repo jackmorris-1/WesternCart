@@ -59,5 +59,7 @@ export const herdRule = {
     let side = Math.abs(r.steer) > 0.2 ? Math.sign(r.steer) : 0; if (r.bot || !side) { let n = 0; for (const t of world.racers) if (t !== r && !t.finT && Math.abs(world.gap(r, t)) < 120) n += t.d; side = Math.sign(n) || -Math.sign(r.d) || 1; }
     rs[0] = side; rs[1] = Math.max(rs[1], LEAN.tip - LEAN.short); rs[2] = r.i + 1; world.emit('horn', r, { sg: side, k: 'bell' });
   },
+  tilt: (world) => slid(world.rs) * 0.05, // how far the view tips, under 3 degrees, slow in and slower out
+  say(world) { const rs = world.rs; return rs[1] < LEAN.horn || rs[1] > LEAN.tip + 0.6 ? '' : rs[0] > 0 ? 'Leaning right! Slide left' : 'Leaning left! Slide right'; },
   fancy(world, r) { return 0.28 + 0.3 * clamp((r.need || 0) / 120, 0, 1); },
 };

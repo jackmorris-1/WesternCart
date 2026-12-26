@@ -226,6 +226,7 @@ export class Sound {
     if (!this.ctx || !e) return; let v = 0.94 + rnd() * 0.12; const g = clamp(gain, 0, 1), P = (n, a = 1, r = 1, d = 0) => this.play(n, g * a, r * v, d), i = e.i;
     switch (e.type) {
       case 'count': if (e.n === 3) this.held = {}; this.play('bell', g, 0.75); this.play('tom', g * 0.5, 1); break;
+      case 'horn': if (e.k === 'bell') { this.play('bell', 0.8, 1.6); this.play('bell', 0.7, 1.7, 0.16); } this.note('horn', 34, 0.9, 0, 1.2); this.note('horn', 41, 0.6, 0.12, 1.1); break; // the herd is about to lean
       case 'go': this.play('bell', g, 1.12); this.play('bell', g * 0.8, 1.5, 0.05); P('whip', 1, 1, 0.02); P('crowd', 0.9); P('whinny', 0.6, 1, 0.12); break;
       case 'boost': { const lv = e.lv || 1; if (e.k === 'slide') { P('whoosh', 0.6 + lv * 0.18, 0.85 + lv * 0.12); P('whip', 0.25 + lv * 0.2, 1.1); if (lv === 3) P('neigh', 0.4, 1.15, 0.08); } else if (e.k === 'start') { P('whoosh', 1.1, 0.9); P('neigh', 0.7, 1.1); } else if (e.k === 'carrot') { P('crunch', 1); P('whoosh', 1, 1, 0.07); } else if (e.k === 'sling') { P('whip', 0.9); P('whoosh', 0.9, 1.15, 0.12); } else if (e.k === 'trick') { P('whoosh', 0.8, 1.15); P('ding', 0.5, 0.85); } else if (e.k === 'clear') P('whoosh', 0.45, 1.35); else if (e.k === 'saddle') { /* the item itself roars */ } else if (e.k === 'draft') { P('gust', 1); P('whoosh', 0.5, 1.2, 0.1); } else P('whoosh', 0.8, 1.05); break; }
       case 'charge': this.play('spark', g * (0.7 + e.lv * 0.2), [1, 0.89, 1.19, 1.5][e.lv] || 1); break;
