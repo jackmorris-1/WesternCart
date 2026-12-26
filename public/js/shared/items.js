@@ -10,21 +10,18 @@ export const ITEMS = [
   { id: 'lasso', name: 'Lasso', hint: 'Reel in the rider ahead' },
   { id: 'star', name: "Sheriff's Star", hint: 'Fast and untouchable' },
   { id: 'devil', name: 'Dust Devil', hint: 'Hunts down first place' },
-  { id: 'train', name: 'Iron Horse', hint: 'Ride the rails past everyone' },
+  { id: 'train', name: 'Iron Horse', hint: 'Plough through everyone' },
+  { id: 'goat', name: 'Angry Goat', hint: 'Runs down the closest rider' },
 ];
 export const ITEM = Object.fromEntries(ITEMS.map((it, i) => (it ? [it.id, i] : ['none', 0])));
+// Five power-ups for now, each one a different kind of trouble. The rest stay defined above but out of the crates.
 //             front  .25   .5   .75  back
 const W = {
-  carrot:     [18,    22,   20,  12,  5],
-  carrots:    [0,     6,    16,  26,  20],
-  horseshoe:  [0,     22,   20,  12,  3],
-  tumbleweed: [24,    18,   10,  3,   0],
-  snake:      [40,    16,   6,   0,   0],
-  dynamite:   [18,    16,   14,  8,   2],
-  lasso:      [0,     14,   16,  16,  10],
-  star:       [0,     0,    6,   14,  24],
-  devil:      [0,     0,    3,   7,   8],
-  train:      [0,     0,    0,   7,   28],
+  carrot:     [38,    34,   28,  20,  12],
+  snake:      [62,    26,   8,   0,   0],
+  horseshoe:  [0,     28,   30,  26,  14],
+  goat:       [0,     8,    16,  18,  14],
+  train:      [0,     0,    4,   20,  48],
 };
 export function pickItem(place, count, rand, block = {}) {
   const f = count < 2 ? 0.4 : (place - 1) / (count - 1), q = f * 4, a = Math.min(3, Math.floor(q)), t = q - a;

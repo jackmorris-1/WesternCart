@@ -27,8 +27,9 @@ const tnt = () => merge([[-0.16, 0], [0.16, 0], [0, 0.27]].flatMap(([x, y]) => [
 const devilMesh = () => merge(Array.from({ length: 11 }, (_, i) => [tor(0.35 + i * 0.17, 0.13 + i * 0.012, PI * 1.7, 12), ['#c98f55', '#e0b27a', '#a87040'][i % 3], [Math.sin(i) * 0.15, 0.25 + i * 0.45, Math.cos(i * 1.4) * 0.15], [PI / 2, 0, i * 1.1]]));
 const MODELS = {
   carrot: () => merge(carrot()), carrots: () => merge([...carrot([-0.28, 0, 0], 0.25), ...carrot([0, 0.05, 0.1]), ...carrot([0.28, 0, 0], -0.25)]), horseshoe: shoe, tumbleweed: tumble, snake: () => merge(snakeParts()), dynamite: tnt,
-  lasso: () => merge([0, 1, 2, 3].map((i) => [tor(0.45 - i * 0.03, 0.055), i % 2 ? '#d9b071' : '#b98a4a', [0, i * 0.08, 0], [PI / 2 + i * 0.05, 0, 0]])), star: () => merge([[starGeo(), '#ffd447', [0, 0, -0.07]], [ball(0.14, 0), '#fff2b0', [0, 0, 0.1]]], glow), devil: () => { const m = devilMesh(); m.scale.setScalar(0.22); return m; }, train: () => { const m = locoMesh('#2b2f36', '#d33a2c'); m.scale.setScalar(0.2); return m; },
+  lasso: () => merge([0, 1, 2, 3].map((i) => [tor(0.45 - i * 0.03, 0.055), i % 2 ? '#d9b071' : '#b98a4a', [0, i * 0.08, 0], [PI / 2 + i * 0.05, 0, 0]])), star: () => merge([[starGeo(), '#ffd447', [0, 0, -0.07]], [ball(0.14, 0), '#fff2b0', [0, 0, 0.1]]], glow), goat: () => goatMesh(), devil: () => { const m = devilMesh(); m.scale.setScalar(0.22); return m; }, train: () => { const m = locoMesh('#2b2f36', '#d33a2c'); m.scale.setScalar(0.2); return m; },
 };
+const goatMesh = () => merge([[ball(0.55, 1), '#f4ead8', [0, 0.95, 0], [0, 0, 0], [0.8, 0.85, 1.35]], [box(0.36, 0.44, 0.5), '#f4ead8', [0, 1.45, 0.85]], [box(0.26, 0.2, 0.24), '#d8b8a0', [0, 1.33, 1.16]], [cone(0.1, 0.4, 5), '#d8c8a8', [0, 1.08, 1.0], [PI, 0, 0]], ...[-1, 1].flatMap((x) => [[tor(0.3, 0.09, PI * 1.2, 9), '#b98a3c', [x * 0.24, 1.7, 0.66], [0, PI / 2, 0]], [ball(0.08, 0), '#ff2414', [x * 0.17, 1.52, 1.1]], [box(0.16, 0.05, 0.08), '#160a12', [x * 0.15, 1.62, 1.11], [0, 0, x * 0.5]], [cyl(0.09, 0.07, 0.75, 5), '#e4d6bc', [x * 0.26, 0.36, 0.42]], [cyl(0.09, 0.07, 0.75, 5), '#e4d6bc', [x * 0.26, 0.36, -0.45]]])]);
 export function createItemModel(id) { const m = once('i:' + id, MODELS[id] || MODELS.carrot), o = wrap(m); return o; }
 
 export function createEntity(type) {
@@ -36,6 +37,7 @@ export function createEntity(type) {
   if (type === E.TUMBLE) { const m = once('tumble', tumble), o = wrap(m); m.position.y = 0.75; o.animate = (e, dt) => { m.rotation.x += (dt || 0) * 14; }; return o; }
   if (type === E.SHOE) { const m = once('shoe', shoe), o = wrap(m); m.position.y = 0.9; m.rotation.order = 'YXZ'; m.rotation.x = PI / 2; o.animate = (e, dt) => { m.rotation.z += (dt || 0) * 18; }; return o; }
   if (type === E.TNT) { const m = once('tnt', tnt), o = wrap(m); m.position.y = 0.3; o.animate = (e, dt) => { if (e?.h > 0) m.rotation.x += (dt || 0) * 11; else { m.rotation.x = 0; m.scale.setScalar(1 + Math.max(0, Math.sin((e?.t || 0) * 26)) * 0.22); } }; return o; }
+  if (type === E.GOAT) { const m = once('goat', goatMesh), o = wrap(m); m.scale.setScalar(1.35); o.animate = (e, dt) => { o.t = (o.t || 0) + (dt || 0); const k = Math.min(1, Math.abs(e?.vs || 0) / 20); m.position.y = Math.abs(Math.sin(o.t * 15)) * 0.45 * k; m.rotation.x = Math.sin(o.t * 15) * 0.3 * k + (e?.h > 0.1 ? -0.5 : 0.15 * k); }; return o; }
   const m = once('devil', devilMesh), o = wrap(m); o.animate = (e, dt) => { m.rotation.y += (dt || 0) * 11; }; return o;
 }
 export function createCrate() {
@@ -49,6 +51,13 @@ export function createCow() {
   const o = wrap(body), legs = [[0.35, 0.7], [-0.35, 0.7], [0.35, -0.75], [-0.35, -0.75]].map(([x, z]) => { const l = once('cowleg', () => merge([[cyl(0.13, 0.1, 0.95, 6), '#5d351b', [0, -0.45, 0]], [cyl(0.12, 0.13, 0.12, 6), '#1d1410', [0, -0.93, 0]]])); l.position.set(x, 1, z); o.group.add(l); return l; });
   o.animate = (p) => { const w = (p?.walk || 0) * 14; legs.forEach((l, i) => { l.rotation.x = Math.sin(w + (i === 0 || i === 3 ? 0 : PI)) * 0.45; }); body.position.y = Math.abs(Math.sin(w)) * 0.05; }; return o;
 }
+export function createBull() { // half again as big as a cow, twice as cross
+  const o = createCow(), b = once('bull', () => merge([[ball(0.98, 1), '#2a1016', [0, 1.6, 0.35], [0, 0, 0], [0.95, 1, 1.15]], [box(0.6, 0.6, 0.7), '#1c0a10', [0, 1.75, 1.6]], [tor(0.16, 0.05), '#f5b81c', [0, 1.45, 2.0]], ...[-1, 1].flatMap((x) => [[cone(0.16, 1.4, 6), '#f3e2b8', [x * 0.85, 2.3, 1.5], [0.4, 0, -x * 0.9]], [ball(0.1, 0), '#ff3a14', [x * 0.22, 1.92, 1.95]]])])); o.group.add(b); return o;
+}
+export function createBall() { // hangs from a gallows; origin is the hinge
+  const o = wrap(once('ball', () => merge([[ball(1.75, 1), '#241018', [0, -13.4, 0]], [tor(1.78, 0.16), '#d3201c', [0, -13.4, 0], [PI / 2, 0, 0]], ...Array.from({ length: 12 }, (_, i) => [tor(0.34, 0.1, PI * 2, 7), '#7a6a5c', [0, -0.6 - i, 0], [0, (i % 2) * PI / 2, 0], [0.8, 1.6, 1]]), ...Array.from({ length: 10 }, (_, i) => { const a = i * 2.4, y = 1 - (i / 9) * 2, q = Math.sqrt(Math.max(0, 1 - y * y)); return [ball(0.42, 0), '#f3e2b8', [Math.cos(a) * q * 1.75, -13.4 + y * 1.75, Math.sin(a) * q * 1.75]]; })]))); return o;
+}
+export function createVent() { return wrap(once('vent', () => merge([[tor(2.5, 0.28, PI * 2, 16), '#d3201c', [0, 0.1, 0], [PI / 2, 0, 0]], [cyl(2.4, 2.4, 0.08, 16), '#160a12', [0, 0.05, 0]], ...[-1.4, -0.5, 0.5, 1.4].map((x) => [box(0.2, 0.12, 4.2 - Math.abs(x)), '#f5b81c', [x, 0.14, 0]])]))); }
 const wheels = (r, xs, zs, c = '#26262a') => zs.flatMap((z) => xs.flatMap((x) => [[cyl(r, r, 0.14, 12), c, [x, r, z], [0, 0, PI / 2]], [cyl(r * 0.35, r * 0.35, 0.2, 8), '#c0392b', [x, r, z], [0, 0, PI / 2]]]));
 export function createCart() { return wrap(once('cart', () => merge([[box(1.5, 0.95, 2.1), '#6d6f76', [0, 0.95, 0]], [box(1.65, 0.14, 2.25), '#3d3f45', [0, 1.45, 0]], ...wheels(0.33, [-0.7, 0.7], [-0.65, 0.65]), ...[[-0.3, -0.5], [0.35, 0.1], [-0.2, 0.5], [0.2, -0.7]].map(([x, z], i) => [ball(0.42, 0), i % 2 ? '#ffc53a' : '#8a6a3a', [x, 1.6, z], [i, i * 2, 0]]), [ball(0.18, 1), '#fff1a8', [0, 1.05, 1.12]]]))); }
 function locoMesh(main, trim) {

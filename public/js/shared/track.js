@@ -1,6 +1,7 @@
 // Turns a control-point loop into evenly spaced samples that physics, bots and rendering all share.
 export const STEP = 2; // metres between samples
 const TAU = Math.PI * 2;
+export const HOLE = -60; // ground height where there is no ground
 export const wrapAngle = (a) => { a = (a + Math.PI) % TAU; return a < 0 ? a + Math.PI : a - Math.PI; };
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -40,8 +41,11 @@ export class Track {
     for (let i = 0; i < N; i++) { const a = (i + N - 3) % N, b = (i + 3) % N; this.curv[i] = wrapAngle(this.yaw[b] - this.yaw[a]) / (6 * this.ds); }
     const mark = (list, k) => (list || []).forEach((r) => { for (let i = 0; i < N; i++) if (this.inRange(i / N, r.from, r.to)) this.kind[i] = k; });
     mark(def.canyons, 1); mark(def.tunnels, 2); mark(def.bridges, 3);
+    // Holes: gaps you have to jump, and decks with no rail to stop you riding off the side.
+    this.gap = new Uint8Array(N); this.edge = new Uint8Array(N); const flag = (list, A) => (list || []).forEach((r) => { for (let i = 0; i < N; i++) if (this.inRange(i / N, r.from, r.to)) A[i] = 1; }); flag(def.gaps, this.gap); flag(def.edges, this.edge);
+    this.gaps = (def.gaps || []).map((g) => ({ s0: g.from * L, s1: g.to * L }));
     // Walls are distances from the centre line, separately for each side so shortcuts can open one side up.
-    for (let i = 0; i < N; i++) this.wallL[i] = this.wallR[i] = this.hw[i] + (this.kind[i] === 3 ? 0.4 : this.kind[i] === 2 ? 1 : 4);
+    for (let i = 0; i < N; i++) this.wallL[i] = this.wallR[i] = this.hw[i] + (this.edge[i] ? 7 : this.kind[i] === 3 ? 0.4 : this.kind[i] === 2 ? 1 : 4);
     this.cuts = (def.cuts || []).map((c) => ({ ...c }));
     for (const c of this.cuts) { const W = c.side > 0 ? this.wallR : this.wallL, span = (c.to - c.from + 1) % 1; for (let i = 0; i < N; i++) { const q = ((i / N - c.from + 1) % 1) / span; if (q <= 1) W[i] += c.w * smooth(Math.min(q, 1 - q) * 3.6); } }
     for (const W of [this.wallL, this.wallR]) for (let p = 0; p < 6; p++) { const c = W.slice(); for (let i = 0; i < N; i++) W[i] = Math.min(c[i], (c[(i + N - 1) % N] + c[i] + c[(i + 1) % N]) / 3); }
@@ -58,18 +62,18 @@ export class Track {
     this.boxes = []; // {s, d, x, y, z}
     for (const u of def.boxes) { const hw = this.hw[Math.floor(u * N) % N]; const k = 5; for (let q = 0; q < k; q++) this.boxes.push(this.place(u * L, (q / (k - 1) * 2 - 1) * (hw - 2.2))); }
     this.pads = def.pads.map((p) => { const i = Math.floor(p.u * N) % N; return { ...this.place(p.u * L, p.d * (this.hw[i] - 3)), len: 9, w: 2.6 }; });
-    this.ramps = def.ramps.map((r) => { const i = Math.floor(r.u * N) % N; return { ...this.place(r.u * L, 0), len: 10, w: this.hw[i] * 0.62, h: r.h }; });
+    this.ramps = def.ramps.map((r) => { const i = Math.floor(r.u * N) % N; return { ...this.place(r.u * L, 0), len: 10, w: this.hw[i] * (r.w || 0.62), h: r.h }; });
     this.hurdles = (def.hurdles || []).map((h) => { const i = Math.floor(h.u * N) % N; return { ...this.place(h.u * L, h.d * this.hw[i]), w: h.w * this.hw[i] }; }); // w = half length of the log
     // Barrels stand only where a rider sees them early: straight trail well before and after, nothing else close by, one side always open.
     this.barrels = [];
-    { const busy = [...this.boxes, ...this.pads, ...this.ramps, ...this.hurdles].map((o) => o.s).concat((def.hazards || []).flatMap((h) => (h.type === 'carts' ? [h.from * L, h.to * L] : [h.u * L]))), spots = [];
-      for (let s = 150; s < L - 60; s += 6) {
+    { const busy = [...(def.gaps || []).map((g) => ({ s: g.from * L })), ...this.boxes, ...this.pads, ...this.ramps, ...this.hurdles].map((o) => o.s).concat((def.hazards || []).flatMap((h) => (h.type === 'carts' || h.type === 'bulls' ? [h.from * L, h.to * L] : [h.u * L]))), spots = [];
+      if (!def.nobarrels) for (let s = 150; s < L - 60; s += 6) {
         let bend = 0; for (let q = -70; q <= 25; q += 5) bend = Math.max(bend, Math.abs(this.at(s + q, {}).curv));
         const room = Math.min(...busy.map((b) => Math.abs(this.delta(s, b)))), k = this.at(s, {}).kind; if (bend < 0.0125 && room > 24 && k !== 2) spots.push({ s, q: room - bend * 2500 });
       }
       spots.sort((a, b) => b.q - a.q); const got = []; for (const p of spots) if (got.length < 3 && got.every((g) => Math.abs(this.delta(g.s, p.s)) > L * 0.16)) got.push(p);
       got.sort((a, b) => a.s - b.s).forEach((p, n) => { const hw = this.at(p.s, {}).hw, side = n % 2 ? -1 : 1; for (const d of [0.32, 0.56]) this.barrels.push(this.place(p.s, side * d * hw)); }); }
-    this.hazards = (def.hazards || []).map((h) => (h.type === 'carts' ? { ...h, s0: h.from * L, s1: h.to * L } : { ...h, ...this.place(h.u * L, 0), hw: this.hw[Math.floor(h.u * N) % N] }));
+    this.hazards = (def.hazards || []).map((h) => (h.type === 'carts' || h.type === 'bulls' ? { ...h, s0: h.from * L, s1: h.to * L } : { ...h, ...this.place(h.u * L, 0), hw: this.hw[Math.floor(h.u * N) % N] }));
   }
   inRange(u, a, b) { return a <= b ? u >= a && u <= b : u >= a || u <= b; }
   place(s, d) { const p = this.at(s); return { s: p.s, d, x: p.x - p.tz * d, z: p.z + p.tx * d, y: p.y + p.bank * d, yaw: p.yaw }; }
@@ -94,7 +98,7 @@ export class Track {
   surface(s, d) { const o = this.at(s, {}); return o.y + o.bank * d; } // road height without ramps
   // Ground height under a located point (needs o.s, o.d, o.y, o.bank), including jump ramps.
   ground(o) {
-    let y = o.y + o.bank * o.d;
+    let y = o.y + o.bank * o.d; const i = o.i ?? 0; if (this.gap[i] || (this.edge[i] && Math.abs(o.d) > o.hw + 0.7)) return HOLE;
     for (const r of this.ramps) {
       let q = o.s - r.s; if (q > this.length / 2) q -= this.length; else if (q < -this.length / 2) q += this.length;
       if (q >= 0 && q <= r.len && Math.abs(o.d) < r.w) y += r.h * (q / r.len) ** 1.35;
@@ -109,6 +113,9 @@ export class Track {
     const out = [];
     if (h.type === 'cows') for (let i = 0; i < h.n; i++) { const ph = t * (0.3 + i * 0.045) + i * 1.9, d = Math.sin(ph) * h.hw * 0.86, p = this.place(h.s + (i - (h.n - 1) / 2) * 7, d); out.push({ type: 'cow', i, ...p, yaw: p.yaw + (Math.cos(ph) > 0 ? -Math.PI / 2 : Math.PI / 2), r: 1.7, walk: ph }); }
     else if (h.type === 'carts') { const len = h.s1 - h.s0; for (let i = 0; i < h.n; i++) { const q = (t * 13 + (i * len) / h.n) % len, edge = Math.min(1, q / 8, (len - q) / 8), s = h.s1 - q, o = this.at(s, {}), p = this.place(s, (i % 2 ? 0.45 : -0.45) * o.hw); out.push({ type: 'cart', i, ...p, yaw: p.yaw + Math.PI, r: edge < 0.3 ? 0 : 1.7, scale: edge }); } }
+    else if (h.type === 'bulls') { const len = h.s1 - h.s0; for (let i = 0; i < h.n; i++) { const q = (t * 17 + (i * len) / h.n) % len, edge = Math.min(1, q / 8, (len - q) / 8), s = h.s1 - q, o = this.at(s, {}), p = this.place(s, Math.sin(t * 0.7 + i * 2.4) * 0.72 * o.hw); out.push({ type: 'bull', i, ...p, yaw: p.yaw + Math.PI - Math.cos(t * 0.7 + i * 2.4) * 0.3, r: edge < 0.3 ? 0 : 1.5, scale: edge, walk: t * 1.6 + i }); } }
+    else if (h.type === 'ball') { const a = Math.sin(t * h.w + (h.ph || 0)) * 1.02, R = 13, d = Math.sin(a) * h.hw * 1.05, p = this.place(h.s, d); out.push({ type: 'ball', i: 0, ...p, y: p.y + 0.4 + R * (1 - Math.cos(a)) * 0.35, top: p.y + 14, a, r: 1.9 }); }
+    else if (h.type === 'vents') for (let i = 0; i < h.n; i++) { const q = (t + i * 0.8) % 3.2, p = this.place(h.s + i * 13, (i % 2 ? 0.42 : -0.42) * h.hw); out.push({ type: 'vent', i, ...p, on: q > 2.1, warn: q > 1.5 && q <= 2.1, r: 0, w: 2.7 }); }
     else if (h.type === 'train') { const q = t % h.period, SPAN = 52, LEN = 42, V = 32, start = h.period - (SPAN * 2 + LEN) / V, run = q - start, front = -SPAN + run * V, p = this.place(h.s, 0); out.push({ type: 'train', i: 0, ...p, yaw: p.yaw - Math.PI / 2, front: Math.min(front, SPAN), back: Math.max(front - LEN, -SPAN), running: run > 0, warn: start + (SPAN - h.hw) / V - q, span: SPAN, len: LEN, r: 1.9 }); }
     return out;
   }

@@ -8,6 +8,7 @@ import { buildLand, dirtTexture } from './env/ground.js';
 import { signTexture } from './env/signs.js';
 import * as nature from './env/scenery.js';
 import * as built from './env/structures.js';
+import { rodeo, saucer } from './env/rodeo.js';
 
 export { THEMES };
 
@@ -17,7 +18,8 @@ export function buildEnvironment(track, { quality = 'high' } = {}) {
   const land = buildLand(track, th, hi);
 
   nature.mesas(M, Far, track, th, land, hi); nature.canyons(M, track, th, land, hi); nature.tunnels(M, glow, track, th, land, hi, lamps);
-  (track.def.arches || []).forEach((u, i) => (th.night ? built.timberArch(M, Sg, track, th, land, u, glow, 'BOOT HILL') : nature.rockArch(M, track, th, land, u)));
+  const wild = track.def.id === 'rodeo'; if (wild) rodeo(M, Gl, track, th, land, people, r);
+  (wild ? [] : track.def.arches || []).forEach((u, i) => (th.night ? built.timberArch(M, Sg, track, th, land, u, glow, 'BOOT HILL') : nature.rockArch(M, track, th, land, u)));
   for (const t of track.def.tunnels || []) built.timberArch(M, Sg, track, th, land, t.from - 0.004, glow, 'MINE NO. 9');
   built.fences(M, track, th, land, r, T, hi); built.corners(M, Sg, track, th, land); built.ramps(M, track, th); built.hurdles(M, track, th); built.gate(M, Sg, track, th, land);
   built.town(M, Sg, Gl, track, th, land, r, people); built.bridge(M, track, th, land); built.railroad(M, Sg, Gl, track, th, land, T, lamps); built.landmarks(M, Sg, track, th, land, r, blades, people);
@@ -71,6 +73,7 @@ export function buildEnvironment(track, { quality = 'high' } = {}) {
   // Vultures (bats by night) wheeling overhead
   const birds = new THREE.Group(); { const F = new Mesher(Infinity), c = C(th.night ? '#0c1024' : '#2a1a18'); for (let k = 0; k < 7; k++) { const a = (k / 7) * 6.283 + (k % 3) * 0.3, R = 22 + (k % 3) * 9, x = Math.cos(a) * R, y = (k % 4) * 4, z = Math.sin(a) * R, t = [-Math.sin(a), Math.cos(a)], o = [Math.cos(a), Math.sin(a)], s = th.night ? 0.9 : 1.6, P = (f, l, h) => [x + (t[0] * f + o[0] * l) * s, y + h * s, z + (t[1] * f + o[1] * l) * s]; for (const e of [-1, 1]) for (const fl of [0, 1]) { const q = [P(0.4, 0, 0), P(-0.35, 0, 0), P(-0.25, e * 1.2, 0.34), P(0.35, e * 1.1, 0.36)], w = [P(0.35, e * 1.1, 0.36), P(-0.25, e * 1.2, 0.34), P(-0.35, e * 2.3, 0.12)]; if (fl) { F.quad(...q, c); F.tri(...w, c); } else { F.quad(...q.reverse(), c); F.tri(...w.reverse(), c); } } F.tri(P(0.9, 0, 0), P(-0.8, 0.14, 0), P(-0.8, -0.14, 0.02), c); } for (const m of F.build(solid, { cast: false, receive: false })) birds.add(m); const o = track.at(track.length * 0.32, {}); birds.position.set(o.x + 20, o.y + 46, o.z + 10); birds.name = 'birds'; group.add(birds); }
 
+  const ufo = wild ? saucer(track) : null; if (ufo) group.add(ufo.group);
   const sky = add(buildSky(th)), dir = new THREE.Vector3(...th.sunDir).normalize(), sun = new THREE.DirectionalLight(th.light[0], th.light[1]); sun.position.copy(dir).multiplyScalar(160); sun.userData.dir = dir; const hemi = new THREE.HemisphereLight(...th.hemi);
   const fog = new THREE.Fog(fogC, th.fog[1], th.fog[2]);
 
@@ -79,7 +82,7 @@ export function buildEnvironment(track, { quality = 'high' } = {}) {
     theme: { dust: th.dust, dust2: th.dust2, exposure: th.exposure, night: th.night },
     stats: { triangles: Math.round(tris), meshes: () => { let n = 0; group.traverse((o) => { if (o.isMesh || o.isPoints) n++; }); return n; } },
     update(t, dt) {
-      time.value += dt; sky.userData.u.t.value = time.value; for (const b of spin) b.rotation.z += dt * 1.1; birds.rotation.y -= dt * 0.16;
+      time.value += dt; ufo?.update(time.value); sky.userData.u.t.value = time.value; for (const b of spin) b.rotation.z += dt * 1.1; birds.rotation.y -= dt * 0.16;
       if (cross) { const p = track.hazardParts(lamps.crossHazard, t)[0], on = p.running || p.warn < 3.5, f = Math.floor(time.value * 4) % 2; cross.forEach((c, i) => { c.material.uniforms.k.value = on ? (i === f ? 1.6 : 0.1) : 0.12; }); }
     },
     dispose() { group.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); }); for (const t of trash) t.dispose(); group.removeFromParent(); },

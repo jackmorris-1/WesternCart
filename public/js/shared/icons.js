@@ -7,6 +7,8 @@ const carrot = (x, y, r, s = 1) => `<g transform="translate(${x} ${y}) rotate(${
 <path d="M4-14C11-12 12-7 11-2 9 9 5 20 0 29 3 14 6 0 4-14Z" fill="#dc5f0c" stroke="none"/>
 <path d="M-10-3H-3M10 4H4M-6 10H-1" fill="none" stroke-width="2.6"/></g>`;
 const ART = {
+  goat: `<path d="M18 22C10 18 6 9 12 4 14 12 20 15 26 17ZM46 22C54 18 58 9 52 4 50 12 44 15 38 17Z" fill="#c9a35c"/><path d="M20 18C26 13 38 13 44 18L47 34C46 45 40 53 32 55 24 53 18 45 17 34Z" fill="#f4ead8"/><path d="M27 52 32 63 37 52Z" fill="#d8c8a8"/><path d="M20 24 30 28M44 24 34 28" stroke-width="4.200"/><circle cx="26" cy="32" r="3" fill="#e5281c"/><circle cx="38" cy="32" r="3" fill="#e5281c"/><path d="M25 45H39" fill="none"/>`,
+  crate: `<path d="M8 12H56V56H8Z" fill="#c98436"/><path d="M8 12 56 56M56 12 8 56M8 12H56V56H8Z" fill="none" stroke-width="5"/>`,
   carrot: carrot(30, 35, 32),
   carrots: carrot(18, 34, 20, 0.84) + carrot(46, 34, -20, 0.84) + carrot(32, 36, 0, 0.92) + '<path d="M20 22Q32 28 44 22L43 28Q32 34 21 28Z" fill="#e5382e"/>',
   horseshoe: `<path d="M13 9H25V31C25 40 39 40 39 31V9H51V32C51 63 13 63 13 32Z" fill="#ffc63a"/>

@@ -1,6 +1,21 @@
 // Track definitions. Points are [x, z, height, halfWidth]. `u` values are fractions of a lap.
 // Lanes (`d`) run from -1 (left edge) to 1 (right edge). side: 1 = right of the trail, -1 = left.
 export const TRACKS = [
+  { // A figure of eight that jumps over itself. Drawn full size, so the widening below leaves it alone.
+    id: 'rodeo', name: 'Rodeo Ring', blurb: 'Jumps over itself. Bulls run the wrong way.', theme: 'hell', laps: 3, seed: 13, raw: true, nobarrels: true,
+    points: [
+      [0, -118, 0, 14], [0, -60, 0, 14], [0, 0, 0, 13], [0, 62, 0, 13], [14, 122, 1, 12.5], [62, 152, 3, 12], [108, 128, 5, 12], [106, 82, 6, 12],
+      [140, 54, 8, 12], [186, 72, 10, 12], [222, 46, 12, 12], [212, 6, 14, 12.5], [160, -6, 15, 12.5], [100, 0, 15, 12.5], [44, 0, 15, 12.5], [0, 0, 15, 12.5], [-46, 0, 14.5, 12.5],
+      [-100, 4, 12, 12.5], [-138, 34, 10, 12], [-182, 28, 9, 12], [-196, -14, 8, 12], [-162, -44, 6, 12], [-120, -58, 5, 12], [-118, -102, 4, 12],
+      [-150, -140, 3, 12], [-136, -186, 2, 12], [-90, -204, 1, 12.5], [-38, -202, 0, 13], [-4, -170, 0, 14],
+    ],
+    boxes: [0.072, 0.317, 0.575, 0.81], pads: [{ u: 0.497, d: 0.96 }, { u: 0.888, d: -0.6 }],
+    ramps: [{ u: 0.028, h: 3.2, w: 0.45 }, { u: 0.5249, h: 3.1, w: 1.06 }],
+    hurdles: [{ u: 0.137, d: 0.45, w: 0.42 }, { u: 0.638, d: 0, w: 0.55 }, { u: 0.69, d: 0, w: 0.55 }, { u: 0.735, d: -0.4, w: 0.5 }, { u: 0.9, d: 0.35, w: 0.5 }], cuts: [],
+    hazards: [{ type: 'vents', u: 0.097, n: 3 }, { type: 'ball', u: 0.445, w: 1.25 }, { type: 'bulls', from: 0.6, to: 0.72, n: 2 }, { type: 'ball', u: 0.955, w: 1.05, ph: 1 }],
+    gaps: [{ from: 0.5317, to: 0.5492 }], edges: [{ from: 0.43, to: 0.594 }], bridges: [{ from: 0.425, to: 0.598 }],
+    canyons: [{ from: 0.262, to: 0.31, h: 26 }], tunnels: [], arches: [0.41], town: null,
+  },
   {
     id: 'sundown', name: 'Sundown Mesa', blurb: 'Wide sweepers, cattle on the trail.', theme: 'sunset', laps: 3, seed: 7,
     points: [
@@ -47,5 +62,5 @@ export const TRACKS = [
 ];
 // Everything above is drawn compact, then opened up so corners and hazards have room to flow into each other.
 const WIDE = 1.5;
-for (const t of TRACKS) { t.points = t.points.map(([x, z, y, w]) => [x * WIDE, z * WIDE, y * 1.35, w * 1.22]); t.laps = 2; for (const c of t.cuts) c.w *= 1.25; for (const r of t.ramps) r.h *= 1.2; }
+for (const t of TRACKS) { if (t.raw) continue; t.points = t.points.map(([x, z, y, w]) => [x * WIDE, z * WIDE, y * 1.35, w * 1.22]); t.laps = 2; for (const c of t.cuts) c.w *= 1.25; for (const r of t.ramps) r.h *= 1.2; }
 export const trackById = (id) => TRACKS.find((t) => t.id === id) || TRACKS[0];

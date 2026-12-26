@@ -345,7 +345,7 @@ export function createHorse(look = 0) {
       }
       if (m.trick > 0.01) { // full spin, capriole kick, rider standing tall with the hat hand up
         const w = m.trick, u = sst(0, 0.62, m.trickT), kick = Math.sin(clamp(m.trickT / 0.5, 0, 1) * Math.PI);
-        yaw += u * TAU; roll += kick * 0.35; pitch += kick * 0.2; for (const i of [2, 3]) leg(i, w * kick, (i === 2 ? 1 : -1) * 0.18, 1.35, -0.15, 0.5, 0.4); for (const i of [0, 1]) leg(i, w, (i ? -1 : 1) * 0.1, -1.25, 1.9, 1.3);
+        const n = s.trick || 1; roll += kick * (n % 2 ? 0.55 : -0.55); if (n === 2) { ry += kick * 0.9; add('seat', -kick * 0.9); } if (n === 3) { ry += kick * 1.1; add('seat', kick * TAU * 0.5); } void u; pitch += kick * 0.2; for (const i of [2, 3]) leg(i, w * kick, (i === 2 ? 1 : -1) * 0.18, 1.35, -0.15, 0.5, 0.4); for (const i of [0, 1]) leg(i, w, (i ? -1 : 1) * 0.1, -1.25, 1.9, 1.3);
         set('spine', -0.12, 0, 0, w); set('ribs', -0.18, 0, 0, w); set('rhead', -0.15, 0, 0, w); ry = lerp(ry, 0.3, w); set('auR', -0.3, 0, -2.35, w); set('alR', -0.5, 0, -0.3, w); set('auL', -0.4, 0, 1.5, w * 0.8); set('luL', 0.15, 0, 0.28, w); set('luR', 0.15, 0, -0.28, w); set('llL', -0.15, 0, 0, w); set('llR', -0.15, 0, 0, w);
       }
       if (m.land > 0) { const q = Math.sin(m.land * Math.PI) * (1 - m.air); y -= q * 0.17; pitch += q * 0.09; add('spine', q * 0.35); add('neck1', q * 0.22); ry -= q * 0.05; }
@@ -363,8 +363,8 @@ export function createHorse(look = 0) {
       // --- wipe-outs ---
       let flip = 0, fy = 0;
       if (spinK === 1 || spinK === 2) {
-        const D = spinK === 2 ? 1.7 : 1.2, u = clamp(1 - s.spinT / D, 0, 1), e = 1 - (1 - u) ** 2.2, w = m.spin * (1 - sst(0.8, 1, u)), f = t * 26;
-        yaw = yaw * (1 - w) + e * TAU * (spinK === 2 ? 1 : 2);
+        const D = spinK === 2 ? 0.95 : 0.6, u = clamp(1 - s.spinT / D, 0, 1), e = 1 - (1 - u) ** 2.2, w = m.spin * (1 - sst(0.8, 1, u)), f = t * 26;
+        void e;
         if (spinK === 2) { flip = -TAU * sst(0, 0.62, u); roll += Math.sin(u * 9) * 0.5 * w; fy = Math.sin(clamp(u / 0.62, 0, 1) * Math.PI) * 0.4; } else { roll += Math.sin(u * 14) * 0.32 * w; pitch = lerp(pitch, 0.1, w); y = lerp(y, -0.32 * Math.sin(Math.min(1, u * 1.3) * Math.PI), w); }
         for (let i = 0; i < 4; i++) { const q = Math.sin(f + i * 1.7), sx = i % 2 ? -1 : 1; if (i < 2) leg(i, w, sx * 0.5, -0.75 + q * 0.5, 0.75 - q * 0.6, 0.3); else leg(i, w, sx * 0.45, (spinK === 2 ? 0.4 : -0.3) + q * 0.5, 0.6 + q * 0.3, -0.4, 0.4); }
         set('neck1', -0.35 + Math.sin(f * 0.6) * 0.2, 0, 0, w); set('head', 0.1, Math.sin(f * 0.5) * 0.35, 0, w); set('spine', -0.25, 0, Math.sin(f * 0.7) * 0.4, w); set('ribs', -0.1, 0, Math.sin(f * 0.7 + 1) * 0.3, w); set('auL', -0.6 + Math.sin(f) * 0.4, 0, 2.2, w); set('auR', -0.6 + Math.cos(f) * 0.4, 0, -2.2, w); set('luL', 0, 0, 0.5, w); set('luR', 0, 0, -0.5, w); ry = lerp(ry, 0.16, w);
@@ -373,11 +373,16 @@ export function createHorse(look = 0) {
       // --- write the skeleton ---
       for (let i = 0; i < NB; i++) bones[i].rotation.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
       for (let i = 0; i < 4; i++) { const b0 = LEGS[i][0], g = pose.legs[i]; bones[b0].position.set(rest[b0][0], rest[b0][1] + g.dy * keep[i], rest[b0][2] + g.dz * keep[i]); } // shoulder blade and hip glide
+      // Cartoon stretch: long and low on a boost, squashed flat on a landing.
+      m.st = damp(m.st || 0, m.boost * 0.13 - m.land * 0.2 + (m.air > 0.5 ? 0.05 : 0), 14, dt); mesh.scale.set(SCALE * (1 - m.st * 0.45), SCALE * (1 - m.st * 0.55), SCALE * (1 + m.st));
       const lean = bones[0], piv = bones[1]; lean.rotation.set(0, yaw, 0); lean.position.set(0, 0, 0);
       // rolling about the ground point would sink the inside hooves, so lift a touch
       piv.position.set(rest[1][0] - Math.sin(roll) * 1.15 * 0.75, rest[1][1] * lerp(1, Math.cos(roll), 0.9) + y + fy + Math.abs(roll) * 0.04 + Math.max(0, -pitch - 0.3) * 0.62, rest[1][2] + z);
       piv.rotation.set(pitch + flip, 0, roll);
       bones[B.seat].position.set(rest[B.seat][0], rest[B.seat][1] + ry, rest[B.seat][2]);
+      // Dragged: the rider flies off the back, then bellies along the dirt on the end of a rope.
+      m.drag = damp(m.drag || 0, s.down ? 1 : 0, s.down ? 7 : 11, dt);
+      if (m.drag > 0.01) { const w = m.drag, b = bones[B.seat], q = Math.sin(t * 23), h = Math.sin(clamp(w, 0, 1) * Math.PI), reach = lerp(-4.3, -1.5, s.grab || 0); b.position.set(Math.sin(t * 5) * 0.5 * w - (steer || 0) * 0.8 * w, rest[B.seat][1] + ry - w * (1.42 - Math.abs(q) * 0.16) + h * 1.9, lerp(rest[B.seat][2], reach, w)); b.rotation.set(lerp(b.rotation.x, 1.42 + q * 0.08, w), 0, lerp(b.rotation.z, Math.sin(t * 7) * 0.45, w)); for (const [k, x] of [['L', 1], ['R', -1]]) { bones[B['au' + k]].rotation.set(lerp(P[B['au' + k] * 3], -2.7, w), 0, x * 0.2 * w); bones[B['al' + k]].rotation.set(lerp(P[B['al' + k] * 3], -0.1, w), 0, 0); bones[B['lu' + k]].rotation.set(lerp(P[B['lu' + k] * 3], 1.35 + q * 0.25 * x, w), 0, x * 0.3 * w); bones[B['ll' + k]].rotation.set(lerp(P[B['ll' + k] * 3], 0.5 - q * 0.5 * x, w), 0, 0); } }
 
       // Sheriff's star: molten shimmer
       m.star = damp(m.star, s.starT > 0 ? 1 : 0, 8, dt);

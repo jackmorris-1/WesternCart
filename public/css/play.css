@@ -165,14 +165,6 @@ p { text-wrap: pretty; }
 .coach { position: absolute; left: 50%; bottom: calc(10px + var(--pb)); transform: translate(-50%, 140%); max-width: 92%; padding: 6px 18px; background: var(--white); color: var(--ink); border: 4px solid var(--ink); font-weight: 800; font-size: min(6.4cqh, 25px); line-height: 1.15; text-align: center; pointer-events: none; opacity: 0; transition: transform .25s cubic-bezier(.2, 1, .3, 1), opacity .15s; z-index: 3; }
 .coach.on { transform: translate(-50%, 0); opacity: 1; }
 
-/* Kick: the big one, bottom right. Jump sits beside it. */
-.pad.kick { left: 50%; right: 0; width: 50%; top: 46%; } .pad.kick .face, .pad.kick .heat { clip-path: none; left: 0; right: 0; } .pad.kick .art { right: calc(var(--pr) + 5%); left: 30%; transform: translateY(-46%); } .pad.kick .art i { width: 26cqh; }
-.pad.kick.empty .art { opacity: .45; } .pad.kick small { letter-spacing: .12em; }
-#deck:not(.thumb) .pad.item { bottom: 54%; }
-#deck.thumb .pad.spur { left: 50%; right: auto; width: 23%; } #deck.thumb .pad.kick { left: 73%; width: 27%; border-left: 5px solid var(--ink); }
-#deck.thumb .pad.spur .art, #deck.thumb .pad.kick .art { left: 4%; right: 4%; grid-template-columns: 1fr; justify-items: center; } #deck.thumb .pad.kick .art { right: calc(var(--pr) + 4%); } #deck.thumb .pad.spur .art b, #deck.thumb .pad.kick .art b { text-align: center; align-self: auto; } #deck.thumb .pad.spur .art small, #deck.thumb .pad.kick .art small { text-align: center; } #deck.thumb .pad.spur .art i, #deck.thumb .pad.kick .art i { grid-row: auto; width: 22cqh; }
-#deck.view.thumb .pad.kick { border: 0; } #deck.view .pad.kick .art { display: grid; left: auto; right: calc(14px + var(--pr)); } #deck.view .pad.kick .art i { width: 26cqh; background: var(--ink); padding: 2cqh; } #deck.view .pad.kick .art b { display: none; } #deck.view.thumb .pad.spur .art { left: auto; right: 6%; } #deck.view.thumb .pad.spur .art i { width: 22cqh; }
-
 /* Thumb layout: coaching sits under the slider, never on the buttons */
 #deck.thumb:not(.view) .coach { left: calc(var(--pl) + 2%); width: 39%; transform: translateY(140%); font-size: min(5.6cqh, 22px); padding: 4px 12px; } #deck.thumb:not(.view) .coach.on { transform: none; }
 #deck.thumb:not(.view) .rail { top: 46%; } #deck.thumb:has(.coach.on) .rail::after { visibility: hidden; }
@@ -192,3 +184,23 @@ p { text-wrap: pretty; }
 .finish .me { display: grid; gap: 12px; justify-items: center; } .finish .place { font-size: min(50cqh, 220px); }
 .finish .posse { gap: 4px; align-content: center; } .finish .posse div { min-height: 0; height: min(10cqh, 48px); font-size: min(6.4cqh, 24px); border-width: 3px; } .finish .posse .you { box-shadow: 0 0 0 4px var(--white); }
 @media (prefers-reduced-motion: reduce) { .pad.item.rolling .art i, #deck.hit, .place.up, #deck[data-level="3"] .heat { animation: none; } }
+
+/* Two thumbs, no looking. Left half gallops and steers, right half drifts, tricks and throws. Nothing small to find. */
+.steerzone, .gozone, .act { position: absolute; top: 0; bottom: 0; } .steerzone, .gozone { left: 0; right: 50%; } .act { left: 50%; right: 0; background: var(--c); border-left: 6px solid var(--ink); overflow: hidden; }
+.gozone { background: var(--deep); display: grid; place-content: center; text-align: center; padding: 0 16cqh 0 6%; } .gozone b, .act b { font: 400 min(11cqh, 44px)/1 Rye, serif; } .gozone small, .act small { font-weight: 800; font-size: min(6cqh, 22px); }
+.steerzone.down, .gozone.down { background: color-mix(in oklab, var(--deep) 70%, #fff); }
+.steerzone .rail::after { content: 'Hold to gallop, slide to steer'; }
+.act .heat { position: absolute; inset: 0; background: var(--lv, transparent); opacity: 0; transition: opacity .08s; } .act.down { background: color-mix(in oklab, var(--c) 72%, #fff); }
+.act .held { position: absolute; top: calc(5cqh + var(--pt)); left: 17cqh; right: calc(62px + var(--pr)); display: flex; align-items: center; gap: 14px; transition: opacity .15s; } .act .held i { width: min(34cqh, 150px); aspect-ratio: 1; flex: none; } .act .held > div { display: grid; gap: 4px; } .act .held b { font-size: min(9cqh, 36px); }
+.act .held.empty { opacity: .45; } .act .held.rolling i { animation: roll .16s steps(2) infinite; } .act .held.got { animation: getit .32s cubic-bezier(.2, 1.4, .4, 1); } @keyframes getit { from { transform: scale(.6); } }
+.act .held:not(.empty):not(.rolling) small { background: var(--ink); color: var(--white); padding: 2px 10px; justify-self: start; }
+.act .verb { position: absolute; left: 17cqh; right: calc(4% + var(--pr)); bottom: calc(9cqh + var(--pb)); display: grid; gap: 4px; }
+.act .grab { display: none; position: absolute; left: 0; right: 0; bottom: 0; height: 7cqh; background: var(--ink); } .act .grab u { display: block; height: 100%; background: #ffe32e; transform-origin: left; transform: scaleX(0); transition: transform .1s linear; }
+#deck.dragged .act { background: #e5281c; color: #fff; animation: beat .22s steps(2) infinite; } #deck.dragged .act .held { opacity: 0; } #deck.dragged .act .grab { display: block; } #deck.dragged .act .verb { bottom: 34cqh; } #deck.dragged .act .verb b { font-size: min(17cqh, 66px); } @keyframes beat { 50% { filter: brightness(1.25); } }
+#deck.thumb .coach, #deck.tilt .coach { z-index: 6; }
+#deck.view .act { background: none; border: 0; color: var(--white); } #deck.view .act .heat { inset: 0 0 0 auto; width: 14px; } #deck.view .gozone { background: none; color: var(--white); opacity: .7; } #deck.view .act .verb { display: none; } #deck.view.dragged .act .verb { display: grid; text-shadow: 0 3px 0 var(--ink); } #deck.view .act .held { left: auto; right: calc(66px + var(--pr)); top: calc(56px + var(--pt)); } #deck.view .act .held i { width: 24cqh; background: var(--ink); padding: 2cqh; } #deck.view .act .held.empty { display: none; } #deck.view.keys .gozone { display: none; }
+#deck.view.dragged .act { background: none; animation: none; }
+@media (prefers-reduced-motion: reduce) { #deck.dragged .act, .act .held.rolling i { animation: none; } }
+
+/* A longer rail and a smaller grip: more travel to see and feel */
+#deck.thumb .steerzone .rail { left: calc(var(--pl) + 2%); right: 6%; } #deck.thumb .steerzone .nub { width: 26cqh; margin-left: -13cqh; padding: 3cqh; }

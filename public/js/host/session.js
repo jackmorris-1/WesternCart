@@ -4,7 +4,7 @@ import { P_INPUT, decodeInput, encodePong, encodeSnap } from '../shared/protocol
 import { DRIFT_LV } from '../shared/world.js';
 
 const POINTS = [10, 8, 6, 5, 4, 3, 2, 1], INTRO = 7.2, MAX = 8;
-const idle = () => ({ steer: 0, drift: false, brake: false, held: false, kick: false, assist: false, use: 0 });
+const idle = () => ({ steer: 0, drift: false, brake: false, held: false, go: false, assist: false, use: 0, jab: 0 });
 const SAVE = 'ddd-room', KEEP = 60e3; // how long after a refresh the room can be picked up again
 // Names come from strangers' phones: drop control and direction-flipping characters and anything that looks like markup.
 const tidy = (s) => (typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff<>&"`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14).trim() : '');
@@ -13,7 +13,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 
 export class Session {
   constructor({ attract = true } = {}) {
-    this.handlers = {}; this.phase = 'title'; this.party = false; this.players = []; this.settings = { track: TRACKS[0].id, laps: 2, riders: 8, level: 1 };
+    this.handlers = {}; this.phase = 'title'; this.party = false; this.players = []; this.settings = { track: TRACKS[0].id, laps: TRACKS[0].laps, riders: 8, level: 1 };
     this.keys = [idle(), idle()]; this.totals = new Map(); this.raceNo = 0; this.riders = []; this.results = null; this.queue = []; this.acc = 0; this.paused = false; this.code = null; this.join = null; this.online = false; this.bots = [];
     this.worker(); if (attract) this.attract();
   }
@@ -123,8 +123,8 @@ export class Session {
   input(pid, b, direct) {
     const p = this.phone(pid); if (!p || !p.connected || b[0] !== P_INPUT || b.length < 15) return; const i = decodeInput(b), now = performance.now();
     p.heard = now; if (direct) p.directAt = now; else p.relayAt = now; p.rtt = i.rtt; if (++p.count % 8 === 0) { const pong = encodePong(i.at); if (!(direct && p.link?.send(pong))) this.binTo(p, pong); }
-    if (i.seq <= p.seq) return; p.seq = i.seq; p.in = i;
-    if (p.resync) { p.resync = false; const q = this.rider(p); if (q) q.useSeen = i.use; } // a reloaded phone counts presses from zero; don't mistake that for a press
+    if (i.seq <= p.seq) return; p.seq = i.seq; if (i.drift !== !!p.lastDrift) { p.lastDrift = i.drift; (p.taps ||= []).push(i.drift); if (p.taps.length > 8) p.taps.splice(0, 2); } p.in = i; // a tap can start and end between two ticks: queue both halves so it still counts
+    if (p.resync) { p.resync = false; const q = this.rider(p); if (q) { q.useSeen = q.usePrev = i.use; q.jabPrev = i.jab; } } // a reloaded phone counts presses from zero; don't mistake that for a press
   }
   binTo(p, u8) { const b = new Uint8Array(u8.length + 1); b[0] = p.pid; b.set(u8, 1); this.link?.sendBinBig(b); }
 
@@ -133,7 +133,7 @@ export class Session {
   removeLocal(slot) { this.players = this.players.filter((p) => p.id !== `k${slot}`); this.changed(); }
   setLook(id, look) { const p = this.players.find((x) => x.id === id); if (!p) return; const old = p.look; p.look = this.freeLook(look, p); if (p.kind === 'keys' && p.name === RIDERS[old].name.split(' ')[0]) p.name = RIDERS[p.look].name.split(' ')[0]; this.changed(); }
   setName(id, name) { const p = this.players.find((x) => x.id === id), n = tidy(name); if (p && n) { p.name = n; this.changed(); } }
-  set(o) { const s = this.settings; if (TRACKS.some((t) => t.id === o.track)) s.track = o.track; if ([1, 2, 3, 5].includes(o.laps)) s.laps = o.laps; if (o.riders >= 1 && o.riders <= MAX) s.riders = Math.round(o.riders); if ([0, 1, 2].includes(o.level)) s.level = o.level; this.changed(); }
+  set(o) { const s = this.settings; if (TRACKS.some((t) => t.id === o.track)) { if (o.track !== s.track || !this.lapsSet) s.laps = trackById(o.track).laps; this.lapsSet = true; s.track = o.track; } if ([1, 2, 3, 5].includes(o.laps)) s.laps = o.laps; if (o.riders >= 1 && o.riders <= MAX) s.riders = Math.round(o.riders); if ([0, 1, 2].includes(o.level)) s.level = o.level; this.changed(); }
   kick(pid) { this.link?.send({ t: 'kick', to: pid }); const p = this.phone(pid); if (p) this.drop(p); this.bossCheck(); this.changed(); }
 
   // ---- Race ----
@@ -149,7 +149,7 @@ export class Session {
     this.build(trackById(s.track), riders, { laps: s.laps, level: s.level, count: INTRO });
     this.emit('race', {}); this.emit('change'); for (const p of this.players) if (p.pid && p.connected) this.sendRace(p); return true;
   }
-  again(track) { if (track === 'next') { const i = TRACKS.findIndex((t) => t.id === this.settings.track); this.settings.track = TRACKS[(i + 1) % TRACKS.length].id; } else if (track) this.set({ track }); if (this.start() === false) this.toLobby(); }
+  again(track) { if (track === 'next') { const i = TRACKS.findIndex((t) => t.id === this.settings.track); this.set({ track: TRACKS[(i + 1) % TRACKS.length].id }); } else if (track) this.set({ track }); if (this.start() === false) this.toLobby(); }
   toLobby() { this.phase = 'lobby'; this.players = this.players.filter((p) => p.connected); for (const p of this.players) if (p.kind === 'phone') p.ready = false; this.bossCheck(); this.changed(); }
   unplug() { // everything the room holds open: phones, socket, timers, listeners
     for (const p of [...this.players]) if (p.pid) this.drop(p); this.link?.stop(); this.link = null; this.online = false; clearInterval(this.infoTimer); clearInterval(this.careTimer);
@@ -169,7 +169,7 @@ export class Session {
     while (this.acc >= DT) {
       if (++n > 8) { this.acc = 0; break; } this.acc -= DT; const w = this.world, now = performance.now(), inputs = [];
       if (this.phase !== 'title') this.riders.forEach((r, i) => {
-        if (r.kind === 'keys') inputs[i] = this.keys[r.slot]; else if (r.kind === 'phone') { const p = this.players.find((x) => x.id === r.id), gone = !p || !p.connected, quiet = p ? now - p.heard : 1e9; w.racers[i].gone = gone; if (!w.racers[i].finT) w.racers[i].auto = w.phase === 'race' && (gone || quiet > 2500); inputs[i] = p ? (quiet > 500 ? { ...p.in, steer: 0, drift: false, assist: true } : p.in) : idle(); if (p) p.ack = p.seq; }
+        if (r.kind === 'keys') inputs[i] = this.keys[r.slot]; else if (r.kind === 'phone') { const p = this.players.find((x) => x.id === r.id), gone = !p || !p.connected, quiet = p ? now - p.heard : 1e9; w.racers[i].gone = gone; if (!w.racers[i].finT) w.racers[i].auto = w.phase === 'race' && (gone || quiet > 2500); inputs[i] = p ? (quiet > 500 ? { ...p.in, steer: 0, drift: false, go: true, assist: true } : p.taps?.length ? { ...p.in, drift: p.taps.shift() } : p.in) : idle(); if (p) p.ack = p.seq; }
       });
       const before = w.phase; w.step(inputs); this.poses.capture(w);
       if (this.phase !== 'title') { if (this.live()) this.publish(w); if (w.phase === 'done' && before !== 'done') this.finish(); }
@@ -182,7 +182,7 @@ export class Session {
     this.riders.forEach((r, i) => {
       if (r.kind !== 'phone') return; const p = this.players.find((x) => x.id === r.id); if (!p?.connected) return; const q = w.racers[i];
       if (ev.length) { const mine = p.view ? ev : ev.filter((e) => e.i === i || e.j === i || e.to === i || e.by === i || e.type === 'count' || e.type === 'go' || e.type === 'done'); if (mine.length) this.to(p.pid, { k: 'ev', e: mine.map((e) => { const o = { ...e }; for (const k of ['x', 'y', 'z', 'v']) if (typeof o[k] === 'number') o[k] = r2(o[k]); return o; }) }); }
-      if (w.tick % 6 === 0) { const lv = q.drift ? DRIFT_LV.filter((c) => q.charge >= c).length : 0, h = JSON.stringify({ k: 'hud', phase: w.phase, count: w.phase === 'count' ? Math.max(0, Math.ceil(w.count)) : 0, place: q.place, lap: w.lap(q), laps: w.laps, item: q.item, itemN: q.itemN, rolling: q.rollT > 0, trail: !!q.trail, slide: q.drift, level: lv, kick: Math.floor(q.kick * 10) / 10, fin: q.finT ? r2(q.finT) : 0 }); if (h !== p.hud) { p.hud = h; this.to(p.pid, JSON.parse(h)); } }
+      if (w.tick % 6 === 0) { const lv = q.drift ? DRIFT_LV.filter((c) => q.charge >= c).length : 0, h = JSON.stringify({ k: 'hud', phase: w.phase, count: w.phase === 'count' ? Math.max(0, Math.ceil(w.count)) : 0, place: q.place, lap: w.lap(q), laps: w.laps, item: q.item, itemN: q.itemN, rolling: q.rollT > 0, trail: !!q.trail, slide: q.drift, level: lv, down: q.down > 0, grab: Math.floor(q.grab * 10) / 10, chain: q.chain, kick: Math.floor(q.kick), fin: q.finT ? r2(q.finT) : 0 }); if (h !== p.hud) { p.hud = h; this.to(p.pid, JSON.parse(h)); } }
       if (p.view && w.tick % 2 === 0) views.push(p);
     });
     if (views.length) { const d = w.save(); const now = performance.now(); for (const p of views) { if (!p.seq) continue; const b = encodeSnap(d, p.ack, this.raceNo), sent = now - p.directAt < 500 && p.link?.send(b); if (!sent || now - p.relayAt < 400) this.binTo(p, b); } }

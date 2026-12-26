@@ -17,7 +17,7 @@ const local = /^(localhost|127\.|\[::1\])/.test(location.hostname);
 const me = {
   code: (/^\/([A-Za-z]{4})$/.exec(location.pathname)?.[1] || Q.get('code') || '').toUpperCase().replace('JOIN', ''),
   name: Q.get('name') || HASH.get('n') || get('name', ''), look: +(Q.get('look') ?? HASH.get('l') ?? get('look', Math.floor(Math.random() * RIDERS.length))) % RIDERS.length,
-  mode: handheld ? HASH.has('t') ? 'tilt' : get('steer', 'thumb') : 'keys', range: get('range', 28), assist: get('assist', handheld), view: get('view', !handheld), sound: get('sound', !handheld), flip: false,
+  mode: handheld ? HASH.has('t') ? 'tilt' : get('steer', 'thumb') : 'keys', range: get('range', 28), assist: get('help', false), view: get('view', !handheld), sound: get('sound', !handheld), flip: false,
 };
 if (Q.has('phone')) { me.mode = Q.get('phone') || 'tilt'; me.view = Q.get('view') === '1'; }
 if (HASH.has('n')) history.replaceState(null, '', location.pathname + location.search);
@@ -91,7 +91,7 @@ async function secureScreen() {
 }
 
 function tiltScreen() {
-  sheet('tilt', h('div', { class: 'page two' }, h('div', { class: 'col' }, h('h1', {}, 'Hold it sideways, like a steering wheel'), h('p', {}, 'Tip your phone left or right to steer. Left thumb jumps and slides. Right thumb kicks and uses your item.', iOS ? ' Tap Allow if your phone asks about motion.' : '')),
+  sheet('tilt', h('div', { class: 'page two' }, h('div', { class: 'col' }, h('h1', {}, 'Hold it sideways, like a steering wheel'), h('p', {}, 'Tip your phone to steer. Hold your left thumb down to gallop. Hold your right thumb to drift, and tap it to kick, and swipe it left or right to kick a rival or up to use your item.', iOS ? ' Tap Allow if your phone asks about motion.' : '')),
     h('div', { class: 'hero', style: `--coat:var(--ink)` }, art('tilt')), h('div', { class: 'grow' }),
     h('button', { class: 'go', onclick: async (e) => { e.currentTarget.disabled = true; const p = tilt.start(); fullscreen(); await useTilt(p); join(); } }, 'Join the race'),
     h('button', { class: 'alt', onclick: () => { me.mode = 'thumb'; put('steer', 'thumb'); fullscreen(); join(); } }, art('thumb'), 'Steer with my thumb instead')));
@@ -138,7 +138,7 @@ let picking = false;
 function lobbyScreen() {
   const you = lobby.you || {}, taken = new Set(lobby.players.filter((p) => p.pid !== you.pid).map((p) => p.look)), others = lobby.players.filter((p) => p.pid !== you.pid), waitingOn = others.filter((p) => !p.ready).length;
   const page = picking ? h('div', { class: 'page two' }, h('h1', {}, 'Pick your horse'), riderPicker(taken, (v) => client.send({ k: 'look', v })), h('div', { class: 'grow' }), h('button', { class: 'go', onclick: () => { picking = false; lobbyScreen(); } }, 'That’s my horse'))
-    : h('div', { class: 'page two' }, h('div', { class: 'col' }, h('h1', {}, `You’re in, ${you.name || me.name}`), trackPicker(), me.mode === 'tilt' ? h('div', { class: 'col', style: 'gap:6px' }, h('p', {}, 'Turn your phone sideways and tip it to try the steering.'), h('div', { class: 'try' }, h('u', {}))) : h('p', { class: me.tiltWhy ? 'note' : null }, me.tiltWhy || (me.mode === 'keys' ? 'Arrow keys steer. W kicks, Space jumps, hold it in corners to slide, E uses your item.' : 'Turn your phone sideways when the race starts. Left thumb steers.')),
+    : h('div', { class: 'page two' }, h('div', { class: 'col' }, h('h1', {}, `You’re in, ${you.name || me.name}`), trackPicker(), me.mode === 'tilt' ? h('div', { class: 'col', style: 'gap:6px' }, h('p', {}, 'Turn your phone sideways and tip it to try the steering.'), h('div', { class: 'try' }, h('u', {}))) : h('p', { class: me.tiltWhy ? 'note' : null }, me.tiltWhy || (me.mode === 'keys' ? 'Hold W to gallop. A and D steer. Hold Space in bends to drift, tap it to kick your horse or do tricks in the air. Q and R kick rivals, E uses your item.' : 'Turn your phone sideways. Left thumb: hold to gallop, slide to steer. Right thumb: tap to kick, hold to drift, swipe sideways to kick a rival, swipe up for your item.')),
       h('div', { class: 'opts', style: 'width:auto' }, h('button', { class: 'alt', onclick: () => { picking = true; lobbyScreen(); } }, 'Change horse'), h('button', { class: 'alt', onclick: () => controls(app) }, 'Controls'))),
       h('div', { class: 'col fill' }, posse(lobby.players, (p) => (p.ready ? 'Ready' : 'Not ready')), h('div', { class: 'grow' }),
         you.boss ? h('button', { class: 'go', onclick: () => { buzz(20); client.send({ k: 'start' }); } }, waitingOn ? 'Start anyway' : 'Start the race')
@@ -154,7 +154,7 @@ function controls(host) {
     handheld ? [b('Tilt to steer', me.mode === 'tilt', async () => { if (!tiltPossible()) { if (!deck) { p.remove(); secureScreen(); } else shout('Tilt needs a fresh join', 'Leave and choose Turn on tilt'); return; } if (!(await useTilt(tilt.start()))) shout('No tilt signal'); remode(); again(); }), b('Thumb to steer', me.mode === 'thumb', () => { me.mode = 'thumb'; me.tiltWhy = null; put('steer', 'thumb'); remode(); again(); })] : null,
     me.mode === 'tilt' ? [h('label', { class: 'sens wide' }, 'Gentle', h('input', { type: 'range', min: 14, max: 46, value: 60 - me.range, 'aria-label': 'Steering sensitivity', oninput: (e) => { tilt.range = me.range = 60 - e.target.value; put('range', me.range); } }), 'Twitchy'), b('This is straight ahead', null, () => { tilt.recentre(rot); buzz(15); again(); }, 'wide')] : null,
     b(handheld ? 'Race on this phone' : 'Race on this screen', me.view, () => { me.view = !me.view; put('view', me.view); client?.setView(me.view); remode(); again(); }),
-    b(`Steering help: ${me.assist ? 'on' : 'off'}`, me.assist, () => { me.assist = !me.assist; put('assist', me.assist); if (client) client.input.assist = me.assist; again(); }),
+    b(`Steering help: ${me.assist ? 'on' : 'off'}`, me.assist, () => { me.assist = !me.assist; put('help', me.assist); if (client) client.input.assist = me.assist; again(); }),
     me.view ? b(`Sound: ${me.sound ? 'on' : 'off'}`, me.sound, () => { me.sound = !me.sound; put('sound', me.sound); if (snd) snd.muted = !me.sound; startSound(); again(); }) : null,
     handheld ? b('Flip the picture', null, () => { me.flip = !me.flip; layout(); }) : null,
     h('button', { class: 'go on wide', onclick: () => { p.remove(); if (!deck && lobby?.phase === 'lobby') lobbyScreen(); } }, 'Back to it')));
@@ -174,27 +174,39 @@ function layout() {
 
 const holds = new Map(); // pointerId -> zone
 let steerFrom = 0, thumbSteer = 0;
-const zoneEl = { spur: '.pad.spur', kick: '.pad.kick', item: '.pad.item', brake: '.brake' };
 function setZone(z, on) {
   if (!client || !deck) return; const i = client.input;
-  if (z === 'spur') i.drift = on; else if (z === 'kick') i.kick = on; else if (z === 'brake') i.brake = on; else if (z === 'item') { i.held = on; if (on) client.press(); }
-  if (zoneEl[z]) deck.el.querySelector(zoneEl[z])?.classList.toggle('down', on);
-  if (on && z !== 'steer') buzz(z === 'item' && !hud.item ? 5 : 14);
+  if (z === 'act') i.drift = on; else if (z === 'steer' || z === 'go') i.go = on; else if (z === 'brake') i.brake = on; else if (z === 'item' && on) client.press(); else if (on && (z === 'jabL' || z === 'jabR')) client.jab(z === 'jabR' ? 1 : -1);
+  deck.el.querySelector(`[data-z="${z}"]`)?.classList.toggle('down', on);
+  if (on && z === 'act') buzz(hud.down ? 12 : 8);
   if (z === 'steer' && !on) { thumbSteer = 0; nub(); }
 }
-function releaseAll() { for (const z of holds.values()) setZone(z, false); holds.clear(); for (const z of keysDown) setZone(z, false); keysDown.clear(); if (client) { client.input.drift = client.input.kick = client.input.brake = client.input.held = false; client.input.steer = 0; } deck?.el.querySelectorAll('.down').forEach((e) => e.classList.remove('down')); }
+function releaseAll() { for (const z of holds.values()) setZone(z, false); holds.clear(); for (const z of keysDown) setZone(z, false); keysDown.clear(); if (client) { client.input.drift = client.input.go = client.input.brake = client.input.held = false; client.input.steer = 0; } deck?.el.querySelectorAll('.down').forEach((e) => e.classList.remove('down')); }
 const along = (e) => ({ 0: e.clientX, 90: e.clientY, 180: -e.clientX, 270: -e.clientY })[deck.turn];
+// Which way is up for the person holding the phone, whatever way round it is.
+const upward = (e) => ({ 0: -e.clientY, 90: e.clientX, 180: e.clientY, 270: -e.clientX })[deck.turn];
+let flick = null;
 const nub = () => { const n = deck?.el.querySelector('.nub'); if (n) n.style.transform = `translateX(${thumbSteer * (n.parentElement.clientWidth - n.offsetWidth) / 2}px)`; };
 function down(e) {
   if (needTap) { needTap = false; useTilt(tilt.start()).then(remode); }
   const z = e.target.closest?.('[data-z]')?.dataset.z; if (!z || z === 'free') return; e.preventDefault();
   if (z === 'gear') return controls(deck.el); if ([...holds.values()].includes(z)) return;
-  try { deck.el.setPointerCapture(e.pointerId); } catch {} holds.set(e.pointerId, z); if (z === 'steer') steerFrom = along(e); setZone(z, true);
+  try { deck.el.setPointerCapture(e.pointerId); } catch {} holds.set(e.pointerId, z); if (z === 'steer') steerFrom = along(e); if (z === 'act') flick = { x: along(e), y: upward(e), t: e.timeStamp, done: false }; setZone(z, true);
 }
-function move(e) { if (holds.get(e.pointerId) !== 'steer') return; const reach = Math.min(125, deck.w * 0.15), q = (along(e) - steerFrom) / reach; if (Math.abs(q) > 1.25) steerFrom = along(e) - Math.sign(q) * 1.25 * reach; const v = Math.max(-1, Math.min(1, q)); thumbSteer = Math.sign(v) * Math.max(0, Math.abs(v) - 0.06) / 0.94; client.input.steer = Math.sign(thumbSteer) * Math.abs(thumbSteer) ** 1.2; nub(); }
+// Swipes anywhere on the right side: up throws your item, sideways boots the rider on that side. Measured over the last fifth of a second,
+// so a thumb that drifts slowly while holding a slide never sets one off. The clearer direction wins.
+function swipe(e) {
+  if (!flick) return; const x = along(e), y = upward(e), now = e.timeStamp;
+  if (now - flick.t > 200) { Object.assign(flick, { x: flick.lx ?? x, y: flick.ly ?? y, t: now }); if (now - (flick.at || 0) > 280) flick.done = false; } flick.lx = x; flick.ly = y;
+  if (flick.done) return; const dx = x - flick.x, dy = y - flick.y, far = Math.min(44, deck.h * 0.12), up = dy > far && dy > Math.abs(dx) * 1.1, sideways = Math.abs(dx) > far && Math.abs(dx) > Math.abs(dy) * 1.1; if (!up && !sideways) return;
+  flick.done = true; flick.at = now; if (up) { client.press(); buzz(hud.item ? [10, 20, 30] : 5); } else { client.jab(dx); buzz(25); }
+  const el = deck.el.querySelector('.act'); el?.animate?.([{ filter: 'brightness(1.6)', translate: up ? '0 -10px' : `${Math.sign(dx) * 14}px 0` }, { filter: 'none', translate: '0 0' }], 220);
+}
+function move(e) { const z = holds.get(e.pointerId); if (z === 'act') return swipe(e); if (z !== 'steer') return; // Long travel for fine control. A thumb that lands near the edge of the phone gets a shorter throw that way, so full lock is always in reach.
+  const full = Math.min(190, deck.w * 0.23), wall = deck.turn >= 180 ? -deck.w : 0, off = along(e) - steerFrom, reach = off < 0 ? Math.max(60, Math.min(full, steerFrom - wall - 14)) : full, q = off / reach; if (Math.abs(q) > 1.12) steerFrom = along(e) - Math.sign(q) * 1.12 * reach; const v = Math.max(-1, Math.min(1, q)); thumbSteer = Math.sign(v) * Math.max(0, Math.abs(v) - 0.04) / 0.96; client.input.steer = Math.sign(thumbSteer) * Math.abs(thumbSteer) ** 1.3; nub(); }
 function up(e) { const z = holds.get(e.pointerId); if (!z) return; holds.delete(e.pointerId); if (z === 'steer') client.input.steer = 0; setZone(z, false); }
 
-const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'spur', ShiftLeft: 'spur', ShiftRight: 'spur', KeyW: 'kick', ArrowUp: 'kick', KeyE: 'item', Enter: 'item', KeyX: 'item', ArrowDown: 'brake', KeyS: 'brake' }, keysDown = new Set();
+const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'act', ShiftLeft: 'act', ShiftRight: 'act', KeyW: 'go', ArrowUp: 'go', KeyE: 'item', KeyQ: 'jabL', KeyR: 'jabR', Enter: 'item', KeyX: 'item', ArrowDown: 'brake', KeyS: 'brake' }, keysDown = new Set();
 addEventListener('keydown', (e) => { const z = KEYS[e.code]; if (e.code === 'Escape' && deck) { const p = deck.el.querySelector('.panel.ctl'); if (p) p.remove(); else controls(deck.el); return; } if (!z || !deck || deck.finish || e.repeat || e.target.closest?.('.panel')) return z && deck && !deck.finish && !e.target.closest?.('.panel') ? e.preventDefault() : undefined; e.preventDefault(); if (keysDown.has(z)) return; keysDown.add(z); if (z !== 'left' && z !== 'right') setZone(z, true); });
 addEventListener('keyup', (e) => { const z = KEYS[e.code]; if (z && keysDown.delete(z) && z !== 'left' && z !== 'right') setZone(z, false); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); else if (client) wake(); });
@@ -206,11 +218,12 @@ screen.orientation?.addEventListener?.('change', layout);
 
 function openDeck() {
   closeDeck(); screen_ = 'race'; const thumb = me.mode === 'thumb';
-  const pad = (z, a, title, sub) => h('div', { class: `pad ${z}`, 'data-z': z, role: 'button', 'aria-label': title }, h('div', { class: 'face' }), z === 'spur' ? h('div', { class: 'heat' }) : null, h('div', { class: 'art' }, art(a), h('b', {}, title), h('small', {}, sub), z === 'item' ? h('div', { class: 'count' }) : null));
   const el = h('div', { id: 'deck', class: `${me.mode}${me.view ? ' view' : ''}`, 'data-level': 0 }, h('div', { class: 'rays' }), me.view ? h('canvas', { class: 'world' }) : null,
-    thumb ? h('div', { class: 'steerzone', 'data-z': 'steer' }, h('div', { class: 'rail' }, h('div', { class: 'nub', svg: icon('thumb') }))) : null,
-    pad('spur', 'slide', 'Jump', 'Hold in corners to slide'), pad('kick', 'spur', 'Kick', ''), pad('item', 'horseshoe', 'Item', ''), me.view ? h('canvas', { class: 'map', width: 200, height: 200 }) : null,
-    h('div', { class: 'mid' }, placeEl(1), h('div', { class: 'lap' }), h('div', { class: 'level' }, h('u', {})), h('div', { class: 'small brake', 'data-z': 'brake', role: 'button' }, 'Brake')),
+    thumb ? h('div', { class: 'steerzone', 'data-z': 'steer' }, h('div', { class: 'rail' }, h('div', { class: 'nub', svg: icon('thumb') }))) : h('div', { class: 'gozone', 'data-z': 'go' }, h('b', {}, 'Hold to gallop'), h('small', {}, 'Tip to steer')),
+    h('div', { class: 'act', 'data-z': 'act', role: 'button', 'aria-label': 'Hold to drift, tap for tricks, swipe up to use your item' }, h('div', { class: 'heat' }),
+      h('div', { class: 'held' }, h('i', { svg: icon('horseshoe') }), h('div', {}, h('b', {}, 'No item'), h('small', {}, 'Ride through a crate'))),
+      h('div', { class: 'verb' }, h('b', {}, 'Hold to drift'), h('small', {}, 'Tap to kick')), h('div', { class: 'grab' }, h('u'))), me.view ? h('canvas', { class: 'map', width: 200, height: 200 }) : null,
+    h('div', { class: 'mid' }, placeEl(1), h('div', { class: 'lap' }), h('div', { class: 'level' }, h('u', {}))),
     h('div', { class: 'bars', 'data-q': 3 }, h('s'), h('s'), h('s')), h('div', { class: 'small gear', 'data-z': 'gear', role: 'button', 'aria-label': 'Controls', svg: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 4h20v3.4H2zM2 10.3h20v3.4H2zM2 16.6h20V20H2z"/></svg>' }), h('div', { class: 'coach', role: 'status' }), h('div', { class: 'shout', role: 'status' }));
   el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, up);
   app.replaceChildren(el); deck = { el, lastPlace: 0 }; layout(); drawHud(); if (me.view) openView();
@@ -222,7 +235,7 @@ function shout(text, sub, dur = 0.9) { const s = deck?.el.querySelector('.shout'
 
 function onRace(m) { race = m; hud = {}; paint(m.riders?.[m.you]?.look ?? me.look); wake(); openDeck(); }
 function onHud(m) { const was = hud; hud = m; if (!deck || deck.finish) return;
-  if (m.phase === 'count') { const n = Math.ceil(m.count); if (n !== deck.n && n <= 3 && n > 0) { deck.n = n; shout(String(n), n > 1 ? 'Hold Jump on 1 for a flying start' : 'Hold Jump now', 1); buzz(20); } } else if (was.phase === 'count' && m.phase === 'race') { shout('Ride!', null, 0.8); buzz(60); }
+  if (m.phase === 'count') { const n = Math.ceil(m.count); if (n !== deck.n && n <= 3 && n > 0) { deck.n = n; shout(String(n), n > 1 ? 'Hold right on 1 for a flying start' : 'Hold right now!', 1); buzz(20); } } else if (was.phase === 'count' && m.phase === 'race') { shout('Ride!', null, 0.8); buzz(60); }
   if (m.fin && !was.fin) { releaseAll(); shout(`${m.place}${suffix(m.place)}`, 'Across the line. Waiting for the rest', 60); }
   deck.el.classList.toggle('counting', m.phase === 'count' && m.count <= 3); drawHud(was); }
 // First-race coaching: one plain instruction at a time, gone once you've done it.
@@ -230,31 +243,33 @@ const learned = get('learned', {}); let slid = 0;
 function coach() {
   const c = deck?.el.querySelector('.coach'); if (!c || deck.finish) return; const i = client.input; let t = '';
   if (hud.phase === 'race' && !hud.fin) {
-    if (!learned.steer) { if (Math.abs(i.steer) > 0.35) slid += 0.25; if (slid > 1.5) learn('steer'); t = me.mode === 'thumb' ? 'Slide your left thumb to steer. Your horse runs by itself' : me.mode === 'tilt' ? 'Tip the phone to steer. Your horse runs by itself' : 'Arrow keys steer. Your horse runs by itself'; }
-    else if (!learned.item && hud.item) t = `Tap the item button: ${ITEMS[hud.item].hint.toLowerCase()}`;
-    else if (!learned.kick) t = me.mode === 'keys' ? 'Press W to kick your horse on' : 'Tap Kick for a burst. You get three, and they come back';
-    else if (!learned.jump) t = 'Tap Jump to clear barrels and logs';
-    else if (!learned.slide) t = hud.level > 0 ? 'Now let go for a burst of speed' : i.drift ? 'Keep holding and steer round the corner' : 'In a corner, hold Jump and steer to slide';
+    if (hud.down) t = ''; else if (!learned.go) { if (i.go) slid += 0.25; if (slid > 1.5) learn('go'); t = me.mode === 'keys' ? 'Hold W to gallop, A and D to steer' : me.mode === 'thumb' ? 'Keep your left thumb down to gallop. Slide it to steer' : 'Keep your left thumb down to gallop. Tip to steer'; }
+    else if (!learned.item && hud.item) t = me.mode === 'keys' ? 'Press E to use your item' : 'Swipe up on the right to use your item';
+    else if (!learned.slide) t = hud.level > 1 ? 'Now let go for a burst' : i.drift ? 'Keep holding and steer into the bend' : me.mode === 'keys' ? 'In a bend, hold Space and steer' : 'In a bend, hold your right thumb and steer';
+    else if (!learned.kick) t = me.mode === 'keys' ? 'Tap Space to kick your horse faster' : 'Tap right to kick your horse faster';
+    else if (!learned.jab) t = me.mode === 'keys' ? 'Q and R kick the rider beside you' : 'Swipe left or right to kick the rider beside you';
+    else if (!learned.trick) t = me.mode === 'keys' ? 'Tap Space in the air for a trick' : 'Tap right in the air for a trick';
   }
   if (c.textContent !== t) { c.textContent = t; c.classList.toggle('on', !!t); }
 }
 function learn(k) { if (!learned[k]) { learned[k] = 1; put('learned', learned); } }
 let rollI = 0;
 function drawHud(was = {}) {
-  if (!deck) return; const $ = (s) => deck.el.querySelector(s), it = ITEMS[hud.item || 0], item = $('.pad.item');
+  if (!deck) return; const $ = (s) => deck.el.querySelector(s), it = ITEMS[hud.item || 0], item = $('.held');
   if (hud.place && hud.place !== deck.lastPlace) { const p = placeEl(hud.place); if (deck.lastPlace > hud.place) p.classList.add('up'); $('.place').replaceWith(p); deck.lastPlace = hud.place; }
   $('.place').style.visibility = hud.place ? '' : 'hidden'; $('.lap').textContent = hud.lap ? (hud.lap === hud.laps ? 'Last lap' : `Lap ${hud.lap} of ${hud.laps}`) : 'Get set';
-  deck.el.dataset.level = hud.level || 0; { const n = Math.floor(hud.kick ?? 3), k = $('.pad.kick'); if (k && n !== deck.kicks) { deck.kicks = n; k.classList.toggle('empty', !n); k.querySelector('small').textContent = n ? '●'.repeat(n) + '○'.repeat(3 - n) : 'Catching breath'; } } const key = `${hud.item}|${hud.itemN}|${!!hud.rolling}|${hud.trail}`; if (key === deck.itemKey) return; deck.itemKey = key;
+  deck.el.dataset.level = hud.level || 0; deck.el.classList.toggle('dragged', !!hud.down); $('.grab u').style.transform = `scaleX(${hud.grab || 0})`; { const v = hud.down ? 'Tap! Tap! Tap!' : hud.level > 2 ? 'Let go!' : hud.chain > 1 ? `Chain x${hud.chain}` : 'Hold to drift'; if (v + hud.kick !== deck.verb) { deck.verb = v + hud.kick; $('.verb b').textContent = v; $('.verb small').textContent = hud.down ? 'Climb back on' : hud.level > 2 ? 'Too long and you lose it' : `Tap to kick ${'●'.repeat(hud.kick || 0)}${'○'.repeat(Math.max(0, 3 - (hud.kick || 0)))}`; } } const key = `${hud.item}|${hud.itemN}|${!!hud.rolling}|${hud.trail}`; if (key === deck.itemKey) return; deck.itemKey = key;
   item.classList.toggle('empty', !it && !hud.rolling); item.classList.toggle('rolling', !!hud.rolling);
-  const face = it || (hud.rolling ? ITEMS[1 + (rollI = (rollI + 3) % (ITEMS.length - 1))] : null); $('.pad.item i').innerHTML = icon(face?.id || 'horseshoe'); $('.pad.item b').textContent = hud.rolling ? 'Wait for it' : it ? it.name : 'No item'; $('.pad.item small').textContent = hud.trail ? 'Guarding your tail. Let go to throw' : hud.rolling ? '' : it ? it.hint : 'Ride through a crate';
-  $('.count').textContent = it && hud.itemN > 1 ? `×${hud.itemN}` : ''; item.setAttribute('aria-label', it ? `Use ${it.name}` : 'No item');
+  const face = it || (hud.rolling ? ITEMS[1 + (rollI = (rollI + 3) % (ITEMS.length - 1))] : null); $('.held i').innerHTML = icon(face?.id || 'crate'); $('.held b').textContent = hud.rolling ? 'Wait for it' : it ? it.name : 'No item'; $('.held small').textContent = hud.rolling ? '' : it ? 'Swipe up!' : 'Ride through a crate';
   if (it && it !== ITEMS[was.item || 0]) { item.classList.remove('got'); void item.offsetWidth; item.classList.add('got'); buzz([12, 40, 24]); }
 }
-const HITS = { snake: 'Snakebit!', tumble: 'Tumbled!', shoe: 'Horseshoed!', boom: 'Kaboom!', devil: 'Twisted!', ram: 'Trampled!', train: 'Train!', cow: 'Moo!', cart: 'Mine cart!' };
+const HITS = { snake: 'Snakebit!', tumble: 'Tumbled!', shoe: 'Horseshoed!', boom: 'Kaboom!', devil: 'Twisted!', ram: 'Trampled!', train: 'Train!', cow: 'Moo!', cart: 'Mine cart!', goat: 'Goated!', bull: 'Bull!', ball: 'Wrecked!', wall: 'Splat!', kick: 'Kicked off!', slam: 'Slammed!' };
 function onFx(e) {
-  if (!deck || deck.finish) return; if (e.i === race?.you) { if (e.type === 'boost' && e.k === 'slide') learn('slide'); if (e.type === 'use') learn('item'); if (e.type === 'kick') learn('kick'); if (e.type === 'clear') learn('jump'); } if (deck.sound && !deck.stage) snd?.event(e, 1);
-  if (e.type === 'hit') { shout(HITS[e.k] || 'Oof!', null, 1); deck.el.classList.remove('hit'); void deck.el.offsetWidth; deck.el.classList.add('hit'); buzz([80, 40, 120]); }
-  else if (e.type === 'boost') buzz(e.k === 'pad' ? 30 : [20, 20, 60]); else if (e.type === 'charge') buzz(10 + e.lv * 8); else if (e.type === 'stumble') { shout('Stumbled!', null, 0.7); buzz(70); } else if (e.type === 'clear') buzz(18); else if (e.type === 'barrel') { shout('Jump them!', null, 0.7); buzz(45); } else if (e.type === 'apex') { shout('Tight line!', null, 0.6); buzz([10, 20, 30]); } else if (e.type === 'kick') buzz([30, 20, 50]);
+  if (!deck || deck.finish) return; if (e.i === race?.you) { if (e.type === 'boost' && e.k === 'slide') learn('slide'); if (e.type === 'use') learn('item'); if (e.type === 'boost' && e.k === 'trick') learn('trick'); } if (deck.sound && !deck.stage) snd?.event(e, 1);
+  if (e.type === 'hit') { shout(HITS[e.k] || 'Oof!', 'Tap to climb back on', 1.1); deck.el.classList.remove('hit'); void deck.el.offsetWidth; deck.el.classList.add('hit'); buzz([80, 40, 120]); }
+  else if (e.type === 'jabhit') { learn('jab'); shout('Booted!', null, 0.6); buzz([50, 20, 80]); } else if (e.type === 'jab') buzz(25);
+  else if (e.type === 'kick') { learn('kick'); buzz([30, 20, 50]); }
+  else if (e.type === 'boost') buzz(e.k === 'pad' ? 30 : [20, 20, 60]); else if (e.type === 'charge') buzz(10 + e.lv * 8); else if (e.type === 'stumble') { shout({ snake: 'Snake bite!', shoe: 'Clanged!', tumble: 'Tumbleweed!', overcook: 'Held too long!', goat: 'Goated!', kick: 'Booted!' }[e.k] || 'Tripped!', null, 0.8); buzz(70); } else if (e.type === 'clear') buzz(18); else if (e.type === 'barrel') { shout('Barrel!', null, 0.6); buzz(45); } else if (e.type === 'apex') { shout('Tight line!', null, 0.6); buzz([10, 20, 30]); } else if (e.type === 'slam') { shout('Slam!', null, 0.8); buzz([60, 20, 90]); } else if (e.type === 'mount') { shout('Back on!', null, 0.6); buzz([20, 20, 20]); } else if (e.type === 'plunge') { shout('Whoops!', null, 1); buzz(160); } else if (e.type === 'vent') buzz(60);
   else if (e.type === 'block') { shout('Blocked!', null, 0.8); buzz(40); } else if (e.type === 'nope') { shout('Nobody in reach', null, 0.6); buzz(8); } else if (e.type === 'buck') shout('Too eager!', null, 1); else if (e.type === 'lap' && e.last) { shout('Last lap!', null, 1.2); buzz([40, 40, 40]); }
 }
 

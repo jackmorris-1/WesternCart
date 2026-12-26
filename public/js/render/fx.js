@@ -208,16 +208,23 @@ const STARS = ['#ffd84a', '#fff3b0', '#ff9d2e', '#7fe3ff'].map(rgb), PARTY = ['#
 export class Lens {
   constructor() {
     this.rt = null; this.scene = new THREE.Scene(); this.cam = new THREE.Camera();
-    this.mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tex: { value: null }, amt: { value: 0 }, c: { value: new THREE.Vector2(0.5, 0.56) }, asp: { value: 1.6 }, seed: { value: 0 } }, vertexShader: 'varying vec2 u; void main(){ u=position.xy+0.5; gl_Position=vec4(position.xy*2.0,0.0,1.0); }',
-      fragmentShader: `varying vec2 u; uniform sampler2D tex; uniform vec2 c; uniform float amt,asp,seed;
+    this.mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tex: { value: null }, amt: { value: 0 }, c: { value: new THREE.Vector2(0.5, 0.56) }, asp: { value: 1.6 }, seed: { value: 0 }, dep: { value: null }, px: { value: new THREE.Vector2() }, near: { value: 0.25 }, far: { value: 2600 }, cell: { value: 5 }, ink: { value: 1.4 } }, vertexShader: 'varying vec2 u; void main(){ u=position.xy+0.5; gl_Position=vec4(position.xy*2.0,0.0,1.0); }',
+      fragmentShader: `varying vec2 u; uniform sampler2D tex; uniform vec2 c; uniform float amt,asp,seed,near,far,cell,ink; uniform sampler2D dep; uniform vec2 px;
+        float z(vec2 q){ float d=texture2D(dep,q).x; return min(700.0, near*far/(far-d*(far-near))); }
         void main(){ vec2 d=u-c; float r=length(d*vec2(asp*0.62,0.8)), m=smoothstep(0.2,0.62,r)*amt; vec3 col=vec3(0.0);
           if(m<0.002) col=texture2D(tex,u).rgb; else { float j=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233))+seed)*43758.5453); for(int i=0;i<12;i++){ float k=(float(i)+j)/12.0-0.35; col+=min(texture2D(tex,u-d*k*m).rgb,vec3(6.0)); } col/=12.0; }
           vec2 q=(u-0.5)*2.0; col*=1.0-0.26*smoothstep(0.55,1.5,length(q)); gl_FragColor=vec4(col,1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
+          vec3 k=gl_FragColor.rgb; float l=dot(k,vec3(0.3,0.59,0.11)); k=clamp(mix(vec3(l),k,1.28),0.0,1.0);
+          float st=6.0, ql=(floor(l*st)+smoothstep(0.35,0.65,fract(l*st)))/st; k*=mix(1.0,ql/max(l,0.02),0.55); // flat steps of ink
+          vec2 g=mat2(0.8,0.6,-0.6,0.8)*gl_FragCoord.xy/cell; float dotr=length(fract(g)-0.5), want=0.5*smoothstep(0.42,0.04,l); k=mix(k,k*0.5,(1.0-smoothstep(want-0.1,want+0.1,dotr))*step(0.02,want)); // dots in the shadows
+          float d0=z(u); vec2 o=px*ink; float a=z(u+vec2(o.x,0.0)),b=z(u-vec2(o.x,0.0)),c2=z(u+vec2(0.0,o.y)),e=z(u-vec2(0.0,o.y));
+          float ed=max(abs(a+b-2.0*d0),abs(c2+e-2.0*d0))/d0; float line=smoothstep(0.035,0.09,ed)*(1.0-smoothstep(180.0,420.0,min(d0,min(min(a,b),min(c2,e))))); k=mix(k,vec3(0.06,0.02,0.05),line*0.95);
+          gl_FragColor=vec4(k,1.0);
         }` });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.mat); m.frustumCulled = false; this.scene.add(m);
   }
-  target(w, h) { if (!this.rt) { this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 }); this.mat.uniforms.tex.value = this.rt.texture; } else if (this.rt.width !== w || this.rt.height !== h) this.rt.setSize(w, h); return this.rt; }
+  target(w, h) { if (!this.rt) { this.rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 }); this.rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); this.mat.uniforms.dep.value = this.rt.depthTexture; this.mat.uniforms.tex.value = this.rt.texture; } else if (this.rt.width !== w || this.rt.height !== h) this.rt.setSize(w, h); return this.rt; }
   dispose() { this.rt?.dispose(); this.mat.dispose(); }
 }

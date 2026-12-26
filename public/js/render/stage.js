@@ -40,7 +40,7 @@ export class Stage {
     this.fx.setTheme(env.theme || { dust: '#d9a066', dust2: '#8a5a34' }, env.sun, env.hemi);
     this.crates = T.boxes.map((b, i) => { const m = obj(props.createCrate()); m.group.position.set(b.x, b.y, b.z); S.add(m.group); return { m, b, k: 1, ph: i * 0.9 }; });
     this.barrels = T.barrels.map((c) => { const m = obj(props.createBarrel()); m.group.position.set(c.x, c.y, c.z); S.add(m.group); return { m, b: c, down: 0, v: new THREE.Vector3(), w: new THREE.Vector3(), k: 1 }; });
-    this.hazards = T.hazards.map((h) => ({ h, parts: T.hazardParts(h, 0).map((p) => { const m = obj(p.type === 'cow' ? props.createCow() : p.type === 'cart' ? props.createCart() : props.createTrain(p.len)); S.add(m.group); if (p.type === 'train') this.clipTrain(m, h, p); return { m, p }; }) }));
+    this.hazards = T.hazards.map((h) => ({ h, parts: T.hazardParts(h, 0).map((p) => { const m = obj(p.type === 'cow' ? props.createCow() : p.type === 'cart' ? props.createCart() : p.type === 'bull' ? props.createBull() : p.type === 'ball' ? props.createBall() : p.type === 'vent' ? props.createVent() : props.createTrain(p.len)); S.add(m.group); if (p.type === 'train') this.clipTrain(m, h, p); return { m, p }; }) }));
     this.ents = new Map(); this.setRiders(riders); this.setViews(this.views.length ? this.views.map((v) => v.spec) : [{ director: true, x: 0, y: 0, w: 1, h: 1 }]);
     this.fill ||= new THREE.PointLight('#ffd9b0', 0, 17, 1.6); this.fill.intensity = env.theme?.night ? 26 : 0; if (env.theme?.night) S.add(this.fill); else this.fill.removeFromParent(); // lantern glow so riders read at night
     this.fresh = true;
@@ -64,7 +64,7 @@ export class Stage {
   // ---- Views ----
   setViews(list) {
     const old = this.views; this.views = list.map((s) => old.find((v) => v.spec.racer !== undefined && v.spec.racer === s.racer) || (s.director && old.find((v) => v.spec.director)) || { cam: new THREE.PerspectiveCamera(62, 1.6, 0.25, FAR), s: null }); this.views.forEach((v, i) => { v.spec = list[i]; });
-    const many = list.length > 2 || this.low, shadows = !many; this.lite = list.length >= 5 || this.low; this.fx.dens = this.low ? 0.42 : list.length >= 5 ? 0.5 : list.length > 2 ? 0.75 : 1;
+    const many = list.length > 2 || this.low, shadows = !many; this.lite = list.length >= 5 || this.low; this.fx.dens = this.low ? 0.25 : list.length > 2 ? 0.3 : 0.4; // keep the trail readable
     if (this.env?.sun) { const s = this.env.sun; s.castShadow = shadows; this.renderer.shadowMap.enabled = shadows; if (shadows) { const c = s.shadow.camera; c.left = c.bottom = -46; c.right = c.top = 46; c.near = 96; c.far = 260; c.updateProjectionMatrix(); s.shadow.mapSize.set(2048, 2048); s.shadow.bias = -0.0006; s.shadow.normalBias = 0.06; s.shadow.intensity = 0.85; } }
     this.fx.shadows.material.opacity = shadows ? 0.6 : 0.85; this.shadowFlags(); this.resize(true);
   }
@@ -82,7 +82,7 @@ export class Stage {
     for (let i = 0; i < this.horses.length; i++) if (world.racers[i]) this.syncHorse(this.horses[i], world.racers[i], poses[i], world, dt);
     this.syncProps(world, dt); for (const e of events) this.event(e, world, poses);
     for (const h of this.horses) if (h.lasso) { const a = h.lasso; fx.rope(a[0], a[1], a[2], a[3], a[4], a[5], this.time, h.ropeT / 0.28); }
-    this.haze = (this.haze || 0) + dt * (this.lite ? 4 : 9); while (this.haze > 1) { this.haze--; const v = this.views[Math.floor(Math.random() * this.views.length)], r = v && world.racers[v.spec.racer ?? v.s?.tgt ?? 0]; if (!r) continue; const q = r.s + 24 + Math.random() * 75, o = T.at(q, loc); if (o.kind === 2) continue; const p = T.place(q, (Math.random() - 0.5) * 2 * (o.hw + 5)); fx.drift(p.x, p.y, p.z, 2.4, -1.4); }
+    this.haze = (this.haze || 0) + dt * (this.lite ? 0.5 : 1.2); while (this.haze > 1) { this.haze--; const v = this.views[Math.floor(Math.random() * this.views.length)], r = v && world.racers[v.spec.racer ?? v.s?.tgt ?? 0]; if (!r) continue; const q = r.s + 24 + Math.random() * 75, o = T.at(q, loc); if (o.kind === 2) continue; const p = T.place(q, (Math.random() - 0.5) * 2 * (o.hw + 5)); fx.drift(p.x, p.y, p.z, 2.4, -1.4); }
     fx.endFrame(); for (const v of this.views) this.camera(v, world, poses, dt);
     this.env.update?.(world.phase === 'count' ? this.time : world.time, dt, this.views[0]?.cam); this.fresh = false; this.cpu = performance.now() - t0; this.lastDt = dt;
   }
@@ -94,12 +94,12 @@ export class Stage {
     const slopeF = (o.slope + ramp) * fwd + o.bank * side, bankR = o.bank * fwd - o.slope * side; h.slope = slopeF; h.bankR = bankR;
     const vx = h.vx = Math.sin(p.vyaw) * r.speed, vz = h.vz = Math.cos(p.vyaw) * r.speed, boost = r.boostT > 0 || r.lassoT > 0 || train, level = r.charge >= DRIFT_LV[2] ? 3 : r.charge >= DRIFT_LV[1] ? 2 : r.charge >= DRIFT_LV[0] ? 1 : 0, air = r.air > 0.02 && p.y > gy + 0.12;
     g.position.set(p.x, p.y, p.z); g.rotation.set(air ? clamp(-r.vy * 0.02, -0.3, 0.25) : -Math.atan(slopeF), p.yaw, air ? 0 : -Math.atan(bankR), 'YXZ'); // tilt with the hill; the horse adds its own lean on top
-    const st = h.state || (h.state = {}); Object.assign(st, { speed: r.speed, steer: r.steer, drift: r.drift, level: r.drift ? level : 0, boost, air: r.air, trick: r.trick, spinT: r.spinT, spinK: r.spinK, stumbT: r.stumbT || 0, starT: r.starT, trainT: r.trainT, roped: r.roped, lasso: r.lassoT > 0, finished: r.finT > 0, place: r.place, time: this.time });
+    const st = h.state || (h.state = {}); Object.assign(st, { speed: r.speed, steer: r.steer, drift: r.drift, level: r.drift ? level : 0, boost, air: r.air, trick: r.trick, spinT: r.spinT, spinK: r.spinK, stumbT: r.stumbT || 0, starT: r.starT, trainT: r.trainT, roped: r.roped, lasso: r.lassoT > 0, down: r.down > 0, grab: r.grab, hopT: r.hopT, jabT: r.jabT, jabS: r.jabS, finished: r.finT > 0, place: r.place, time: this.time });
     h.m.animate(st, dt); const id = r.trail && r.item ? ITEMS[r.item].id : null; if (id !== h.trail) { h.trail = id; h.m.setTrailItem?.(id); }
     // Iron Horse swap.
     if (train && !h.loco) { h.loco = obj(props.createLoco(h.look)); this.scene.add(h.loco.group); fx.poof(p.x, p.y + 1, p.z, rgb('#e8e2d8'), 2); }
     if (h.loco) { h.loco.group.visible = train; if (train) { h.loco.group.position.copy(g.position); h.loco.group.rotation.copy(g.rotation); h.loco.animate?.(st, dt); const f = Math.sin(p.yaw), c = Math.cos(p.yaw); for (let i = fx.n(1.6); i--;) fx.smoke(p.x + f * 1.4, p.y + 3.3, p.z + c * 1.4, vx * 0.8, vz * 0.8, i % 2); fx.boost(p.x - f * 1.5, p.y, p.z - c * 1.5, vx, vz, true); } }
-    g.visible = !train && !(r.invT > 0 && r.spinT <= 0 && !(r.starT > 0) && world.phase === 'race' && Math.floor(this.time * 12) % 2);
+    g.visible = !train && !(r.invT > 0 && r.spinT <= 0 && !(r.starT > 0) && world.phase === 'race' && Math.floor(this.time * 14) % 6 === 0);
     fx.shadow(p.x, gy, p.z, p.yaw, train ? 3.2 : 1.7, train ? 6 : 3.4, slopeF, bankR, clamp(1 - (p.y - gy) * 0.09, 0.45, 1));
 
     const fxX = Math.sin(p.yaw), fxZ = Math.cos(p.yaw), rx = -fxZ, rz = fxX, grounded = !air, near = this.near(p.x, p.z), wood = o.kind === 3;
@@ -108,7 +108,7 @@ export class Stage {
       const q = h.m.hooves[i], pw = clamp(r.speed / TOP, 0.3, 1.45) * (this.lite ? 0.8 : 1) * (wood ? 0.35 : 1);
       fx.hoof(q.x, gy, q.z, vx, vz, pw, Math.abs(o.d) > o.hw); if (!wood) fx.mark(0, q.x, T.surface(o.s, o.d + (q.x - p.x) * rx + (q.z - p.z) * rz), q.z, fxX, slopeF, fxZ, -bankR, 0.34, 0.4, 9);
     }
-    if (grounded && !wood && r.speed > 12) { h.wake = (h.wake || 0) + dt * (this.lite ? 26 : 34) * fx.dens * clamp(r.speed / TOP, 0.4, 1.4); while (h.wake > 1) { h.wake--; const b = 1.1 + Math.random() * 0.5; fx.wake(p.x - fxX * b, gy, p.z - fxZ * b, vx, vz, rx, rz, clamp(r.speed / TOP, 0.6, 1.25)); } }
+    if (grounded && !wood && r.speed > 12 && !r.down) { h.wake = (h.wake || 0) + dt * (this.lite ? 26 : 34) * fx.dens * clamp(r.speed / TOP, 0.4, 1.4); while (h.wake > 1) { h.wake--; const b = 1.1 + Math.random() * 0.5; fx.wake(p.x - fxX * b, gy, p.z - fxZ * b, vx, vz, rx, rz, clamp(r.speed / TOP, 0.6, 1.25)); } }
     if (r.drift && grounded) { // hooves digging a furrow and throwing dirt to the outside
       const s = -r.drift, amt = clamp(dt * 60, 0.3, 2) * 0.8; for (const b of [-1.05, 0.75]) fx.slide(p.x + fxX * b + rx * s * 0.35, gy, p.z + fxZ * b + rz * s * 0.35, vx, vz, rx * s, rz * s, level, amt * (b < 0 ? 1 : 0.55));
       h.mark += r.speed * dt; if (h.mark > 0.9 && !wood) { h.mark = 0; for (const e of [-0.35, 0.35]) fx.mark(1, p.x - fxX * 0.9 + rx * e, gy, p.z - fxZ * 0.9 + rz * e, Math.sin(p.vyaw), slopeF, Math.cos(p.vyaw), -bankR, 0.24, 1.25, 7); }
@@ -117,8 +117,8 @@ export class Stage {
     if (r.draft > 0) for (let i = fx.n(dt * 70); i--;) fx.wind(p.x, p.y, p.z, vx, vz, rx, rz);
     if (r.starT > 0) fx.star(p.x, p.y, p.z, vx, vz, this.time);
     if (r.stumbT > 0 && grounded) fx.slide(p.x + fxX, gy, p.z + fxZ, vx, vz, rx * (Math.random() - 0.5), rz * (Math.random() - 0.5), 0, 0.7);
-    if (r.spinT > 0 && grounded && r.speed > 5) fx.slide(p.x, gy, p.z, vx, vz, Math.sin(this.time * 14), Math.cos(this.time * 14), 0, 0.6);
-    const t = r.lassoT > 0 && this.poses[r.lassoTo | 0]; h.ropeT = t ? h.ropeT + dt : 0; const hd = h.m.hand?.y ? h.m.hand : tmp.set(p.x + rx * 0.35, p.y + 2.75, p.z + rz * 0.35); h.lasso = t ? [hd.x, hd.y, hd.z, t.x, t.y + 2.05, t.z] : null;
+    if (r.spinT > 0 && !r.down && grounded && r.speed > 5) fx.slide(p.x, gy, p.z, vx, vz, Math.sin(this.time * 14), Math.cos(this.time * 14), 0, 0.6);
+    const t = r.lassoT > 0 && this.poses[r.lassoTo | 0]; h.ropeT = t ? h.ropeT + dt : 0; const hd = h.m.hand?.y ? h.m.hand : tmp.set(p.x + rx * 0.35, p.y + 2.75, p.z + rz * 0.35); h.lasso = t ? [hd.x, hd.y, hd.z, t.x, t.y + 2.05, t.z] : r.down > 0 && h.m.hand?.y ? [p.x - fxX * 0.4, p.y + 1.75, p.z - fxZ * 0.4, h.m.hand.x, h.m.hand.y, h.m.hand.z] : null; if (r.down > 0) h.ropeT = 1;
   }
   near(x, z) { for (const v of this.views) { const dx = v.cam.position.x - x, dz = v.cam.position.z - z; if (dx * dx + dz * dz < 26000) return true; } return this.fresh; }
 
@@ -128,6 +128,8 @@ export class Stage {
     for (const b of this.barrels) { const g = b.m.group; if (b.down > 0) { b.down -= dt; b.v.y -= 24 * dt; g.position.addScaledVector(b.v, dt); g.rotation.x += b.w.x * dt; g.rotation.z += b.w.z * dt; if (g.position.y < b.b.y + 0.35 && b.v.y < 0) { g.position.y = b.b.y + 0.35; b.v.y *= -0.4; b.v.x *= 0.7; b.v.z *= 0.7; b.w.multiplyScalar(0.8); } if (b.down <= 0) { g.position.set(b.b.x, b.b.y, b.b.z); g.rotation.set(0, 0, 0); b.k = 0; } } if (b.k < 1) { b.k = Math.min(1, b.k + dt * 3); g.scale.setScalar(smooth(b.k) * (1 + Math.sin(b.k * Math.PI) * 0.25)); } if (b.down <= 0) fx.shadow(b.b.x, b.b.y, b.b.z, 0, 1.5, 1.5, 0, 0, 1); }
     for (const z of this.hazards) { const parts = T.hazardParts(z.h, world.time); z.parts.forEach((q, i) => { const p = parts[i], g = q.m.group; q.p = p;
       if (p.type === 'train') { const front = p.front < p.span ? p.front : p.back + p.len; g.visible = p.running; if (p.running) { const rx = -Math.cos(z.h.yaw), rz = Math.sin(z.h.yaw); g.position.set(z.h.x + rx * front, z.h.y, z.h.z + rz * front); g.rotation.y = p.yaw; if (Math.abs(front - 3) < p.span) for (let k = fx.n(dt * 60); k--;) fx.smoke(z.h.x + rx * (front - 2.5), z.h.y + 5, z.h.z + rz * (front - 2.5), rx * 14, rz * 14, k % 3 === 0); if (this.near(g.position.x, g.position.z)) for (let k = fx.n(dt * 50); k--;) { const d = p.back + Math.random() * (p.front - p.back); fx.p(0, z.h.x + rx * d, z.h.y + 0.3, z.h.z + rz * d, rx * 9 + (Math.random() - 0.5) * 9, 1 + Math.random() * 2, rz * 9 + (Math.random() - 0.5) * 9, 1, 0.8, 3, fx.dust, 0.6, 2, 0.4); } } }
+      else if (p.type === 'ball') { const o = T.at(z.h.s, loc); g.position.set(o.x, o.y + 14.6, o.z); g.rotation.set(0, o.yaw, p.a * 0.98); fx.shadow(p.x, o.y, p.z, 0, 4, 4, 0, 0, 1); }
+      else if (p.type === 'vent') { g.position.set(p.x, p.y, p.z); if (p.on && this.near(p.x, p.z)) for (let k = fx.n(dt * 70); k--;) fx.p(3, p.x + (Math.random() - 0.5) * 3, p.y + 0.3, p.z + (Math.random() - 0.5) * 3, 0, 14 + Math.random() * 9, 0, 0.5, 1.3, 0.4, rgb('#ff9a1c'), 1, 0.6, 0); else if (p.warn) g.position.y += Math.random() * 0.12; }
       else { g.position.set(p.x, p.y, p.z); g.rotation.y = q.yaw = q.yaw === undefined ? p.yaw : dampA(q.yaw, p.yaw, 6, dt); g.visible = (p.scale ?? 1) > 0.05; g.scale.setScalar(Math.max(0.05, p.scale ?? 1)); if (g.visible) fx.shadow(p.x, p.y, p.z, p.yaw, 1.7, 3, 0, 0, p.scale ?? 1); }
       q.m.animate?.(p, dt); }); }
     const live = new Set();
@@ -150,7 +152,7 @@ export class Stage {
       case 'bump': fx.impact(x, y, z, vx, vz, clamp((e.v || 8) / 18, 0.4, 1.2)); mine((s) => { s.shake = Math.max(s.shake, clamp((e.v || 8) / 45, 0.12, 0.5)); }); break;
       case 'clash': { const q = poses[e.j]; if (q) fx.impact((x + q.x) / 2, y + 0.4, (z + q.z) / 2, vx, vz, clamp((e.v || 4) / 12, 0.35, 0.9)); mine((s) => { s.shake = Math.max(s.shake, 0.14); }); break; }
       case 'box': { const b = this.track.boxes[e.b]; if (b) fx.shatter(b.x, b.y, b.z, vx, vz); break; }
-      case 'hit': quake(30, 0.5, x, z); mine((s) => { s.hit = 1; s.shake = Math.max(s.shake, 0.9); }); fx.impact(x, y + 0.5, z, vx, vz, 1.6); fx.land(x, y, z, vx * 0.5, vz * 0.5, 1.1); for (let i = 5; i--;) fx.p(6, x, y + 2.2, z, vx * 0.4 + Math.cos(i * 1.25) * 4, 3, vz * 0.4 + Math.sin(i * 1.25) * 4, 0.9, 1.1, 0.3, LEVEL[3], 1, 1.5, -3); break;
+      case 'hit': quake(30, 0.5, x, z); mine((s) => { s.hit = 1; s.shake = Math.max(s.shake, 0.9); }); fx.impact(x, y + 0.5, z, vx, vz, 0.7); fx.land(x, y, z, vx * 0.5, vz * 0.5, 0.35); for (let i = 5; i--;) fx.p(6, x, y + 2.2, z, vx * 0.4 + Math.cos(i * 1.25) * 4, 3, vz * 0.4 + Math.sin(i * 1.25) * 4, 0.9, 1.1, 0.3, LEVEL[3], 1, 1.5, -3); break;
       case 'block': fx.impact(x, y, z, vx, vz, 1.3); break;
       case 'boom': fx.explode(e.x, e.y, e.z); quake(75, 1.3); break;
       case 'poof': fx.poof(e.x, e.y, e.z); break;
@@ -158,6 +160,11 @@ export class Stage {
       case 'barrel': { const b = this.barrels[e.c]; if (!b) break; { fx.impact(b.b.x, b.b.y, b.b.z, vx, vz, 1); if (b.down <= 0) { b.down = 3.2; const a = Math.random() - 0.5; b.v.set(vx * 0.75 - vz * a * 0.4, 8 + Math.random() * 3, vz * 0.75 + vx * a * 0.4); b.w.set(9 + Math.random() * 6, 0, (Math.random() - 0.5) * 14); } } break; }
       case 'use': if (ITEMS[e.item]?.id === 'star') fx.boostPop(x, y, z, vx, vz, LEVEL[3]); else if (e.item) fx.poof(x, y + 0.5, z, fx.dust, 0.5); break;
       case 'buck': fx.land(x, y, z, 0, 0, 0.7); break;
+      case 'kick': fx.boostPop(x, y, z, vx, vz, LEVEL[2]); mine((s) => { s.kick = Math.max(s.kick, 0.8); }); break;
+      case 'jabhit': { const q = poses[e.j]; if (q) { fx.impact((x + q.x) / 2, y + 1, (z + q.z) / 2, vx, vz, 1.4); quake(24, 0.35, x, z); } mine((s) => { s.kick = 0.7; }); break; }
+      case 'slam': { const q = poses[e.j]; if (q) { fx.impact((x + q.x) / 2, y + 1, (z + q.z) / 2, vx, vz, 2.2); quake(40, 0.6, x, z); } mine((s) => { s.kick = 1; }); break; }
+      case 'mount': fx.poof(x, y, z, fx.dust, 0.25); break; case 'vent': fx.boostPop(x, y, z, vx, vz, LEVEL[2]); break; case 'back': fx.poof(x, y + 1, z, fx.dust, 1.4); break;
+      case 'plunge': mine((s) => { s.hit = 0.7; }); break;
       case 'finish': fx.confetti(x + Math.sin(p?.yaw || 0) * 6, y + 1.5, z + Math.cos(p?.yaw || 0) * 6, e.place === 1 ? 150 : 70); break;
       case 'go': for (const r of world.racers) fx.land(r.x, r.y, r.z, 0, 0, 0.9); for (const v of this.views) if (v.s) v.s.shake = 0.25; break;
     }
@@ -186,14 +193,14 @@ export class Stage {
     s.y = damp(s.y, p.y, p.y < s.y ? 13 : 9, dt); s.y = clamp(s.y, p.y - 1.1, p.y + 1.3);
     const ahead = T.at(r.s + 16 + r.speed * 0.35, loc), bend = clamp(-ahead.curv * 34, -1, 1); // + = trail turns right
     s.look = damp(s.look, bend * clamp(sp, 0, 1), 3, dt); s.swing = damp(s.swing, r.drift * 0.3, r.drift ? 3.2 : 5, dt);
-    s.dist = damp(s.dist, 4.75 + clamp(sp, 0, 1.6) * 0.35 + (r.boostT > 0 ? 0.55 : 0) + (r.spinT > 0 ? 1.8 : 0) + (r.trainT > 0 ? 2.8 : 0), boost ? 5 : 2.6, dt);
+    s.dist = damp(s.dist, 4.75 + clamp(sp, 0, 1.6) * 0.35 + (r.boostT > 0 ? 0.55 : 0) + (r.spinT > 0 ? 1.8 : 0) + (r.down > 0 ? 3.4 : 0) + (r.trainT > 0 ? 2.8 : 0), boost ? 5 : 2.6, dt);
     s.roll = damp(s.roll, clamp(-r.steer * 0.035 - r.drift * 0.045 - (h?.bankR || 0) * 0.45, -0.13, 0.13), 4.5, dt);
     s.fov = damp(s.fov, 60 + clamp(sp, 0, 1.2) * 7 + (boost ? 10 : 0) + s.kick * 9, boost ? 9 : 3.5, dt);
     if (r.boostT > 0) s.shake = Math.max(s.shake, 0.045);
     // Ride the stride: a small share of the horse's own rise and fall, less of it in small views.
     const by = h?.m.mesh?.skeleton?.bones[0]?.position.y; if (by !== undefined) { s.byAvg = s.byAvg === undefined ? by : damp(s.byAvg, by, 1.5, dt); s.bob = damp(s.bob, r.air > 0 ? 0 : clamp((by - s.byAvg) * 0.55, -0.055, 0.055) / Math.sqrt(this.views.length), 24, dt); }
-    s.blur = damp(s.blur, clamp((sp - 0.55) * 0.09, 0, 0.055) + (r.boostT > 0 ? 0.05 : 0) + s.hit * 0.05, 6, dt);
-    s.lines = damp(s.lines, r.boostT > 0 || r.trainT > 0 ? 0.9 : r.starT > 0 ? 0.6 : r.draft > 0.1 ? 0.32 : clamp((sp - 0.96) * 2, 0, 0.12), 7, dt); if (r.boostT <= 0) s.tint.lerp(WHITE, 1 - Math.exp(-3 * dt));
+    s.blur = damp(s.blur, clamp((sp - 0.7) * 0.05, 0, 0.02) + (r.boostT > 0 ? 0.03 : 0) + s.hit * 0.05, 6, dt);
+    s.lines = damp(s.lines, r.boostT > 0 || r.trainT > 0 ? 0.55 : r.starT > 0 ? 0.6 : r.draft > 0.1 ? 0.32 : clamp((sp - 0.96) * 2, 0, 0.12), 7, dt); if (r.boostT <= 0) s.tint.lerp(WHITE, 1 - Math.exp(-3 * dt));
     const a = s.yaw + s.swing, sx = Math.sin(a), sz = Math.cos(a), fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), rx = -fz, rz = fx, up = r.trainT > 0 ? 4.3 : 3.3 + s.dip * 0.45 + s.bob;
     s.pos.set(p.x - sx * s.dist, s.y + up, p.z - sz * s.dist); const cg = this.clear(s.pos, r.idx, 1.5);
     const g1 = T.surface(r.s + 13, clamp(r.d, -8, 8)), base = lerp(s.y, g1, 0.42); s.pitch = s.init ? base : damp(s.pitch, base, 7, dt);
@@ -237,12 +244,12 @@ export class Stage {
       R.setViewport(x, y, w, h); R.setScissor(x, y, w, h);
       for (let i = 0; i < this.horses.length; i++) { const hz = this.horses[i], p = this.poses?.[i]; if (!p) continue; const d = Math.hypot(p.x - v.cam.position.x, p.z - v.cam.position.z), t = hz.tag; t.visible = i !== q.racer && d < 75 && d > 6.5 && !(this.world.phase === 'count' && this.world.count > COUNT - PRE); if (t.visible) { t.position.set(p.x, p.y + 3.7 + d * 0.012, p.z); const S = 0.26 + d * 0.021; t.scale.set(S * t.userData.aspect, S, 1); t.material.opacity = clamp((75 - d) / 20, 0, 1) * clamp((d - 6.5) / 2, 0, 1) * 0.92; } }
       // Anyone riding right between the lens and your horse goes see-through in your view only.
-      const me = q.racer !== undefined ? this.poses?.[q.racer] : null; if (me) { const cx = v.cam.position.x, cz = v.cam.position.z, dx = me.x - cx, dz = me.z - cz, L = Math.hypot(dx, dz) || 1; for (let i = 0; i < this.horses.length; i++) { const p = this.poses[i]; if (!p) continue; let o = 1; if (i !== q.racer) { const ax = p.x - cx, az = p.z - cz, al = (ax * dx + az * dz) / L, sd = Math.abs(ax * dz - az * dx) / L; if (al > -2.5 && al < L - 0.9) o = Math.max(0.14, smooth((sd - 0.9) / 0.9)); } this.horses[i].m.material.opacity = o; } } else for (const z of this.horses) z.m.material.opacity = 1;
+      const me = q.racer !== undefined ? this.poses?.[q.racer] : null; if (me) { const cx = v.cam.position.x, cz = v.cam.position.z, dx = me.x - cx, dz = me.z - cz, L = Math.hypot(dx, dz) || 1; for (let i = 0; i < this.horses.length; i++) { const p = this.poses[i]; if (!p) continue; let o = 1; if (i !== q.racer) { const ax = p.x - cx, az = p.z - cz, al = (ax * dx + az * dz) / L, sd = Math.abs(ax * dz - az * dx) / L; if (al > -2.5 && al < L - 0.9) o = Math.max(0.14, smooth((sd - 0.9) / 0.9)); } this.horses[i].m.material.opacity = o; this.horses[i].m.material.depthWrite = o > 0.9; } } else for (const z of this.horses) { z.m.material.opacity = 1; z.m.material.depthWrite = true; }
       if (this.fill.parent) this.fill.position.copy(v.cam.position).setY(v.cam.position.y + 1.6);
       om.uAmt.value = s.lines; om.uHit.value = s.hit; om.uAspect.value = w / h; om.uCol.value.copy(s.tint); this.fx.overlay.visible = s.lines > 0.02 || s.hit > 0.02;
       if (sun?.castShadow) { const c = s.at, f = tmp.subVectors(s.at, s.pos).setY(0).normalize(), tx = Math.round((c.x + f.x * 22) * 4) / 4, tz = Math.round((c.z + f.z * 22) * 4) / 4; sun.target.position.set(tx, c.y, tz); sun.position.copy(this.sunDir).multiplyScalar(150).add(sun.target.position); sun.target.updateMatrixWorld(); sun.updateMatrixWorld(); }
-      if (this.lens && this.views.length <= 2) {
-        const pr = R.getPixelRatio(), L = this.lens, u = L.mat.uniforms, rt = L.target(Math.round(w * pr), Math.round(h * pr)); u.amt.value = s.blur || 0; u.asp.value = w / h; u.seed.value = this.time % 7;
+      if (this.lens && this.views.length <= 4) {
+        const pr = R.getPixelRatio(), L = this.lens, u = L.mat.uniforms, rt = L.target(Math.round(w * pr), Math.round(h * pr)); u.amt.value = s.blur || 0; u.asp.value = w / h; u.seed.value = this.time % 7; u.px.value.set(1 / rt.width, 1 / rt.height); u.near.value = v.cam.near; u.far.value = v.cam.far; u.cell.value = Math.max(3.2, rt.height / 190); u.ink.value = Math.max(1, rt.height / 620);
         R.setRenderTarget(rt); R.clear(); R.render(this.scene, v.cam); R.setRenderTarget(null); R.setViewport(x, y, w, h); R.setScissor(x, y, w, h); R.render(L.scene, L.cam);
       } else { R.clear(); R.render(this.scene, v.cam); }
       if (this.fx.overlay.visible) R.render(this.fx.lens, v.cam);

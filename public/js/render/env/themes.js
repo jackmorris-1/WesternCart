@@ -1,4 +1,10 @@
 export const THEMES = {
+  hell: { // punk rodeo poster: blood red, acid yellow, bone and ink
+    top: '#1a0716', mid: '#a3121c', horizon: '#ffb514', sunColor: '#fff3a0', cloud: '#5a0c1a', cloudLit: '#ff6a1c', sunDir: [0.45, 0.24, 0.86], sunSize: 0.1, sun2: [-0.18, 0.36, 0.9], cloudAmt: 0.5, cloudStretch: [0.5, 2.2],
+    fog: ['#e2501c', 130, 1100], light: ['#ffe2a0', 3.9], hemi: ['#ff9a6a', '#7a2a3a', 2.1], exposure: 1.08, night: false,
+    ground: '#8e2a22', ground2: '#b23c22', road: '#f3cf86', road2: '#dba557', scrub: '#5a1a22', strata: ['#7a1a20', '#c8381e', '#4e1220', '#e8741c', '#92221e', '#f5b02a'],
+    sage: ['#a8b820', '#7f9418', '#c8d838'], grass: ['#d8c820', '#b0a018', '#f0e040'], cactus: ['#7fae1c', '#5c8a14'], rock: ['#5a1620', '#7a2020', '#3e0e1a'], stone: '#f3e2b8', wood: ['#4a1c1a', '#6a2a1e', '#341014'], paint: '#f3e2b8', accent: '#d3201c', dust: '#f0b060', dust2: '#b05a30', cactusRate: 1, tree: 0.6, amp: 8,
+  },
   sunset: {
     top: '#2a2f78', mid: '#e2565a', horizon: '#ffb65e', sunColor: '#fff0b8', cloud: '#ff8a5c', cloudLit: '#ffd9a0', sunDir: [0.42, 0.27, 0.86], sunSize: 0.052, cloudAmt: 0.52, cloudStretch: [0.55, 1.7],
     fog: ['#f3975f', 90, 1000], light: ['#ffcf9a', 3.7], hemi: ['#ffd0c4', '#e39a72', 2.5], exposure: 1.12, night: false,

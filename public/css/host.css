@@ -115,5 +115,13 @@ kbd { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75
 .slot { opacity: 0; transition: opacity .15s; } .slot.full, .slot.rolling { opacity: 1; }
 
 /* Kicks left: three spurs' worth of go, bottom centre-right */
-.v-kick { position: absolute; right: 2.2em; bottom: 1.6em; display: flex; align-items: center; gap: 6px; font-weight: 800; color: #f1e6d0; text-shadow: 0 2px 6px #000; }
-.v-kick u { width: 38px; height: 9px; background: #0009; display: block; overflow: hidden; } .v-kick i { display: block; height: 100%; background: #9b8768; transform-origin: left; } .v-kick i.full { background: #e8a33a; }
+
+.t-hell { --bg: linear-gradient(#f2c21a, #c8201a 70%); }
+.v-tap { position: absolute; left: 50%; top: 24%; transform: translate(-50%, -50%) rotate(-3deg); visibility: hidden; text-align: center; background: var(--red); padding: calc(var(--q)*1) calc(var(--q)*2.4); border: calc(var(--q)*.4) solid var(--ink); } .v-tap.on { visibility: visible; animation: tapme .2s steps(2) infinite; } .v-tap b { font: 400 calc(var(--q)*5)/1 Rye, serif; white-space: nowrap; }
+.v-tap div { height: calc(var(--q)*1.6); margin-top: calc(var(--q)*.7); background: var(--ink); } .v-tap i { display: block; height: 100%; background: var(--gold); transform-origin: left; transform: scaleX(0); } @keyframes tapme { 50% { scale: 1.06; } }
+.v-chain { position: absolute; left: 50%; bottom: calc(var(--q)*12.5); transform: translateX(-50%) rotate(-5deg); font: 400 calc(var(--q)*4.4)/1 Rye, serif; color: var(--gold); -webkit-text-stroke: calc(var(--q)*.7) var(--ink); paint-order: stroke fill; }
+.v-slide.hot .bar { animation: tapme .12s steps(2) infinite; } .v-slide.hot .bar i { background: var(--red) !important; }
+@media (prefers-reduced-motion: reduce) { .v-tap.on, .v-slide.hot .bar { animation: none; } }
+.v-kick { position: absolute; left: 50%; bottom: calc(var(--q)*2.2); transform: translateX(-50%); display: flex; align-items: center; gap: calc(var(--q)*.6); font-weight: 800; font-size: calc(var(--q)*1.9); white-space: nowrap; } .v-kick.off { visibility: hidden; } .v-kick span { margin-right: .3em; }
+.v-kick u { width: calc(var(--q)*2.6); height: calc(var(--q)*2); background: rgb(28 15 34/.8); border: calc(var(--q)*.35) solid var(--ink); transform: skewX(-14deg); } .v-kick u.on { background: var(--gold); }
+#hud[data-n="2"] .v-kick { bottom: calc(var(--q)*2.2); } .v-warn { bottom: calc(var(--q)*6) !important; }
