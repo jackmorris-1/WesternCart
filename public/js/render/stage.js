@@ -193,7 +193,7 @@ export class Stage {
     s.y = damp(s.y, p.y, p.y < s.y ? 13 : 9, dt); s.y = clamp(s.y, p.y - 1.1, p.y + 1.3);
     const ahead = T.at(r.s + 16 + r.speed * 0.35, loc), bend = clamp(-ahead.curv * 34, -1, 1); // + = trail turns right
     s.look = damp(s.look, bend * clamp(sp, 0, 1), 3, dt); s.swing = damp(s.swing, r.drift * 0.3, r.drift ? 3.2 : 5, dt);
-    s.dist = damp(s.dist, 4.75 + clamp(sp, 0, 1.6) * 0.35 + (r.boostT > 0 ? 0.55 : 0) + (r.spinT > 0 ? 1.8 : 0) + (r.down > 0 ? 3.4 : 0) + (r.trainT > 0 ? 2.8 : 0), boost ? 5 : 2.6, dt);
+    s.dist = damp(s.dist, 4.75 + clamp(sp, 0, 1.6) * 0.35 + (r.boostT > 0 ? 0.55 : 0) + (r.spinT > 0 ? 1.8 : 0) + (r.down > 0 ? 3.4 : 0) + (r.trainT > 0 ? 2.8 : 0), r.down > 0 ? 7 : boost ? 5 : 2.6, dt);
     s.roll = damp(s.roll, clamp(-r.steer * 0.035 - r.drift * 0.045 - (h?.bankR || 0) * 0.45, -0.13, 0.13), 4.5, dt);
     s.fov = damp(s.fov, 60 + clamp(sp, 0, 1.2) * 7 + (boost ? 10 : 0) + s.kick * 9, boost ? 9 : 3.5, dt);
     if (r.boostT > 0) s.shake = Math.max(s.shake, 0.045);

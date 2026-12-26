@@ -147,7 +147,7 @@ export class World {
     // JUMP. Only straight after a kick, so there's no hopping along on the spot.
     if (tap && able && r.hopT > 0 && r.air <= 0 && r.trainT <= 0) { r.hopT = 0; r.pressT = 0; r.vy = 8.8; r.y += 0.05; r.air = 0.01; r.hopped = 1; r.drift = 0; r.charge = 0; this.emit('jump', r, { k: 'kick' }); }
     if (inp.use !== undefined && inp.use !== r.usePrev) { r.usePrev = inp.use; r.pressT = 0; } // that press was a swipe for the item
-    if (!drift && r.pressT > 0) { if (r.pressT < TAP && r.kick >= 1 && able) { r.kick -= 1; r.hopT = HOP_WAIT; r.speed += 3; this.boost(r, 1.05, 11); this.emit('kick', r); } else if (r.pressT < TAP && r.kick < 1 && able) r.kick = 0; r.pressT = 0; } // nag an empty horse and it sulks: the recharge starts over
+    if (!drift && r.pressT > 0) { if (r.pressT < TAP && r.kick >= 1 && able) { r.kick -= 1; r.hopT = HOP_WAIT; r.speed += 3; this.boost(r, 1.05, 11); this.emit('kick', r); } else if (r.pressT < TAP && r.kick < 1 && able && r.invT < 2.5) { r.kick = 0; r.speed *= 0.95; } r.pressT = 0; } // nag an empty horse and it sulks: the recharge starts over
     // TRICKS. Only in the air, always landed. More tricks, more speed.
     if (tap && able && r.air > 0.05 && r.trickT <= 0 && r.trick < 3) { r.trick++; r.trickT = TRICK_T; this.emit('trick', r, { n: r.trick }); }
     // DRIFT. No hop: hold and turn, and you're straight in. Let go for the burst. Greed loses the lot.
@@ -242,7 +242,7 @@ export class World {
       r.vy -= G * dt; r.y += r.vy * dt; r.air += dt;
       if (r.y <= g && r.vy <= 6) {
         const big = r.air > 0.45; r.y = g; r.air = 0; r.vy = 0;
-        if (r.trick) { const n = r.trick; r.trick = 0; r.trickT = 0; if (!r.hopped) r.kick = Math.min(KICKS, r.kick + 0.3 * n); this.boost(r, (r.hopped ? 0.3 : 0.6) + n * (r.hopped ? 0.15 : 0.35), 12 + n * 1.5); this.emit('boost', r, { k: 'trick', n }); }
+        if (r.trick) { const n = r.trick; r.trick = 0; r.trickT = 0; if (!r.hopped) r.kick = Math.min(KICKS, r.kick + 0.3 * n); this.boost(r, (r.hopped ? 0.1 : 0.6) + n * (r.hopped ? 0.12 : 0.35), 12 + n * 1.5); this.emit('boost', r, { k: 'trick', n }); }
         r.hopped = 0; if (big) this.emit('land', r);
       }
     } else {
@@ -455,7 +455,7 @@ export class World {
     if (r.air > 0.12 && r.air < 0.3 && !r.trick && r.vy > 4) drift = skill > 0.6 && !r.wasDrift; else if (r.air > 0) drift = r.drift ? drift : false;
     if (r.kick >= 1 && !r.finT && Math.abs(bend) < 0.007 && r.boostT <= 0 && r.air <= 0 && !r.down) { m.kick = (m.kick ?? 2 + this.rand() * 5) - dt; if (m.kick <= 0) { m.kt = 5; m.kick = 4 + this.rand() * (9 - skill * 4); } }
     if (m.kt > 0 && !r.down) { m.kt--; drift = m.kt > 0; }
-    if (r.bot && this.level && !r.down && r.jabT <= 0) { m.jabT = (m.jabT ?? 3 + this.rand() * 6) - dt; if (m.jabT <= 0) for (const t of this.racers) { const gap = t.d - r.d; if (t !== r && !t.finT && !this.safe(t) && Math.abs(T.delta(r.s, t.s)) < 3 && Math.abs(gap) > 0.8 && Math.abs(gap) < 4.6) { m.jab = ((((m.jab ?? 0) >> 1) + 1) << 1) | (gap > 0 ? 1 : 0); m.jabT = 9 - this.level * 1.5 + this.rand() * 8; break; } } }
+    if (r.bot && this.level && !r.down && r.jabT <= 0) { m.jabT = (m.jabT ?? 8 + this.rand() * 12) - dt; if (m.jabT <= 0) for (const t of this.racers) { const gap = t.d - r.d; if (t !== r && !t.finT && !this.safe(t) && Math.abs(T.delta(r.s, t.s)) < 3 && Math.abs(gap) > 0.8 && Math.abs(gap) < 4.6) { m.jab = ((((m.jab ?? 0) >> 1) + 1) << 1) | (gap > 0 ? 1 : 0); m.jabT = 20 - this.level * 3 + this.rand() * 14; break; } } }
     if (r.down) drift = Math.floor(m.tap * 2) % 2 === 0;
     const go = !(sharp && !r.drift && Math.abs(err) > 0.3 && r.speed > 27);
     let brake = false;

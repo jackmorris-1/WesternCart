@@ -12,16 +12,16 @@ export const clock = (t) => { t = Math.max(0, t); const m = Math.floor(t / 60), 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 // Head-and-shoulders poster portrait, drawn from the rider's colours.
-export function portrait(look) {
-  const r = RIDERS[look] || RIDERS[0], ink = '#1c0f22';
-  return `<svg viewBox="0 0 100 100" class="portrait" aria-hidden="true">
-<path d="M8 104c2-22 18-31 42-31s40 9 42 31z" fill="${r.shirt}"/><path d="M40 74l10 14 10-14 8 3-18 27-18-27z" fill="#fff" opacity=".18"/>
-<path d="M27 42c-2 14-2 26 3 33l8 2V44zM73 42c2 14 2 26-3 33l-8 2V44z" fill="${r.hair}"/>
-<path d="M31 38h38v18c0 13-9 21-19 21s-19-8-19-21z" fill="${r.skin}"/><path d="M50 40h19v16c0 13-9 21-19 21z" fill="${ink}" opacity=".12"/>
-<path d="M36 49l9 2M64 49l-9 2" stroke="${ink}" stroke-width="3" stroke-linecap="round"/><circle cx="41" cy="55" r="2.6" fill="${ink}"/><circle cx="59" cy="55" r="2.6" fill="${ink}"/>
-<path d="M28 63c14 5 30 5 44 0-1 13-9 22-22 27-13-5-21-14-22-27z" fill="${r.color}"/><path d="M50 67c8 0 15-1 22-4-1 13-9 22-22 27z" fill="${ink}" opacity=".16"/>
-<path d="M4 37c5 9 24 12 46 12s41-3 46-12c1-3-2-5-5-3-6 4-12 5-17 4C72 20 68 9 61 9c-5 0-7 4-11 4s-6-4-11-4c-7 0-11 11-13 29-5 1-11 0-17-4-3-2-6 0-5 3z" fill="${r.hat}"/>
-<path d="M26.5 34c14 4 33 4 47 0l.8 5c-15 4-33.6 4-48.600 0z" fill="${r.color}"/><path d="M37 13c3 6 3 12 1 19" stroke="${ink}" stroke-width="2.5" fill="none" opacity=".25" stroke-linecap="round"/></svg>`;
+const GLOW = ['#ff4a2a', '#ffd23a', '#3affc0', '#4ab8ff', '#c86aff', '#ff3a2a', '#ff6ac8', '#b8ff3a'];
+const EYES = ['<path d="M30 50H70V58H30z"/>', '<path d="M32 46l14 9-3 5-13-6zM68 46l-14 9 3 5 13-6zM38 68l4 8 4-8zM46 68l4 8 4-8zM54 68l4 8 4-8z"/>', '<circle cx="50" cy="55" r="11"/>', '<path d="M37 44h7v26h-7zM56 44h7v26h-7z"/>', '<path d="M30 47l4-4 13 13-4 4zM43 43l4 4-13 13-4-4zM53 47l4-4 13 13-4 4zM66 43l4 4-13 13-4-4z"/>', '<path d="M32 47l14 3-2 11-12-2zM68 47l-14 3 2 11 12-2z"/>', '<path d="M30 44l20 13 20-13v9L50 67 30 53z"/>', '<path d="M36 43l5 5-5 5-5-5zM64 43l5 5-5 5-5-5zM50 52l5 5-5 5-5-5zM41 64l5 5-5 5-5-5zM59 64l5 5-5 5-5-5z"/>'];
+const TOPS = { hat: (r) => `<path d="M2 33c14 7 30 9 48 9s34-2 48-9c-9 14-28 17-48 17S11 47 2 33z" fill="#160a12"/><path d="M29 38c1-19 5-29 21-29s20 10 21 29c-14 3-28 3-42 0z" fill="#160a12"/><path d="M29 33c14 3 28 3 42 0l.4 6c-14 3-28.400 3-42.800 0z" fill="${r.color}"/>` };
+const HORNS = { 1: '<path d="M27 28C12 26 6 14 12 2c3 11 10 14 21 16zM73 28C88 26 94 14 88 2c-3 11-10 14-21 16z" fill="#f0dfb8"/>', 2: '<path d="M48 18L50-1l2 19z" fill="#3affc0"/>', 4: '<path d="M27 26L22-1l19 17zM73 26L78-1 59 16z" fill="#160a12"/>', 5: '<path d="M30 21l1-16 10 10zM45 14l5-15 5 15zM70 21L69 5 59 15z" fill="#f0dfb8"/>', 7: '<path d="M46 16L50-1l4 17zM33 22l-3-14 12 8zM67 22l3-14-12 8z" fill="#b8ff3a"/>' };
+export function portrait(look) { // hood, mask, cloak: the same figure you ride as
+  const i = RIDERS[look] ? look : 0, r = RIDERS[i], ink = '#160a12';
+  return `<svg viewBox="0 0 100 100" class="portrait" aria-hidden="true">${HORNS[i] || ''}
+<path d="M4 104c2-20 14-29 26-33h40c12 4 24 13 26 33z" fill="${r.color}"/><path d="M4 104c2-20 14-29 26-33l8 33zM96 104c-2-20-14-29-26-33l-8 33z" fill="${ink}" opacity=".3"/><path d="M27 73l8 9 7-7 8 11 8-11 7 7 8-9-8-6H35z" fill="${ink}"/>
+<path d="M50 12c21 0 30 17 29 38-1 16-11 30-29 34-18-4-28-18-29-34-1-21 8-38 29-38z" fill="${r.color}"/><path d="M50 12c21 0 30 17 29 38-1 16-11 30-29 34z" fill="${ink}" opacity=".22"/>
+<path d="M50 26c15 0 22 11 22 25 0 13-8 24-22 28-14-4-22-15-22-28 0-14 7-25 22-25z" fill="${i === 5 ? '#e8e2d4' : '#120a14'}"/><g fill="${GLOW[i]}">${EYES[i]}</g>${[0, 3, 6].includes(i) ? TOPS.hat(r) : ''}</svg>`;
 }
 
 // Track outline in a 0..1 box, start line at the bottom of the main straight like you'd see it from the air.

@@ -204,7 +204,7 @@ function buildGeometry(look) {
 
   // ---- rider ----
   b.rough = 0.88;
-  const denim = C(['#26344f', '#3b2a1e', '#2b2b33', '#29384a', '#231b2e', '#3a4048', '#40536e', '#4a3a24'][look]), boot = C('#3b1d10'), glove = C('#c98f4e'), cream = C(look === 5 ? '#d8342c' : '#fbefd2');
+  const ink0 = C('#1a1018'), denim = C('#2a2130') || C(['#26344f', '#3b2a1e', '#2b2b33', '#29384a', '#231b2e', '#3a4048', '#40536e', '#4a3a24'][look]), boot = C('#3b1d10'), glove = ink0, suit = C('#241c2a');
   for (const [s, x] of [['L', 1], ['R', -1]]) {
     b.loft([{ p: [0.07 * x, 1.7, -0.06], r: [0.09, 0.1] }, { p: [0.2 * x, 1.62, 0.07], r: [0.098, 0.1] }, { p: [0.31 * x, 1.47, 0.22], r: [0.08, 0.085] }, { p: [0.355 * x, 1.4, 0.26], r: [0.078, 0.08] }, { p: [0.375 * x, 1.26, 0.2], r: [0.07, 0.074] }, { p: [0.38 * x, 1.18, 0.16], r: [0.066, 0.07] }], { segs: 11, c: denim, w: (q) => { const t = sst(1.52, 1.34, q.y); return [['lu' + s, 1 - t], ['ll' + s, t]]; } });
     const L = [['ll' + s, 1]];
@@ -213,33 +213,42 @@ function buildGeometry(look) {
     b.loft([{ p: [0.385 * x, 0.99, -0.01], r: [0.014, 0.014] }, { p: [0.385 * x, 0.99, -0.09], r: [0.014, 0.014] }, { p: [0.385 * x, 0.99, -0.091], r: [0.045, 0.045] }, { p: [0.385 * x, 0.99, -0.105], r: [0.045, 0.045] }], { segs: 6, c: gold, w: L }); // spur
     b.loft([{ p: [0.387 * x, 0.9, 0.05], r: [0.075, 0.02] }, { p: [0.387 * x, 0.9, 0.17], r: [0.075, 0.02] }], { segs: 6, c: leather, w: L });
     // arms
-    b.loft([{ p: [0.16 * x, 2.2, 0], r: [0.06, 0.07] }, { p: [0.23 * x, 2.15, 0.01], r: [0.08, 0.085] }, { p: [0.3 * x, 2.02, 0.06], r: [0.066, 0.068] }, { p: [0.335 * x, 1.93, 0.11], r: [0.062, 0.062] }, { p: [0.25 * x, 1.89, 0.25], r: [0.056, 0.056] }, { p: [0.165 * x, 1.87, 0.36], r: [0.046, 0.046] }], { segs: 11, c: shirt, w: (q) => { const t = sst(0.04, 0.17, q.z), a = sst(0.13, 0.24, Math.abs(q.x)); return [['ribs', (1 - a) * (1 - t)], ['au' + s, a * (1 - t)], ['al' + s, t]]; } });
+    b.loft([{ p: [0.16 * x, 2.2, 0], r: [0.06, 0.07] }, { p: [0.23 * x, 2.15, 0.01], r: [0.08, 0.085] }, { p: [0.3 * x, 2.02, 0.06], r: [0.066, 0.068] }, { p: [0.335 * x, 1.93, 0.11], r: [0.062, 0.062] }, { p: [0.25 * x, 1.89, 0.25], r: [0.056, 0.056] }, { p: [0.165 * x, 1.87, 0.36], r: [0.046, 0.046] }], { segs: 11, c: suit, w: (q) => { const t = sst(0.04, 0.17, q.z), a = sst(0.13, 0.24, Math.abs(q.x)); return [['ribs', (1 - a) * (1 - t)], ['au' + s, a * (1 - t)], ['al' + s, t]]; } });
     b.loft([{ p: [0.18 * x, 1.873, 0.33], r: [0.066, 0.066] }, { p: [0.15 * x, 1.865, 0.385], r: [0.06, 0.06] }, { p: [0.12 * x, 1.86, 0.44], r: [0.062, 0.06] }, { p: [0.1 * x, 1.86, 0.48], r: [0.03, 0.03] }], { segs: 12, c: glove, w: [['ah' + s, 1]] });
   }
   const tor = (q) => { const a = sst(1.68, 1.84, q.y), d = sst(1.9, 2.06, q.y); return [['seat', 1 - a], ['spine', a * (1 - d)], ['ribs', d]]; };
-  const TOR = [[1.62, -0.05, 0.17, 0.14], [1.74, -0.05, 0.17, 0.13], [1.76, -0.05, 0.158, 0.125], [1.88, -0.03, 0.17, 0.125], [2.03, 0, 0.205, 0.14], [2.15, 0, 0.21, 0.125], [2.23, 0.01, 0.13, 0.095], [2.28, 0.02, 0.066, 0.068]];
-  b.loft(TOR.map(([y, z, w, d], i) => ({ p: [0, y, z], r: [w, d], c: i < 2 ? denim : shirt })), { segs: 14, w: tor });
-  b.loft([[1.735, -0.05, 0.178, 0.14], [1.785, -0.05, 0.17, 0.135]].map(([y, z, w, d]) => ({ p: [0, y, z], r: [w, d] })), { segs: 10, c: leatherD, w: tor });
-  { const y = 1.76; b.loft([{ p: [0, y + 0.035, 0.1], r: [0.04, 0.012] }, { p: [0, y - 0.035, 0.1], r: [0.04, 0.012] }], { segs: 6, c: gold, w: tor }); }
-  // vest: open at the front, sheriff-star print on the back so riders read from behind
-  const VEST = [[1.78, -0.05, 0.185, 0.15], [1.9, -0.035, 0.188, 0.148], [2.03, -0.004, 0.222, 0.16], [2.15, -0.002, 0.222, 0.142], [2.225, 0.005, 0.15, 0.112]];
-  b.sheet(4, 14, (u, v) => { const A = VEST[Math.round(u * 4)], an = lerp(0.5, TAU - 0.5, v); return { p: [Math.sin(an) * A[2], A[0], A[1] + Math.cos(an) * A[3]], c: u < 0.05 || v < 0.04 || v > 0.96 ? mul(col, 0.62) : col, w: tor({ y: A[0] }) }; });
-  { const c0 = [0, 2.04, -0.172], id = [b.v(...c0, trim, [['ribs', 1]])]; for (let k = 0; k < 10; k++) { const r = k % 2 ? 0.034 : 0.082, an = (k / 10) * TAU + Math.PI / 2; id.push(b.v(Math.cos(an) * r, c0[1] + Math.sin(an) * r, c0[2] + Math.sin(an) * r * -0.06, trim, [['ribs', 1]])); } for (let k = 0; k < 10; k++) b.ix.push(id[0], id[1 + k], id[1 + ((k + 1) % 10)]); }
-  // head, bandana, hair
-  const RH = [['rhead', 1]], hair = C(R.hair);
-  b.loft([[2.26, 0.03, 0.06, 0.06], [2.34, 0.04, 0.075, 0.08], [2.38, 0.05, 0.11, 0.115], [2.46, 0.045, 0.128, 0.135], [2.55, 0.035, 0.125, 0.13], [2.62, 0.03, 0.08, 0.09]].map(([y, z, w, d]) => ({ p: [0, y, z], r: [w, d] })), { segs: 12, c: skin, w: RH });
-  b.loft([{ p: [0, 2.47, 0.165], r: [0.02, 0.018] }, { p: [0, 2.445, 0.21], r: [0.022, 0.02] }, { p: [0, 2.42, 0.18], r: [0.02, 0.01] }], { segs: 5, c: mul(skin, 0.93), w: RH });
-  for (const x of [1, -1]) b.loft([{ p: [0.05 * x, 2.5, 0.155], r: [0.016, 0.02] }, { p: [0.05 * x, 2.5, 0.178], r: [0.014, 0.018] }], { segs: 5, c: C('#170d0a'), w: RH });
-  b.sheet(4, 8, (u, v) => { const y = lerp(2.6, 2.31, u), an = lerp(1.35, TAU - 1.35, v), r = [0.128, 0.142, 0.144, 0.13, 0.1][Math.round(u * 4)]; return { p: [Math.sin(an) * r, y, 0.035 + Math.cos(an) * r * 1.06], c: mul(hair, u > 0.6 ? 0.8 : 1), w: RH }; });
-  if (X.long) b.loft([{ p: [0, 2.42, -0.09], r: [0.05, 0.045] }, { p: [0, 2.34, -0.17], r: [0.065, 0.06], w: [['rhead', 0.6], ['scarf', 0.4]] }, { p: [0, 2.2, -0.24], r: [0.062, 0.055], w: [['scarf', 1]] }, { p: [0, 2.04, -0.3], r: [0.045, 0.04], w: [['scarf', 0.5], ['scarf2', 0.5]] }, { p: [0, 1.93, -0.33], r: [0.006, 0.006], w: [['scarf2', 1]] }], { segs: 6, c: hair, w: RH });
-  else if (look === 7 || look === 3) b.loft([[2.45, 0.09, 0.09, 0.09], [2.38, 0.11, 0.1, 0.1], [2.31, 0.13, 0.08, 0.08], [2.24, 0.15, 0.02, 0.02]].map(([y, z, w, d]) => ({ p: [0, y, z], r: [w, d] })), { segs: 7, c: hair, w: RH });
-  b.loft([[2.2, 0.03, 0.13, 0.12], [2.27, 0.035, 0.115, 0.11], [2.33, 0.035, 0.085, 0.09]].map(([y, z, w, d]) => ({ p: [0, y, z], r: [w, d] })), { segs: 8, c: cream, w: [['ribs', 0.7], ['rhead', 0.3]] });
-  b.sheet(1, 2, (u, v) => ({ p: [(v - 0.5) * 0.24 * (1 - u), lerp(2.27, 2.08, u), 0.15 + (v === 0.5 ? 0.02 : 0)], c: cream, w: [['ribs', 1]] }));
-  for (const x of [1, -1]) b.sheet(3, 1, (u, v) => ({ p: [0.02 * x + u * 0.07 * x + (v - 0.5) * lerp(0.05, 0.1, u), 2.27 - u * 0.1, -0.1 - u * 0.36], c: mul(cream, v ? 1 : 0.86), w: [['ribs', u === 0 ? 1 : 0], ['scarf', u > 0 && u < 0.9 ? 1 : 0], ['scarf2', u > 0.6 ? 1 : 0]] }));
-  // hat: wide curled brim, pinched crown
-  b.sheet(3, 18, (u, v) => { const an = v * TAU, r = lerp(0.12, 1, u), sx = Math.sin(an), cz = Math.cos(an), curl = u * u * (Math.abs(sx) ** 1.6 * 0.13 - Math.abs(cz) ** 3 * 0.03); return { p: [sx * lerp(0.13, 0.36, r) * (r > 0.2 ? 1 : 0.9), 2.565 + curl, 0.03 + cz * lerp(0.14, 0.4, r)], c: mul(hat, u > 0.9 ? 1.25 : 1), w: RH }; });
-  const crown = [[2.55, 0.142, 0.158], [2.625, 0.14, 0.155], [2.626, 0.137, 0.152], [2.78, 0.132, 0.156], [2.87, 0.108, 0.142], [2.9, 0.05, 0.1]];
-  b.loft(crown.map(([y, w, d], i) => ({ p: [0, y, 0.03], r: [w, d], c: i < 2 ? col : hat })), { segs: 14, w: RH });
+  const TOR = [[1.62, -0.05, 0.17, 0.14], [1.74, -0.05, 0.17, 0.13], [1.88, -0.03, 0.17, 0.125], [2.03, 0, 0.2, 0.14], [2.15, 0, 0.2, 0.125], [2.23, 0.01, 0.13, 0.095], [2.32, 0.02, 0.07, 0.07]];
+  b.loft(TOR.map(([y, z, w, d]) => ({ p: [0, y, z], r: [w, d], c: suit })), { segs: 14, w: tor });
+  b.loft([[1.735, -0.05, 0.18, 0.142], [1.79, -0.05, 0.172, 0.137]].map(([y, z, w, d]) => ({ p: [0, y, z], r: [w, d] })), { segs: 10, c: col, w: tor });
+  // mantle: a cowl over the shoulders. The long cloak hangs from it (see Cloak below).
+  const RH = [['rhead', 1]], cloth = mul(col, 0.82), fold = mul(col, 0.55), RB = [['ribs', 1]];
+  b.sheet(4, 20, (u, v) => { const an = v * TAU, sx = Math.sin(an), cz = Math.cos(an), r = [0.1, 0.2, 0.29, 0.33, 0.35][Math.round(u * 4)], y = [2.34, 2.28, 2.2, 2.08, 1.97 - (Math.round(v * 20) % 2) * 0.06][Math.round(u * 4)]; return { p: [sx * r * 1.02, y, 0.01 + cz * r * 0.72], c: u > 0.9 ? C('#140a12') : Math.round(v * 20) % 4 === 0 ? fold : cloth, w: RB }; });
+  // hood: deep, pointed at the back, so all you see inside is the mask
+  const HOOD = [[-0.3, 2.6, 0.012, 0.012], [-0.2, 2.6, 0.085, 0.09], [-0.09, 2.555, 0.158, 0.17], [0.04, 2.52, 0.186, 0.205], [0.16, 2.51, 0.18, 0.21], [0.23, 2.515, 0.158, 0.195]];
+  b.loft(HOOD.map(([z, y, w, h], q) => ({ p: [0, y, z], r: [w, h], c: q === 5 ? C('#140a12') : q === 0 ? fold : cloth })), { segs: 12, w: RH, cap: false });
+  b.loft([{ p: [0, 2.51, 0.06], r: [0.14, 0.16] }, { p: [0, 2.51, 0.17], r: [0.14, 0.165] }], { segs: 12, c: C('#08050a'), w: RH });
+  // mask: one of eight, lit from inside. rough > 1.5 tells the shader to glow.
+  const glow = C(['#ff4a2a', '#ffd23a', '#3affc0', '#4ab8ff', '#c86aff', '#eafcff', '#ff6ac8', '#b8ff3a'][look]), plate = C(look === 5 ? '#e8e2d4' : '#241a28'), zf = 0.235;
+  const patch = (pts, c, z = zf, lit = true) => { b.rough = lit ? 2 : 0.6; const cx = pts.reduce((a, q) => a + q[0], 0) / pts.length, cy = pts.reduce((a, q) => a + q[1], 0) / pts.length, id = [b.v(cx, cy, z + 0.012, c, RH), ...pts.map(([x, y]) => b.v(x, y, z - Math.abs(x) * 0.28, c, RH))]; for (let k = 0; k < pts.length; k++) b.ix.push(id[0], id[1 + k], id[1 + ((k + 1) % pts.length)]); b.rough = 0.88; };
+  const both = (pts, c, z, lit) => { patch(pts, c, z, lit); patch(pts.map(([x, y]) => [-x, y]).reverse(), c, z, lit); };
+  patch([[-0.11, 2.62], [0.11, 2.62], [0.13, 2.52], [0.09, 2.41], [0, 2.35], [-0.09, 2.41], [-0.13, 2.52]], plate, 0.222, false);
+  [() => patch([[-0.12, 2.555], [0.12, 2.555], [0.12, 2.51], [-0.12, 2.51]], glow), // slit visor
+    () => { both([[0.025, 2.5], [0.1, 2.56], [0.11, 2.52], [0.04, 2.475]], glow); for (const x of [-0.05, -0.017, 0.017, 0.05]) patch([[x - 0.01, 2.43], [x + 0.01, 2.43], [x, 2.39]], glow); }, // grinning devil
+    () => patch(Array.from({ length: 8 }, (_, k) => [Math.cos(k * 0.785) * 0.058, 2.52 + Math.sin(k * 0.785) * 0.058]), glow), // one eye
+    () => { both([[0.03, 2.57], [0.06, 2.57], [0.06, 2.42], [0.03, 2.42]], glow); }, // two bars
+    () => { for (const sg of [1, -1]) both([[0.03, 2.52 + sg * 0.035], [0.05, 2.52 + sg * 0.045], [0.1, 2.52 - sg * 0.035], [0.08, 2.52 - sg * 0.045]], glow); }, // crosses for eyes
+    () => { both([[0.025, 2.545], [0.09, 2.56], [0.095, 2.5], [0.04, 2.485]], C('#ff3a2a')); patch([[-0.014, 2.46], [0.014, 2.46], [0, 2.485]], C('#160a12'), zf, false); }, // bone
+    () => { patch([[-0.1, 2.57], [0, 2.5], [0.1, 2.57], [0.1, 2.53], [0, 2.455], [-0.1, 2.53]], glow); }, // chevron
+    () => { for (const [x, y] of [[-0.07, 2.55], [0.07, 2.55], [0, 2.5], [-0.045, 2.44], [0.045, 2.44]]) patch([[x - 0.022, y], [x, y + 0.022], [x + 0.022, y], [x, y - 0.022]], glow); }][look](); // spider
+  // something on top, so the outlines differ from behind
+  const horn = (pts, r, c) => b.loft(pts.map((q, k) => ({ p: q, r: [r * (1 - k / (pts.length - 0.7)), r * (1 - k / (pts.length - 0.7))] })), { segs: 6, c, w: RH }), bone = C('#f0dfb8'), ink = C('#160a12');
+  if (look === 0 || look === 3 || look === 6) { // flat gaucho brim over the hood
+    b.sheet(2, 18, (u, v) => { const an = v * TAU, sx = Math.sin(an), cz = Math.cos(an); return { p: [sx * lerp(0.15, 0.43, u), 2.655 + u * u * Math.abs(sx) ** 1.6 * 0.09, 0.02 + cz * lerp(0.16, 0.44, u)], c: u > 0.9 ? mul(col, 1.1) : ink, w: RH }; });
+    b.loft([[2.65, 0.16, 0.17], [2.7, 0.155, 0.165], [2.71, 0.15, 0.16], [2.82, 0.125, 0.14], [2.83, 0.05, 0.06]].map(([y, w, d], k) => ({ p: [0, y, 0.02], r: [w, d], c: k < 2 ? col : ink })), { segs: 12, w: RH });
+  } else if (look === 1) for (const x of [1, -1]) horn([[0.12 * x, 2.62, 0.08], [0.26 * x, 2.72, 0.1], [0.32 * x, 2.88, 0.14], [0.28 * x, 3.0, 0.2]], 0.05, bone);
+  else if (look === 2) { b.rough = 2; horn([[0, 2.68, -0.02], [0, 2.84, -0.06], [0, 3.02, -0.14]], 0.022, glow); b.rough = 0.88; } else if (look === 4) for (const x of [1, -1]) horn([[0.1 * x, 2.64, 0], [0.15 * x, 2.86, -0.06], [0.17 * x, 3.06, -0.16]], 0.055, ink);
+  else if (look === 5) for (const x of [1, 0, -1]) horn([[0.09 * x, 2.68, 0.06], [0.12 * x, 2.86, 0.02]], 0.035, bone);
+  else for (let k = 0; k < 5; k++) horn([[0, 2.7 - k * 0.035, 0.12 - k * 0.09], [0, 2.86 - k * 0.05, 0.04 - k * 0.12]], 0.035, glow);
   const g = b.build(); cache.set(look, g); return g;
 }
 
@@ -251,7 +260,41 @@ const starA = new THREE.Color(), BLACK = new THREE.Color(0, 0, 0);
 
 function perVertexRoughness(sh) {
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float rough; varying float vRough;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = rough;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRough;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= vRough;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRough;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= vRough;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vRough > 1.5) totalEmissiveRadiance += vColor.rgb * 1.6;');
+}
+
+// ---------- the cloak: real cloth, a small grid of points tugged about by speed, turns, jumps and falls ----------
+const CW = 8, CH = 9, STEP = 0.18;
+class Cloak {
+  constructor(look) {
+    const R = RIDERS[look], n = CW * CH, col = C(R.color), ink = C('#140a12'), pale = C('#f0dfb8'), c = []; this.p = new Float32Array(n * 3); this.o = new Float32Array(n * 3); this.t = 0; this.fresh = true;
+    for (let r = 0; r < CH; r++) for (let k = 0; k < CW; k++) { const q = r >= CH - 1 ? ink : r === CH - 2 ? pale : k === 0 || k === CW - 1 ? mul(col, 0.6) : mul(col, (k % 2 ? 0.92 : 0.74) * (look % 2 && (r + Math.abs(k - 3.5)) % 4 < 1 ? 0.45 : 1)); c.push(q.r, q.g, q.b); }
+    const ix = []; for (let r = 0; r < CH - 1; r++) for (let k = 0; k < CW - 1; k++) { const a = r * CW + k; ix.push(a, a + CW, a + 1, a + 1, a + CW, a + CW + 1); }
+    const g = this.g = new THREE.BufferGeometry(); this.attr = new THREE.BufferAttribute(new Float32Array(n * 3), 3); this.attr.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.attr); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(ix);
+    this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, transparent: true, forceSinglePass: true }); this.mesh = new THREE.Mesh(g, this.mat); this.mesh.castShadow = true; this.mesh.frustumCulled = false;
+    this.rest = Array.from({ length: CH }, (_, r) => Array.from({ length: CW }, (_, k) => STEP * (r === CH - 1 ? (k % 2 ? 1.35 : 0.7) : 1))); // ragged hem
+  }
+  // top row pinned to the shoulders; everything is in the horse's own space, so wind is simply how fast we're going
+  step(dt, pin, sp, turn, vy, lift, drag) {
+    const p = this.p, o = this.o, n = CW * CH, jump = this.fresh || Math.hypot(pin[0].x - p[0], pin[0].y - p[1], pin[0].z - p[2]) > 1.6; this.fresh = false; this.t += dt; const t = this.t;
+    if (jump) for (let r = 0; r < CH; r++) for (let k = 0; k < CW; k++) { const i = (r * CW + k) * 3; p[i] = o[i] = pin[k].x * (1 + r * 0.04); p[i + 1] = o[i + 1] = pin[k].y - r * STEP * 0.6; p[i + 2] = o[i + 2] = pin[k].z - r * STEP * 0.75; }
+    const sub = Math.max(1, Math.min(4, Math.ceil(dt / 0.012))), h = Math.min(dt, 0.05) / sub, h2 = h * h, wind = Math.min(sp, 60);
+    for (let q = 0; q < sub; q++) {
+      for (let r = 1; r < CH; r++) for (let k = 0; k < CW; k++) {
+        const i = (r * CW + k) * 3, f = r / CH, gust = Math.sin(t * 13 - r * 0.95 + k * 0.5) * 0.6 + Math.sin(t * 7.7 - r * 0.6 - k * 0.9) * 0.5;
+        const ax = turn * wind * 0.5 * f + gust * wind * 0.22 + (k - 3.5) * wind * 0.045, ay = -13 + wind * (0.27 + gust * 0.3) - vy * 1.6, az = -wind * 0.8;
+        for (const [d, a] of [[0, ax], [1, ay], [2, az]]) { const v = p[i + d] - o[i + d]; o[i + d] = p[i + d]; p[i + d] += clamp(v * 0.965, -0.16, 0.16) + a * h2; }
+      }
+      for (let it = 0; it < 4; it++) {
+        for (let k = 0; k < CW; k++) { p[k * 3] = pin[k].x; p[k * 3 + 1] = pin[k].y; p[k * 3 + 2] = pin[k].z; }
+        for (let r = 0; r < CH; r++) for (let k = 0; k < CW; k++) { const i = r * CW + k; if (r) this.link(i - CW, i, this.rest[r][k], r === 1); if (k) this.link(i - 1, i, 0.075 + r * 0.013, r === 0); }
+        for (let i = CW; i < n; i++) { const j = i * 3; if (p[j + 1] < 0.06) p[j + 1] = 0.06; // ground, then the horse's back and rump
+          if (!drag) { const z = clamp(p[j + 2], -0.85, 0.3), dx = p[j], dy = p[j + 1] - (1.3 + lift), dz = p[j + 2] - z, L = Math.hypot(dx, dy, dz); if (L < 0.46 && L > 1e-4) { const m = 0.46 / L; p[j] = dx * m; p[j + 1] = 1.3 + lift + dy * m; p[j + 2] = z + dz * m; } } }
+      }
+    }
+    this.attr.array.set(p); this.attr.needsUpdate = true; this.g.computeVertexNormals();
+  }
+  link(a, b, len, pinned) { const p = this.p; a *= 3; b *= 3; const x = p[b] - p[a], y = p[b + 1] - p[a + 1], z = p[b + 2] - p[a + 2], L = Math.hypot(x, y, z) || 1e-4, m = (L - len) / L * (pinned ? 1 : 0.5); if (!pinned) { p[a] += x * m; p[a + 1] += y * m; p[a + 2] += z * m; } p[b] -= x * m; p[b + 1] -= y * m; p[b + 2] -= z * m; }
 }
 
 export function createHorse(look = 0) {
@@ -262,7 +305,8 @@ export function createHorse(look = 0) {
   BONES.forEach(([, par, x, y, z], i) => { const p = par ? BONES[B[par]] : null; rest.push([x - (p ? p[2] : 0), y - (p ? p[3] : 0), z - (p ? p[4] : 0)]); bones[i].position.set(...rest[i]); if (p) bones[B[par]].add(bones[i]); });
   mesh.add(bones[0]); mesh.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(bones));
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.3, 0), 3.2); mesh.boundingBox = new THREE.Box3(new THREE.Vector3(-2.5, -1, -3), new THREE.Vector3(2.5, 4.4, 3));
-  const group = new THREE.Group(); group.add(mesh);
+  const group = new THREE.Group(); group.add(mesh); const cloak = new Cloak(look); mesh.add(cloak.mesh);
+  const pins = Array.from({ length: CW }, () => new THREE.Vector3()), M = new THREE.Matrix4(), Mi = new THREE.Matrix4(), v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ');
   // lasso loop spun overhead
   const loop = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.028, 5, 22), new THREE.MeshStandardMaterial({ color: '#e2b872', roughness: 0.9, emissive: '#5a3a12' })); loop.rotation.x = Math.PI / 2; loop.visible = false; group.add(loop);
   const trail = new THREE.Group(); trail.position.set(0, 0.75, -2.35); group.add(trail); let trailId = null;
@@ -317,7 +361,13 @@ export function createHorse(look = 0) {
       add('scarf', wind * 0.75 + fl * 0.18 * wind, fl2 * 0.2 * wind, 0); add('scarf2', fl2 * 0.35 * wind + 0.1, fl * 0.3 * wind, 0);
 
       // --- steering lean ---
-      roll += m.lean * 0.2 * wG * (1 - m.slide); add('spine', 0, 0, m.lean * 0.12 * (1 - m.slide)); add('seat', 0, 0, -m.lean * 0.06);
+      roll += m.lean * 0.3 * wG * (1 - m.slide); add('spine', 0, -m.lean * 0.1, m.lean * 0.26 * (1 - m.slide)); add('ribs', 0, 0, m.lean * 0.12 * (1 - m.slide)); add('rhead', 0, -m.lean * 0.3, -m.lean * 0.22); add('seat', 0, 0, -m.lean * 0.04);
+      add(m.lean > 0 ? 'luR' : 'luL', 0, 0, -m.lean * 0.3 * wG); // inside knee drops into the bend
+      // --- heels in: arms and reins snap forward, legs flare out and clap back ---
+      if ((s.hopT || 0) > (m.hopWas || 0) + 0.1) m.whip = 1; m.hopWas = s.hopT || 0; m.whip = Math.max(0, (m.whip || 0) - dt * 2.6);
+      if (m.whip > 0) { const u = 1 - m.whip, out = Math.sin(clamp(u / 0.4, 0, 1) * Math.PI), w = Math.sin(u * Math.PI); for (const [q, x] of [['L', 1], ['R', -1]]) { add('lu' + q, -0.25 * out, 0, x * 0.75 * out); add('ll' + q, 0.5 * out, 0, 0); } set('auR', -1.3, 0, -1.5, out); add('auL', -0.6 * w); add('spine', 0.35 * w); ry += 0.14 * out; pitch -= 0.1 * out; add('neck1', 0.2 * w); }
+      // --- side kick: lean away, boot straight out ---
+      if (s.jabT > 0.3) { const u = clamp((0.8 - s.jabT) / 0.5, 0, 1), w = sst(0, 0.22, u) * (1 - sst(0.5, 1, u)), d = s.jabS > 0 ? 'R' : 'L', x = s.jabS > 0 ? -1 : 1; set('lu' + d, -0.5, 0, x * 1.25, w); set('ll' + d, -0.75, 0, 0, w); add('seat', 0, 0, -x * 0.3 * w); add('spine', 0, -x * 0.25 * w, -x * 0.4 * w); set('au' + (d === 'R' ? 'L' : 'R'), -0.5, 0, -x * 1.6, w); ry += 0.1 * w; roll -= x * -0.08 * w; }
 
       // --- slide: haunches dropped, legs braced across the turn, hooves chattering ---
       if (m.slide > 0.01) {
@@ -365,7 +415,7 @@ export function createHorse(look = 0) {
       if (spinK === 1 || spinK === 2) {
         const D = spinK === 2 ? 0.95 : 0.6, u = clamp(1 - s.spinT / D, 0, 1), e = 1 - (1 - u) ** 2.2, w = m.spin * (1 - sst(0.8, 1, u)), f = t * 26;
         void e;
-        if (spinK === 2) { flip = -TAU * sst(0, 0.62, u); roll += Math.sin(u * 9) * 0.5 * w; fy = Math.sin(clamp(u / 0.62, 0, 1) * Math.PI) * 0.4; } else { roll += Math.sin(u * 14) * 0.32 * w; pitch = lerp(pitch, 0.1, w); y = lerp(y, -0.32 * Math.sin(Math.min(1, u * 1.3) * Math.PI), w); }
+        if (spinK === 2) { flip = (sst(0, 0.18, u) * (1 - sst(0.25, 0.5, u)) * -0.55 + sst(0.3, 0.5, u) * (1 - sst(0.6, 0.95, u)) * 0.5); roll += Math.sin(u * 7) * 0.16 * w; fy = Math.sin(clamp(u / 0.6, 0, 1) * Math.PI) * 0.35; } else { roll += Math.sin(u * 14) * 0.32 * w; pitch = lerp(pitch, 0.1, w); y = lerp(y, -0.32 * Math.sin(Math.min(1, u * 1.3) * Math.PI), w); }
         for (let i = 0; i < 4; i++) { const q = Math.sin(f + i * 1.7), sx = i % 2 ? -1 : 1; if (i < 2) leg(i, w, sx * 0.5, -0.75 + q * 0.5, 0.75 - q * 0.6, 0.3); else leg(i, w, sx * 0.45, (spinK === 2 ? 0.4 : -0.3) + q * 0.5, 0.6 + q * 0.3, -0.4, 0.4); }
         set('neck1', -0.35 + Math.sin(f * 0.6) * 0.2, 0, 0, w); set('head', 0.1, Math.sin(f * 0.5) * 0.35, 0, w); set('spine', -0.25, 0, Math.sin(f * 0.7) * 0.4, w); set('ribs', -0.1, 0, Math.sin(f * 0.7 + 1) * 0.3, w); set('auL', -0.6 + Math.sin(f) * 0.4, 0, 2.2, w); set('auR', -0.6 + Math.cos(f) * 0.4, 0, -2.2, w); set('luL', 0, 0, 0.5, w); set('luR', 0, 0, -0.5, w); ry = lerp(ry, 0.16, w);
       }
@@ -380,22 +430,38 @@ export function createHorse(look = 0) {
       piv.position.set(rest[1][0] - Math.sin(roll) * 1.15 * 0.75, rest[1][1] * lerp(1, Math.cos(roll), 0.9) + y + fy + Math.abs(roll) * 0.04 + Math.max(0, -pitch - 0.3) * 0.62, rest[1][2] + z);
       piv.rotation.set(pitch + flip, 0, roll);
       bones[B.seat].position.set(rest[B.seat][0], rest[B.seat][1] + ry, rest[B.seat][2]);
-      // Dragged: the rider flies off the back, then bellies along the dirt on the end of a rope.
-      m.drag = damp(m.drag || 0, s.down ? 1 : 0, s.down ? 7 : 11, dt);
-      if (m.drag > 0.01) { const w = m.drag, b = bones[B.seat], q = Math.sin(t * 23), h = Math.sin(clamp(w, 0, 1) * Math.PI), reach = lerp(-4.3, -1.5, s.grab || 0); b.position.set(Math.sin(t * 5) * 0.5 * w - (steer || 0) * 0.8 * w, rest[B.seat][1] + ry - w * (1.42 - Math.abs(q) * 0.16) + h * 1.9, lerp(rest[B.seat][2], reach, w)); b.rotation.set(lerp(b.rotation.x, 1.42 + q * 0.08, w), 0, lerp(b.rotation.z, Math.sin(t * 7) * 0.45, w)); for (const [k, x] of [['L', 1], ['R', -1]]) { bones[B['au' + k]].rotation.set(lerp(P[B['au' + k] * 3], -2.7, w), 0, x * 0.2 * w); bones[B['al' + k]].rotation.set(lerp(P[B['al' + k] * 3], -0.1, w), 0, 0); bones[B['lu' + k]].rotation.set(lerp(P[B['lu' + k] * 3], 1.35 + q * 0.25 * x, w), 0, x * 0.3 * w); bones[B['ll' + k]].rotation.set(lerp(P[B['ll' + k] * 3], 0.5 - q * 0.5 * x, w), 0, 0); } }
+      // THE FALL. Worked out in the horse's space, not the saddle's, so the gallop can't swing the rider about on the end of the rope.
+      // Off: tossed up and back in one arc, over once, onto the belly, two small bounces. Back on: a swing up the rope into the saddle.
+      if (s.down) { if (!m.wasDown) { m.fall = 0; m.reach = 0; m.twist = Math.random() < 0.5 ? -1 : 1; } m.fall = (m.fall || 0) + dt; m.climb = 0; } else if (m.wasDown) m.climb = 0.42; else m.climb = Math.max(0, (m.climb || 0) - dt); m.wasDown = !!s.down;
+      m.reach = damp(m.reach || 0, s.down ? s.grab || 0 : 1, 7, dt); m.sway = damp(m.sway || 0, s.down ? -steer : 0, 3.2, dt);
+      if (s.down || m.climb > 0) {
+        const T = 0.72, u = s.down ? clamp(m.fall / T, 0, 1) : 1, a = Math.max(0, m.fall - T), far = -3.5 + 1.9 * m.reach, back = s.down ? 0 : sst(0, 1, 1 - m.climb / 0.42), b = bones[B.seat], bump = Math.abs(Math.sin(a * 9)) * 0.42 * Math.exp(-a * 5.5), rub = Math.sin(t * 9) * 0.025 + Math.sin(t * 15.7) * 0.015;
+        lean.updateMatrix(); piv.updateMatrix(); bones[B.body].updateMatrix(); M.multiplyMatrices(lean.matrix, piv.matrix).multiply(bones[B.body].matrix); Mi.copy(M).invert();
+        v0.copy(b.position).applyMatrix4(M); q0.setFromRotationMatrix(M).multiply(q1.setFromEuler(b.rotation)); // where the saddle would put them
+        const ease = 1 - (1 - u) ** 2, start = 1.75, hang = start + 3.5 * u - (3.5 + start - 0.27) * u * u; // one clean throw
+        v1.set(m.sway * 1.5 * ease + Math.sin(t * 2.3) * 0.12 * ease, Math.max(0.27, hang) + bump + (u >= 1 ? rub : 0), lerp(-0.1, far, ease));
+        eu.set(-(TAU - 1.45) * sst(0.02, 0.96, u) + (u >= 1 ? bump * 0.5 + rub : 0), -m.sway * 0.35 * ease, m.twist * Math.sin(u * Math.PI) * 0.5 + m.sway * 0.3 + Math.sin(t * 3.1) * 0.1 * ease); q1.setFromEuler(eu);
+        const stay = s.down ? 1 - sst(0, 0.14, m.fall) : back; if (!s.down) v1.y += Math.sin(back * Math.PI) * 1.1;
+        v1.lerp(v0, stay); q1.slerp(q0, stay); b.position.copy(v1).applyMatrix4(Mi); q0.setFromRotationMatrix(Mi); b.quaternion.copy(q0.multiply(q1));
+        const w = 1 - stay, ragd = 1 - u, kickq = Math.sin(t * 8), limb = (n, x, y, z) => { const e = bones[B[n]].rotation; e.set(lerp(e.x, x, w), lerp(e.y, y, w), lerp(e.z, z, w)); };
+        for (const [k, x] of [['L', 1], ['R', -1]]) { limb('au' + k, lerp(-2.85, -1.2 + Math.sin(m.fall * 13 + x) * 0.7, ragd), 0, x * lerp(0.12, 1.5, ragd)); limb('al' + k, lerp(-0.12, -0.6, ragd), 0, 0); limb('lu' + k, lerp(1.4 + kickq * 0.09 * x, 0.5 + Math.sin(m.fall * 11 + x * 2) * 0.6, ragd), 0, x * lerp(0.2, 0.55, ragd)); limb('ll' + k, lerp(0.25 - kickq * 0.22 * x, 0.9, ragd), 0, 0); }
+        limb('spine', lerp(-0.12, 0.3, ragd), 0, m.sway * 0.2); limb('ribs', lerp(-0.2, 0.2, ragd), 0, 0); limb('rhead', lerp(-0.55, 0.2, ragd), Math.sin(t * 2.6) * 0.15, 0);
+      }
 
       // Sheriff's star: molten shimmer
       m.star = damp(m.star, s.starT > 0 ? 1 : 0, 8, dt);
       if (m.star > 0.01) { const fade = s.starT > 0 && s.starT < 1.2 ? 0.5 + 0.5 * Math.sin(t * 30) : 1; starA.setHSL((t * 1.1) % 1, 1, 0.55).lerp(new THREE.Color('#ffd84a'), 0.45); mat.emissive.copy(starA); mat.emissiveIntensity = m.star * fade * (0.62 + 0.2 * Math.sin(t * 15)); } else if (mat.emissiveIntensity !== 0) { mat.emissive.copy(BLACK); mat.emissiveIntensity = 0; }
 
       group.updateWorldMatrix(true, false); mesh.updateMatrixWorld(true);
+      // cloak hangs from the mantle, blown by our own speed
+      cloak.mat.opacity = mat.opacity; cloak.mat.depthWrite = mat.depthWrite; if (group.visible) { Mi.copy(mesh.matrixWorld).invert(); M.multiplyMatrices(Mi, bones[B.ribs].matrixWorld); for (let k = 0; k < CW; k++) { const f = (k / (CW - 1)) * 2 - 1; pins[k].set(f * 0.27, 0.2 - f * f * 0.05, -0.17 + f * f * 0.13).applyMatrix4(M); } if (dt > 1e-5) { m.py ??= group.position.y; const vy = clamp((group.position.y - m.py) / dt, -14, 14); m.py = group.position.y; cloak.step(dt, pins, sp, m.lean, vy, y + fy, m.wasDown); } } else cloak.fresh = true;
       for (let i = 0; i < 4; i++) { const L = LEGS[i]; hooves[i].copy(HOOF).applyMatrix4(bones[L[L.length - 1]].matrixWorld); }
       hand.set(0, 0, 0.05).applyMatrix4(bones[B.ahR].matrixWorld);
       loop.visible = m.lasso > 0.3; if (loop.visible) { const q = t * 11; loop.position.copy(hand); group.worldToLocal(loop.position); loop.position.y += 0.5; loop.position.x += Math.sin(q) * 0.35; loop.position.z += Math.cos(q) * 0.35; loop.rotation.set(Math.PI / 2 + Math.sin(q) * 0.25, Math.cos(q) * 0.25, 0); loop.scale.setScalar(m.lasso * 1.15); }
       if (trailId) { trail.position.y = 0.72 + Math.sin(t * 9) * 0.07; trail.position.x = Math.sin(t * 3.1) * 0.12; trail.rotation.y += dt * 2.4; }
     },
     freeze(ph) { m.ph = ph; api.animate(m.last, 1e-6); }, // bench only: hold one point of the stride
-    dispose() { mat.dispose(); mesh.skeleton.dispose(); loop.geometry.dispose(); loop.material.dispose(); group.removeFromParent(); },
+    dispose() { cloak.g.dispose(); cloak.mat.dispose(); mat.dispose(); mesh.skeleton.dispose(); loop.geometry.dispose(); loop.material.dispose(); group.removeFromParent(); },
   };
   return api;
 }
