@@ -87,7 +87,7 @@ ${opt.tag ? `<div class="v-tag">${portrait(rider.look)}<b>${esc(rider.name)}</b>
 <div class="v-wrong">Wrong way! Turn around</div>
 ${['left', 'mid', 'right'].map((k) => `<div class="v-warn ${k}"><i></i><b></b><span></span></div>`).join('')}<div class="v-ahead"><i></i><span></span></div>
 <div class="v-slide"><div class="bar"><u><i></i></u><u><i></i></u><u><i></i></u></div><span></span></div>
-<div class="v-chain"></div><div class="v-kick"><span>${keys ? `Tap ${esc(keys.spur)} to kick` : 'Kick'}</span><u><i></i></u><u><i></i></u><u><i></i></u></div><div class="v-tap"><b>${keys ? `Tap ${esc(keys.spur)} to climb on!` : 'Tap to climb back on!'}</b><div><i></i></div></div>
+<div class="v-chain"></div><div class="v-kick"><span>${keys ? `Tap ${esc(keys.spur)} to kick` : 'Kick'}</span><u><i></i></u><u><i></i></u><u><i></i></u></div><div class="v-tap"><b></b><div><i></i></div></div>
 <div class="v-rev"><div class="gauge"><u></u><i></i></div><span></span></div></section>`);
     const q = (s) => this.el.querySelector(s);
     Object.assign(this, { slot: q('.slot'), got: q('.got'), qty: q('.qty'), lap: q('.lap b'), time: q('.time'), place: q('.v-place'), placeN: q('.v-place b'), placeS: q('.v-place sup'), count: q('.v-count'), banner: q('.v-banner'), call: q('.v-call'), wrong: q('.v-wrong'), tags: [...this.el.querySelectorAll('.v-warn')].map((node) => ({ node, pic: node.children[0], name: node.children[1], far: node.children[2], c: {}, until: 0 })), ahead: q('.v-ahead'), slide: q('.v-slide'), kicks: [...this.el.querySelectorAll('.v-kick i')], segs: [...this.el.querySelectorAll('.v-slide .bar i')], slideTx: q('.v-slide span'), rev: q('.v-rev'), revI: q('.gauge i'), revTx: q('.v-rev span') });
@@ -179,8 +179,8 @@ ${['left', 'mid', 'right'].map((k) => `<div class="v-warn ${k}"><i></i><b></b><s
     if (this.is('aft', r.item > 0 && BACKWARD.has(ITEMS[r.item]?.id))) this.slot.parentNode.classList.toggle('two', this.c.aft);
     if (this.is('qty', r.itemN)) this.qty.textContent = r.itemN > 1 ? r.itemN : '';
     if (this.is('trail', !!r.trail)) this.slot.classList.toggle('trailing', !!r.trail);
-    const dn = r.down > 0 && r.spinT <= 0; if (this.is('down', dn)) this.el.querySelector('.v-tap').classList.toggle('on', dn);
-    if (dn) { const f = Math.min(1, Math.round(r.grab * 30) / 30); if (this.is('grab', f)) this.el.querySelector('.v-tap i').style.transform = `scaleX(${f})`; }
+    const dn = r.down > 0 && r.spinT <= 0 ? 1 : r.lassoT > 0 ? 2 : 0; if (this.is('down', dn)) { const v = this.el.querySelector('.v-tap'), k = this.opt.keys ? ` ${this.opt.keys.spur}` : ''; v.classList.toggle('on', !!dn); if (dn) v.firstChild.textContent = dn > 1 ? `Tap${k} to reel in!` : `Tap${k} to climb back on!`; }
+    if (dn) { const f = Math.min(1, Math.round((dn > 1 ? r.reel : r.grab) * 30) / 30); if (this.is('grab', f)) this.el.querySelector('.v-tap i').style.transform = `scaleX(${f})`; }
     const kn = Math.floor(r.kick + 0.001), kk = r.down ? -1 : kn; if (this.is('kick', kk)) { const el = this.el.querySelector('.v-kick'); el.classList.toggle('off', kk < 0); el.querySelectorAll('u').forEach((u, i) => u.classList.toggle('on', i < kn)); }
     { const f = Math.round(r.kick * 20) / 20; if (this.is('kickf', f)) this.kicks.forEach((n, i) => { n.style.transform = `scaleX(${Math.max(0, Math.min(1, f - i))})`; }); }
     const ch = r.chain > 1 ? `x${r.chain}` : ''; if (this.is('chain', ch)) this.el.querySelector('.v-chain').textContent = ch;

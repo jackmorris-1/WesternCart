@@ -190,7 +190,7 @@ function setZone(z, on) {
   if (!client || !deck) return; const i = client.input;
   if (z === 'act') i.drift = on; else if (z === 'steer' || z === 'go') i.go = on; else if (z === 'brake') i.brake = on; else if (z === 'item' && on) client.press(); else if (z === 'back' && on) client.press(canBack()); else if (on && (z === 'jabL' || z === 'jabR')) client.jab(z === 'jabR' ? 1 : -1);
   deck.el.querySelector(`[data-z="${z}"]`)?.classList.toggle('down', on);
-  if (on && z === 'act') buzz(hud.down ? 12 : 8);
+  if (on && z === 'act') buzz(hud.down || hud.reel ? 14 : 8);
   if (z === 'steer' && !on) { thumbSteer = 0; nub(); }
 }
 function releaseAll() { for (const z of holds.values()) setZone(z, false); holds.clear(); for (const z of keysDown) setZone(z, false); keysDown.clear(); if (client) { client.input.drift = client.input.go = client.input.brake = client.input.held = false; client.input.steer = 0; } deck?.el.querySelectorAll('.down').forEach((e) => e.classList.remove('down')); }
@@ -257,7 +257,7 @@ const learned = get('learned', {}); let slid = 0;
 function coach() {
   const c = deck?.el.querySelector('.coach'); if (!c || deck.finish) return; const i = client.input; let t = '';
   if (hud.phase === 'race' && !hud.fin) {
-    if (hud.down) t = ''; else if (!learned.go) { if (i.go) slid += 0.25; if (slid > 1.5) learn('go'); t = me.mode === 'keys' ? 'Hold W to gallop, A and D to steer' : me.mode === 'thumb' ? 'Keep your left thumb down to gallop. Slide it to steer' : 'Keep your left thumb down to gallop. Tip to steer'; }
+    if (hud.down || hud.reel) t = ''; else if (!learned.go) { if (i.go) slid += 0.25; if (slid > 1.5) learn('go'); t = me.mode === 'keys' ? 'Hold W to gallop, A and D to steer' : me.mode === 'thumb' ? 'Keep your left thumb down to gallop. Slide it to steer' : 'Keep your left thumb down to gallop. Tip to steer'; }
     else if (!learned.item && hud.item && !(!learned.back && canBack())) t = me.mode === 'keys' ? 'Press E to use your item' : 'Swipe up on the right to use your item';
     else if (!learned.back && canBack()) { deck.taught = true; t = me.mode === 'keys' ? 'Press E to throw ahead, F to throw behind' : 'Swipe up to throw ahead, down to throw behind'; }
     else if (!learned.slide) t = hud.level > 1 ? 'Now let go for a burst' : i.drift ? 'Keep holding and steer into the bend' : me.mode === 'keys' ? 'In a bend, hold Space and steer' : 'In a bend, hold your right thumb and steer';
@@ -292,7 +292,7 @@ function drawHud(was = {}) {
   if (!deck) return; drawWarn(); const $ = (s) => deck.el.querySelector(s), it = ITEMS[hud.item || 0], item = $('.held');
   if (hud.place && hud.place !== deck.lastPlace) { const p = placeEl(hud.place); if (deck.lastPlace > hud.place) p.classList.add('up'); $('.place').replaceWith(p); deck.lastPlace = hud.place; }
   $('.place').style.visibility = hud.place ? '' : 'hidden'; $('.lap').textContent = hud.lap ? (hud.lap === hud.laps ? 'Last lap' : `Lap ${hud.lap} of ${hud.laps}`) : 'Get set';
-  deck.el.dataset.level = hud.level || 0; deck.el.classList.toggle('dragged', !!hud.down); $('.grab u').style.transform = `scaleX(${hud.grab || 0})`; { const v = hud.down ? me.mode === 'keys' ? 'Tap tap tap Space' : 'Tap tap tap' : hud.level > 2 ? 'Let go!' : hud.chain > 1 ? `Chain x${hud.chain}` : 'Hold to drift'; if (v + hud.kick !== deck.verb) { deck.verb = v + hud.kick; $('.verb b').textContent = v; $('.verb small').textContent = hud.down ? 'to climb back on' : hud.level > 2 ? 'Too long and you lose it' : `Tap to kick ${'●'.repeat(hud.kick || 0)}${'○'.repeat(Math.max(0, 3 - (hud.kick || 0)))}`; } } const key = `${hud.item}|${hud.itemN}|${!!hud.rolling}|${hud.trail}`; if (key === deck.itemKey) return; deck.itemKey = key;
+  deck.el.dataset.level = hud.level || 0; deck.el.classList.toggle('dragged', !!hud.down || !!hud.reel); $('.grab u').style.transform = `scaleX(${hud.grab || 0})`; { const v = hud.down || hud.reel ? me.mode === 'keys' ? 'Tap tap tap Space' : 'Tap tap tap' : hud.level > 2 ? 'Let go!' : hud.chain > 1 ? `Chain x${hud.chain}` : 'Hold to drift'; const vk = v + hud.kick + !!hud.reel; if (vk !== deck.verb) { deck.verb = vk; $('.verb b').textContent = v; $('.verb small').textContent = hud.down ? 'to climb back on' : hud.reel ? 'to reel yourself in' : hud.level > 2 ? 'Too long and you lose it' : `Tap to kick ${'●'.repeat(hud.kick || 0)}${'○'.repeat(Math.max(0, 3 - (hud.kick || 0)))}`; } } const key = `${hud.item}|${hud.itemN}|${!!hud.rolling}|${hud.trail}`; if (key === deck.itemKey) return; deck.itemKey = key;
   item.classList.toggle('ready', !!it && !hud.rolling); item.classList.toggle('both', canBack()); item.classList.toggle('empty', !it && !hud.rolling); item.classList.toggle('rolling', !!hud.rolling);
   const face = it || (hud.rolling ? ITEMS[1 + (rollI = (rollI + 3) % (ITEMS.length - 1))] : null); $('.held i').innerHTML = icon(face?.id || 'crate'); $('.held b').textContent = hud.rolling ? 'Wait for it' : it ? it.name : 'No item'; $('.held small').textContent = hud.rolling ? '' : it ? canBack() ? me.mode === 'keys' ? 'E ahead, F behind' : '' : me.mode === 'keys' ? 'Press E' : '' : 'Ride through a crate';
   if (it && it !== ITEMS[was.item || 0]) { item.classList.remove('got'); void item.offsetWidth; item.classList.add('got'); buzz([12, 40, 24]); }

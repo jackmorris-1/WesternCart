@@ -266,10 +266,13 @@ const STARS = ['#ffd84a', '#fff3b0', '#ff9d2e', '#7fe3ff'].map(rgb), PARTY = ['#
 export class Lens {
   constructor() {
     this.rt = null; this.scene = new THREE.Scene(); this.cam = new THREE.Camera();
-    this.mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tex: { value: null }, amt: { value: 0 }, c: { value: new THREE.Vector2(0.5, 0.56) }, asp: { value: 1.6 }, seed: { value: 0 }, dep: { value: null }, px: { value: new THREE.Vector2() }, near: { value: 0.25 }, far: { value: 2600 }, cell: { value: 5 }, ink: { value: 1.4 }, imp: { value: new THREE.Vector4(0, 0, 9, 0) }, duo: { value: 0 }, icol: { value: new THREE.Color('#fff') } }, vertexShader: 'varying vec2 uv0; void main(){ uv0=position.xy+0.5; gl_Position=vec4(position.xy*2.0,0.0,1.0); }',
-      fragmentShader: `varying vec2 uv0; uniform sampler2D tex; uniform vec2 c; uniform float amt,asp,seed,near,far,cell,ink; uniform sampler2D dep; uniform vec2 px; uniform vec4 imp; uniform float duo; uniform vec3 icol; // imp: centre, age, strength of a blow
+    this.mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tex: { value: null }, amt: { value: 0 }, c: { value: new THREE.Vector2(0.5, 0.56) }, asp: { value: 1.6 }, seed: { value: 0 }, dep: { value: null }, px: { value: new THREE.Vector2() }, near: { value: 0.25 }, far: { value: 2600 }, cell: { value: 5 }, ink: { value: 1.4 }, imp: { value: new THREE.Vector4(0, 0, 9, 0) }, duo: { value: 0 }, icol: { value: new THREE.Color('#fff') }, tear: { value: 0 } }, vertexShader: 'varying vec2 uv0; void main(){ uv0=position.xy+0.5; gl_Position=vec4(position.xy*2.0,0.0,1.0); }',
+      fragmentShader: `varying vec2 uv0; uniform sampler2D tex; uniform vec2 c; uniform float amt,asp,seed,near,far,cell,ink; uniform sampler2D dep; uniform vec2 px; uniform vec4 imp; uniform float duo,tear; uniform vec3 icol; // imp: centre, age, strength of a blow
         float z(vec2 q){ float d=texture2D(dep,q).x; return min(700.0, near*far/(far-d*(far-near))); }
-        void main(){ vec2 u=uv0; float band=0.0; if(imp.z<0.45&&imp.w>0.0){ vec2 e=(uv0-imp.xy)*vec2(asp,1.0); float rr=length(e), R=imp.z*3.4+0.04; band=exp(-pow((rr-R)/0.085,2.0))*imp.w*(1.0-imp.z/0.45); u-=normalize(e+1e-5)/vec2(asp,1.0)*band*0.075; }
+        float hs(float n){ return fract(sin(n*91.345)*47453.5); }
+        void main(){ vec2 u=uv0; float band=0.0, tk=floor(seed*14.0); // the glitch is redrawn fourteen times a second, not every frame
+          if(tear>0.01){ float row=floor(uv0.y*(9.0+hs(tk)*16.0)), h=hs(row+tk*3.1); u.x+=step(1.0-tear*0.42,h)*(hs(row*7.0+tk)-0.5)*0.13*tear; }
+          if( imp.z<0.45&&imp.w>0.0){ vec2 e=(uv0-imp.xy)*vec2(asp,1.0); float rr=length(e), R=imp.z*3.4+0.04; band=exp(-pow((rr-R)/0.085,2.0))*imp.w*(1.0-imp.z/0.45); u-=normalize(e+1e-5)/vec2(asp,1.0)*band*0.075; }
           vec2 d=u-c; float r=length(d*vec2(asp*0.62,0.8)), m=smoothstep(0.2,0.62,r)*amt; vec3 col=vec3(0.0);
           if(m<0.002){ col=texture2D(tex,u).rgb; if(band>0.02){ vec2 sp=d*band*0.09; col.r=texture2D(tex,u+sp).r; col.b=texture2D(tex,u-sp).b; } } else { float j=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233))+seed)*43758.5453); for(int i=0;i<12;i++){ float k=(float(i)+j)/12.0-0.35; col+=min(texture2D(tex,u-d*k*m).rgb,vec3(6.0)); } col/=12.0; }
           vec2 q=(u-0.5)*2.0; col*=1.0-0.26*smoothstep(0.55,1.5,length(q)); gl_FragColor=vec4(col,1.0);
@@ -280,6 +283,10 @@ export class Lens {
           vec2 g=mat2(0.8,0.6,-0.6,0.8)*gl_FragCoord.xy/cell; float dotr=length(fract(g)-0.5), want=0.5*smoothstep(0.42,0.04,l); k=mix(k,k*0.5,(1.0-smoothstep(want-0.1,want+0.1,dotr))*step(0.02,want)); // dots in the shadows
           float d0=z(u); vec2 o=px*ink; float a=z(u+vec2(o.x,0.0)),b=z(u-vec2(o.x,0.0)),c2=z(u+vec2(0.0,o.y)),e=z(u-vec2(0.0,o.y));
           float ed=max(abs(a+b-2.0*d0),abs(c2+e-2.0*d0))/d0; float line=smoothstep(0.035,0.09,ed)*(1.0-smoothstep(180.0,420.0,min(d0,min(min(a,b),min(c2,e))))); k=mix(k,vec3(0.06,0.02,0.05),line*0.95);
+          if(tear>0.01){ // colours come off the drawing like a badly lined up print, and dots of the attacker's colour spread from the blow
+            vec2 sp=vec2(0.0065,-0.0035)*tear; vec3 A=texture2D(tex,u+sp).rgb, B=texture2D(tex,u-sp).rgb; float la=clamp(dot(A,vec3(0.4)),0.0,1.0), lb=clamp(dot(B,vec3(0.4)),0.0,1.0), l0=dot(k,vec3(0.3,0.59,0.11)); k.r+=(la-l0)*0.62*tear; k.gb+=(lb-l0)*0.55*tear; k=clamp(k,0.0,1.0);
+            float away=length((uv0-imp.xy)*vec2(asp,1.0)), sz=clamp(tear*1.15-away*0.85,0.0,0.62); vec2 g2=mat2(0.94,0.34,-0.34,0.94)*gl_FragCoord.xy/(cell*2.6); float dd=length(fract(g2)-0.5); vec3 pc=pow(icol,vec3(0.4545)); k=mix(k,mix(k*pc*1.5,pc,0.45),(1.0-smoothstep(sz-0.06,sz+0.06,dd))*step(0.03,sz)*0.85);
+            vec2 e2=(uv0-imp.xy)*vec2(asp,1.0); float an=atan(e2.y,e2.x)*22.0, w=hs(floor(an)+tk), f=abs(fract(an)-0.5); float ray=step(0.62,w)*step(f,0.05+0.3*w*smoothstep(0.25,1.0,away))*smoothstep(0.34+w*0.2,0.5+w*0.2,away)*step(0.35,tear); k=mix(k,w>0.85?vec3(1.0,0.96,0.86):vec3(0.05,0.015,0.05),ray*0.8); }
           if(duo>0.0){ float hz=dot(k,vec3(0.3,0.59,0.11)); vec3 two=mix(vec3(1.0,0.96,0.85),mix(icol*0.55,vec3(0.05,0.0,0.05),step(0.3,1.0-hz)*0.75),smoothstep(0.36,0.4,hz)); two=mix(two,icol,line); k=mix(k,two,duo); } // the impact frame: one beat of ink and one colour
           gl_FragColor=vec4(k,1.0);
         }` });

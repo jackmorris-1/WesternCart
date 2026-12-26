@@ -7,7 +7,7 @@ export const ITEMS = [
   { id: 'tumbleweed', name: 'Tumbleweed', hint: 'Bounces down the trail' },
   { id: 'snake', name: 'Rattlesnake', hint: 'Drop it behind you' },
   { id: 'dynamite', name: 'Dynamite', hint: 'Lob it up the trail' },
-  { id: 'lasso', name: 'Lasso', hint: 'Reel in the rider ahead' },
+  { id: 'lasso', name: 'Lasso', hint: 'Rope them, then tap to haul yourself past' },
   { id: 'star', name: "Sheriff's Star", hint: 'Fast and untouchable' },
   { id: 'devil', name: 'Dust Devil', hint: 'Hunts down first place' },
   { id: 'train', name: 'Iron Horse', hint: 'Dead last only. Flattens everyone' },
@@ -38,8 +38,9 @@ const W = {
   saddle:     [0,     4,    10,  18,  22],
   train:      [0,     0,    0,   0,   46], // dead last only, see trainOk in world.js
 };
-export function pickItem(place, count, rand, block = {}) {
-  const f = count < 2 ? 0.4 : (place - 1) / (count - 1), q = f * 4, a = Math.min(3, Math.floor(q)), t = q - a;
+// far: 0 = right on somebody's tail, 1 = properly left behind. Being last but close gets you a scrap; being last and lost gets you the big stuff.
+export function pickItem(place, count, rand, block = {}, far = 1) {
+  const f = count < 2 ? 0.4 : ((place - 1) / (count - 1)) * (0.82 + 0.18 * far), q = f * 4, a = Math.min(3, Math.floor(q)), t = q - a;
   let total = 0; const list = [];
   for (const k in W) { if (block[k]) continue; const w = W[k][a] * (1 - t) + W[k][a + 1] * t; if (w > 0) { total += w; list.push([k, w]); } }
   let r = rand() * total;

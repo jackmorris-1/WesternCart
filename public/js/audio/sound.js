@@ -230,6 +230,9 @@ export class Sound {
       case 'boost': { const lv = e.lv || 1; if (e.k === 'slide') { P('whoosh', 0.6 + lv * 0.18, 0.85 + lv * 0.12); P('whip', 0.25 + lv * 0.2, 1.1); if (lv === 3) P('neigh', 0.4, 1.15, 0.08); } else if (e.k === 'start') { P('whoosh', 1.1, 0.9); P('neigh', 0.7, 1.1); } else if (e.k === 'carrot') { P('crunch', 1); P('whoosh', 1, 1, 0.07); } else if (e.k === 'sling') { P('whip', 0.9); P('whoosh', 0.9, 1.15, 0.12); } else if (e.k === 'trick') { P('whoosh', 0.8, 1.15); P('ding', 0.5, 0.85); } else if (e.k === 'clear') P('whoosh', 0.45, 1.35); else if (e.k === 'saddle') { /* the item itself roars */ } else if (e.k === 'draft') { P('gust', 1); P('whoosh', 0.5, 1.2, 0.1); } else P('whoosh', 0.8, 1.05); break; }
       case 'charge': this.play('spark', g * (0.7 + e.lv * 0.2), [1, 0.89, 1.19, 1.5][e.lv] || 1); break;
       case 'hop': P('hop'); break;
+      case 'reel': this.play('tick', g * 0.9, 0.8 + e.p * 0.09); P('gust', 0.25 + e.p * 0.05, 0.9 + e.p * 0.07); break; // the ratchet climbs as you haul in
+      case 'rip': P('whip', 0.9, 0.8); P('gust', 1.2, e.k === 'ramp' ? 1.1 : 0.8); break;
+      case 'stomp': P('land', 1.3, 0.7); P('blast', 0.35, 1.3); break;
       case 'jump': P('jump'); break;
       case 'land': P('land'); break;
       case 'trick': if (g > 0.4) { [79, 83, 86, 91].forEach((m, k) => this.note('nylon', m, 0.2 * g, k * 0.045, 0.12)); } P('gust', 0.6, 1.3); break;
