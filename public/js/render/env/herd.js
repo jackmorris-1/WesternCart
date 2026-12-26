@@ -1,10 +1,157 @@
-import { C, shade } from './geo.js';
+// The Last Herd: eight giants walking, with the trail over their backs. The trail and the backs stay still.
+// The land rolls away underneath, the legs stride, the flanks breathe, the eyes blink, and whatever is loose slides when the herd leans.
+import * as THREE from 'three';
+import { C, shade, mixc, mat, Mesher } from './geo.js';
+import { clamp, lerp, smooth, quad2 } from './big.js';
+import { rng } from '../../shared/track.js';
+import { inked } from './ink.js';
+import { graffiti } from './graffiti.js';
+import { moons, ranges, rays, cloudsea, stars } from './skyworks.js';
+import { slid, lean } from '../../shared/courses/herd.js';
+
 export const theme = {
-  top: '#6fc3bf', mid: '#ffc49a', horizon: '#ff7a5c', sunColor: '#fff1d6', cloud: '#e8a0a0', cloudLit: '#fff1d6', sunDir: [0.5, 0.2, 0.84], sunSize: 0.09, cloudAmt: 0.5, cloudStretch: [0.5, 2],
-  fog: ['#ffb890', 160, 1500], light: ['#ffe0b8', 3.7], hemi: ['#c8f0ea', '#a86a80', 2.2], exposure: 1.08, night: false,
-  ground: '#ff9a6a', ground2: '#ffb888', road: '#fff1d6', road2: '#e8b890', scrub: '#c86a6a', strata: ['#ff7a5c', '#ffc49a', '#8a5a8c', '#fff1d6', '#6fc3bf', '#3a1f4a'],
-  sage: ['#6fc3bf'], grass: ['#ffd070'], cactus: ['#6fc3bf'], rock: ['#8a5a8c', '#a8708c', '#6a4078'], stone: '#fff1d6', wood: ['#8a5a8c', '#a87098', '#5a3a68'], paint: '#fff1d6', accent: '#ff5a4a', dust: '#ffd8b0', dust2: '#d88a78', cactusRate: 0.4, tree: 0, amp: 6,
+  top: '#35b8b4', mid: '#ffc08a', horizon: '#ff7a5c', sunColor: '#fff1d6', cloud: '#e88aa8', cloudLit: '#fff1d6', sunDir: [0.5, 0.3, 0.84], sunSize: 0.07, cloudAmt: 0.4, cloudStretch: [0.5, 2],
+  fog: ['#ffb08a', 260, 1700], light: ['#ffe4c0', 3.4], hemi: ['#c8f0ea', '#a8508a', 2], exposure: 1.02, night: false,
+  ground: '#8a5a8c', ground2: '#a86a98', road: '#fff1d6', road2: '#f0c090', scrub: '#5a3a78', strata: ['#ff7a5c', '#ffc49a', '#8a5a8c', '#fff1d6', '#6fc3bf', '#3a1f4a'],
+  sage: ['#2fb8a8'], grass: ['#ffd070'], cactus: ['#2fb8a8'], rock: ['#8a5a8c', '#a8708c', '#6a4078'], stone: '#fff1d6', wood: ['#7a3f8c', '#a8508a', '#4a2a68'], paint: '#fff1d6', accent: '#ff5a4a', dust: '#ffd8b0', dust2: '#d88a78', cactusRate: 0, tree: 0, amp: 6,
 };
-// M props, Gl glowing, Rk rock, Far distant. Push { object, update(time, camera, world) {} } on to live for anything that moves.
-function build({ M, Gl, Rk, Far, track, th, land, T, hi, r, live }) { return { live }; }
-export const big = { build };
+
+const FLOOR = -32, PACE = 9, STRIDE = 4.6; // desert floor, how fast the herd walks (m/s), seconds a step takes
+const INK = C('#2a1238'), BONE = C('#fff1d6'), GOLD = C('#ffc21e'), CORAL = C('#ff5f48'), TEAL = C('#1fa8a4'), MINT = C('#7ae0cc'), PLUM = C('#6a2f8c'), PEACH = C('#ffb070'), PINK = C('#f0468a'), BLUE = C('#2f5fd0');
+// One beast each: middle x, tail z, nose z, half width, height of its back, how thick, colours and pattern.
+const BEASTS = [
+  { x: -1, z0: -262, z1: 22, w: 47, top: 41, c: [PLUM, CORAL, GOLD], pat: 0 }, // Tailtown
+  { x: -16, z0: 36, z1: 160, w: 50, top: 41, c: [TEAL, BONE, PLUM], pat: 1 },
+  { x: 24, z0: 180, z1: 350, w: 46, top: 45, c: [CORAL, PLUM, PEACH], pat: 2 }, // the Long Back
+  { x: -20, z0: 358, z1: 486, w: 64, top: 60, c: [BLUE, PEACH, BONE], pat: 3 }, // the leader
+  { x: -64, z0: 266, z1: 372, w: 33, top: 37, c: [PINK, BONE, PLUM], pat: 1 },
+  { x: -132, z0: 196, z1: 284, w: 62, top: 36, c: [PLUM, MINT, CORAL], pat: 2 },
+  { x: -135, z0: -92, z1: 166, w: 47, top: 36, c: [TEAL, CORAL, GOLD], pat: 0 },
+  { x: -112, z0: -262, z1: -104, w: 56, top: 38, c: [PEACH, PINK, PLUM], pat: 3 }, // the Cargo Deck
+];
+const HEADS = [ // [x, y, z, turn, size, whose colour, shoulder it grows from]
+  [78, 34, 62, 0.5, 1, 0, [38, 22, 0]], [96, 40, 372, 0.35, 0.95, 2, [58, 26, 318]], [-20, 70, 556, 0, 1.9, 3, [-20, 34, 462]], [-226, 30, 236, -0.5, 0.95, 5, [-180, 20, 262]], [-214, 30, 150, -0.35, 0.9, 6, [-168, 18, 118]], [-206, 32, -92, -0.45, 1, 7, [-158, 20, -128]],
+];
+
+export const land = () => () => FLOOR - 26; // the real floor is the rolling one below, this just stays out of its way
+
+const PAT = [ // which of the three colours, from how far along (m) and how far across (m)
+  (a, b) => { const q = (a + Math.abs(b) * 0.8) % 34; return q < 11 ? 1 : q < 15 ? 2 : 0; }, // chevrons
+  (a, b) => { const i = Math.floor(a / 24), j = Math.floor((b + 200 + (i % 2) * 12) / 24), u = a - i * 24 - 12, v = b + 200 + (i % 2) * 12 - j * 24 - 12, d = Math.hypot(u, v); return d < 5 ? 2 : d < 10 ? 1 : 0; }, // targets
+  (a, b) => { const q = (a + Math.sin(b * 0.09) * 9 + 90) % 26; return q < 8 ? 1 : q < 10 ? 2 : 0; }, // tiger
+  (a, b) => { const u = ((a + b) / 21) % 1, v = ((a - b + 420) / 21) % 1; return Math.abs(u) < 0.2 || v < 0.2 ? 1 : Math.abs(u - 0.6) + Math.abs(v - 0.6) < 0.26 ? 2 : 0; }, // diamonds
+];
+
+function build({ M, Gl, track, th, T, hi, r, people, live: _ }) {
+  const N = track.N, live = [], ds = track.ds, way = track.ways[1], k = track.def.marks, L = track.length;
+  // ---- How high a back may stand: under the trail, close beside it, and free to swell once it's clear.
+  const back = (x, z, y) => {
+    let best = 1e9, by = 0, cap = 1e9;
+    for (let i = 0; i < N; i += 2) { const dx = x - track.x[i], dz = z - track.z[i], d2 = dx * dx + dz * dz; if (d2 > 4900) continue; const lat = -dx * track.tz[i] + dz * track.tx[i], W = track.hw[i] + 4, g = Math.sqrt(d2) - W; if (track.gap[i]) { if (g < 6) cap = Math.min(cap, track.y[i] > 41 || track.y[i] < 39 ? 30 : 33); continue; } const t = track.y[i] + track.bank[i] * clamp(lat, -W, W) - 1.2; cap = Math.min(cap, t + Math.max(0, g - 4) * 0.5); if (g < best) { best = g; by = t; } }
+    if (best < 60) y = Math.max(y, by - Math.max(0, best - 3) * 0.8);
+    for (let i = 0; i < N; i += 2) if (way.has(i * ds) && Math.abs(way.y[i] - track.y[i]) > 3) { const g = Math.hypot(x - way.x[i], z - way.z[i]) - way.hw[i] - 4; if (g < 14) cap = Math.min(cap, way.y[i] - 1.6 + Math.max(0, g) * 0.8); }
+    return Math.min(y, cap);
+  };
+  // ---- Bodies. Smooth hide with the pattern grown into it. `puff` is how far each spot moves when the beast breathes: nothing on top.
+  const P = [], Co = [], Pf = [], over = (x, z, m = 0) => BEASTS.some((b) => x > b.x - b.w + m && x < b.x + b.w - m && z > b.z0 + m && z < b.z1 - m), tops = [];
+  BEASTS.forEach((b, bi) => {
+    const len = b.z1 - b.z0, nu = Math.round(len / (hi ? 5 : 7)), nt = Math.round((b.w * 2) / (hi ? 5 : 7)), nb = 9, rows = [], pat = PAT[b.pat];
+    for (let i = 0; i <= nu; i++) { const u = i / nu, e = Math.abs(u * 2 - 1), w = b.w * (1 - e ** 7 * 0.5), z = lerp(b.z0, b.z1, u), row = [], rim = [];
+      for (let j = 0; j <= nt; j++) { const t = (j / nt) * 2 - 1, x = b.x + t * w, y = b.top - e ** 8 * 13 - (1 - Math.sqrt(Math.max(0, 1 - Math.abs(t) ** 5))) * 15 + Math.max(0, Math.cos(u * 26)) * 0.8; row.push([x, back(x, z, y), z, 0, t]); }
+      const lo = b.top - 40 + e ** 4 * 14, L0 = row[0], R0 = row[nt];
+      for (let j = 1; j < nb * 2; j++) { const a = (j / (nb * 2)) * Math.PI, cx = Math.cos(a), s = Math.sin(a), y0 = cx > 0 ? R0[1] : L0[1], bulge = 1 + 0.16 * Math.sin(Math.min(1, s * 1.4) * Math.PI); rim.push([b.x + cx * w * bulge, lerp(y0, lo, s ** 0.8), z, smooth(s * 1.6) * (1 - e ** 4), cx]); }
+      rows.push([...row, ...rim]); }
+    tops.push(rows); const n = rows[0].length;
+    const put = (v, c) => { P.push(v[0], v[1], v[2]); Co.push(...c); const q = v[3]; Pf.push((v[0] - b.x) / b.w * q * 1.5, -q * 0.7, bi * 1.3 + 0.7); };
+    for (let i = 0; i < nu; i++) for (let j = 0; j < n; j++) { const a = rows[i][j], q = rows[i][(j + 1) % n], c = rows[i + 1][(j + 1) % n], d = rows[i + 1][j], under = j > nt, mid = under ? (a[1] - b.top) : 0, across = a[0] - b.x + (under ? Math.sign(a[0] - b.x) * -mid : 0), ph = b.c[pat(a[2] - b.z0 + 400, across)], sh = under ? clamp(1.02 + mid * 0.013, 0.5, 1) : 0.92 + r() * 0.14, col = shade(ph, sh); put(a, col); put(d, col); put(q, col); put(q, col); put(d, col); put(c, col); }
+    for (const [i, fl] of [[0, 1], [nu, 0]]) { const R = rows[i], m = [b.x, b.top - 22, i ? b.z1 + 5 : b.z0 - 5, 0.4]; for (let j = 0; j < n; j++) { const a = R[j], q = R[(j + 1) % n], c = shade(b.c[j % 6 < 3 ? 0 : 1], 0.72); if (fl) { put(a, c); put(q, c); put(m, c); } else { put(q, c); put(a, c); put(m, c); } } }
+  });
+  const ink = { inkA: new THREE.Color('#fff1d6'), inkB: new THREE.Color('#ffc21e') }, clock = { value: 0 };
+  const alive = (m, key, decl, body) => { const was = m.onBeforeCompile; m.onBeforeCompile = (s, g) => { was?.call(m, s, g); s.uniforms.uT = clock; s.vertexShader = `uniform float uT;\n${decl}\n${s.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>\n${body}`); }; m.customProgramCacheKey = () => key; return m; };
+  const flat = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: false });
+  { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(Co, 3)); g.setAttribute('puff', new THREE.Float32BufferAttribute(Pf, 3)); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, alive(hi ? inked(flat(), 'rock', ink) : flat(), 'herd-hide', 'attribute vec3 puff;', 'transformed.xy += puff.xy * (.5 + .5 * sin(uT * .95 + puff.z));')); m.name = 'beasts'; m.receiveShadow = true; m.castShadow = false; live.push({ object: m, update(t) { clock.value = t; } }); }
+
+  // ---- Legs: hip to hoof, bent and lifted in the shader. The hoof stands still on the ground that's passing by, so nothing skates.
+  { const F = new Mesher(Infinity), I = mat(0, 0, 0), H = 1; // built 1 m tall, hip at 0, sole at -1
+    F.tube([[0, 0.12, 0], [0, -0.12, 0], [0, -0.3, 0], [0, -0.46, 0], [0, -0.56, 0], [0, -0.72, 0], [0, -0.86, 0], [0, -0.93, 0]], [0.3, 0.29, 0.235, 0.175, 0.19, 0.145, 0.16, 0.2], 10, (i) => (i === 3 || i === 5 ? [0.35, 0.25, 0.4] : i % 2 ? [1, 1, 1] : [0.82, 0.82, 0.88])); F.tube([[0, -0.93, 0], [0, -1, 0], [0, -1, 0]], [0.23, 0.26, 0], 10, [0.16, 0.08, 0.2]);
+    for (let q = 0; q < 5; q++) { const a = -0.9 + q * 0.45; F.tube([[Math.sin(a) * 0.2, -0.9, Math.cos(a) * 0.2], [Math.sin(a) * 0.3, -0.985, Math.cos(a) * 0.32]], [0.055, 0], 5, [1, 0.94, 0.78]); }
+    const g = F.build(null)[0].geometry, legs = []; BEASTS.forEach((b, bi) => { const n = b.z1 - b.z0 > 200 ? 4 : 3; for (let q = 0; q < n; q++) for (const sd of [-1, 1]) legs.push([b.x + sd * b.w * 0.66, b.top - 27, lerp(b.z0, b.z1, lerp(0.13, 0.87, q / (n - 1))), b, bi * 0.21 + q * 0.29 + (sd > 0 ? 0.5 : 0)]); });
+    g.setAttribute('ph', new THREE.InstancedBufferAttribute(new Float32Array(legs.map((l) => l[4])), 1)); const reach = PACE * STRIDE * 0.62;
+    const m = new THREE.InstancedMesh(g, alive(hi ? inked(flat(), 'prop', ink) : flat(), 'herd-leg', 'attribute float ph;', `{ float c = fract(uT / ${STRIDE.toFixed(2)} + ph), h = clamp(-position.y, 0., 1.), tall = length(instanceMatrix[1].xyz), deep = length(instanceMatrix[2].xyz), u = clamp((c - .62) / .38, 0., 1.), e = u * u * (3. - 2. * u);
+      float foot = c < .62 ? mix(.5, -.5, c / .62) : mix(-.5, .5, e), up = sin(u * 3.14159) * step(.62, c); // stands for .62 of the step, swings for the rest
+      transformed.z += (foot * ${reach.toFixed(2)} * h * h + sin(h * 3.14159) * (2.2 + up * 6.)) / deep; transformed.y += up * 7. * h / tall; }`), legs.length), o = new THREE.Object3D(), c = new THREE.Color();
+    legs.forEach((l, i) => { const h = l[1] - FLOOR; o.position.set(l[0], l[1], l[2]); o.scale.set(30, h, 30); o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.setRGB(...mixc(l[3].c[0], BONE, 0.12))); }); m.name = 'legs'; m.frustumCulled = false; live.push({ object: m, update() {} }); }
+
+  // ---- Heads: two horns that curl right round, a beard, a blanket of painted hide, and an eye as tall as a horse that blinks at you.
+  { const F = new Mesher(Infinity), w = [1, 1, 1], d = [0.55, 0.45, 0.62], hn = C('#ffe2a0'), hn2 = C('#ff8a4a');
+    F.tube([[0, 3, -15], [0, 3.5, -9], [0, 3, -3], [0, 0, 5], [0, -3.5, 12], [0, -5, 17], [0, -5.5, 19]], [9, 10.5, 11, 9, 6.4, 5.6, 0], 12, (i, q) => (i === 2 && q % 3 === 0 ? d : i === 4 ? [0.8, 0.7, 0.85] : w)); F.tube([[0, -7, 4], [0, -10, 9], [0, -10, 15], [0, -9.5, 17]], [5, 4.4, 3.8, 0], 9, d);
+    for (const s of [-1, 1]) { const pts = [], rad = []; for (let i = 0; i <= 22; i++) { const a = i * 0.27, R = 12.5 - i * 0.36; pts.push([s * (7 + i * 0.72), 9 + Math.sin(a) * R, -7 - Math.cos(a) * R + R * 0.4]); rad.push(i === 22 ? 0 : 3.5 * (1 - i / 24)); } F.tube(pts, rad, 9, (i) => (i % 3 === 0 ? hn2 : hn)); // horns
+      F.tube([[s * 9, 4, -9], [s * 17, 6, -12], [s * 24, 1, -13]], [2.4, 4, 0], 6, (i) => (i ? w : d)); F.tube([[s * 2.6, -3.6, 17.4], [s * 3, -3.8, 19]], [1.2, 0.9], 6, [0.1, 0.03, 0.14]);
+      const E2 = mat(s * 8.6, 4.4, 3.2, s * 1.05), ball = (R, y, z, c, sq = 1) => { for (let i = 0; i < 6; i++) for (let j = 0; j < 12; j++) { const f = (a, b) => F.v(E2, Math.sin(a) * Math.cos(b) * R, Math.sin(a) * Math.sin(b) * R * sq + y, Math.cos(a) * R * 0.75 + z), a0 = (i / 6) * 1.6, a1 = ((i + 1) / 6) * 1.6, b0 = (j / 12) * 6.283, b1 = ((j + 1) / 12) * 6.283; F.quad(f(a1, b0), f(a1, b1), f(a0, b1), f(a0, b0), c); } }; ball(4.4, 0, -0.9, INK); ball(3.7, 0, 0, C('#ffd23a')); ball(2.6, 0, 1.3, C('#ff7a2a')); ball(1.6, 0, 2.25, C('#14061c'), 1.5); ball(0.6, 1.4, 3.7, [1, 1, 1]); }
+    for (let i = 0; i < 9; i++) { const a = -1 + i * 0.25; F.tube([[Math.sin(a) * 5, -10, 8 + Math.cos(a) * 4], [Math.sin(a) * 5.6, -17, 8 + Math.cos(a) * 4.6], [Math.sin(a) * 4, -25 + Math.abs(a) * 5, 7 + Math.cos(a) * 3]], [1.7, 1.3, 0], 5, i % 2 ? BONE : C('#ffc49a')); }
+    const head = new THREE.InstancedMesh(F.build(null)[0].geometry, hi ? inked(flat(), 'prop', ink) : flat(), HEADS.length); head.name = 'heads'; head.frustumCulled = false;
+    const lg = new THREE.SphereGeometry(4.35, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2); lg.rotateX(-0.12); const lid = new THREE.InstancedMesh(lg, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), HEADS.length * 2); lid.name = 'eyelids'; lid.frustumCulled = false;
+    const o = new THREE.Object3D(), e = [-1, 1].map((s) => new THREE.Matrix4().compose(new THREE.Vector3(s * 8.6, 4.4, 3.2), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), s * 1.05), new THREE.Vector3(1, 1, 1))), q = new THREE.Matrix4(), c = new THREE.Color(); o.rotation.order = 'YXZ';
+    HEADS.forEach((h, i) => { const b = BEASTS[h[5]]; head.setColorAt(i, c.setRGB(...mixc(b.c[0], BONE, 0.1))); for (const s of [0, 1]) lid.setColorAt(i * 2 + s, c.setRGB(...shade(b.c[1], 0.9)));
+      const [x, y, z, , s0] = h, a = h[6], n = 9, pts = [], rad = [], yaw = h[3]; for (let j = 0; j <= n; j++) { const f = j / n; pts.push([lerp(a[0], x - Math.sin(yaw) * 11 * s0, f), lerp(a[1], y + 2, f) - Math.sin(f * Math.PI) * 9, lerp(a[2], z - Math.cos(yaw) * 11 * s0, f)]); rad.push(lerp(20, 9.6, f) * s0); } M.tube(pts, rad, 12, (j) => shade(b.c[[0, 1, 0, 2][j % 4]], 0.95)); });
+    live.push({ object: head, update(t) { for (let i = 0; i < HEADS.length; i++) { const h = HEADS[i], beat = t * 6.283 / STRIDE; o.position.set(h[0], h[1] + Math.sin(beat + i) * 0.9 * h[4], h[2]); o.rotation.set(Math.sin(beat + i + 0.8) * 0.035, h[3] + Math.sin(t * 0.23 + i * 2) * 0.12, 0); o.scale.setScalar(h[4]); o.updateMatrix(); head.setMatrixAt(i, o.matrix); const f = (t + i * 1.9) % 5.3, shut = f < 0.7 ? Math.sin((f / 0.7) * Math.PI) : 0; for (let s = 0; s < 2; s++) { q.makeRotationX(lerp(-0.75, 1.35, shut)); q.premultiply(e[s]).premultiply(o.matrix); lid.setMatrixAt(i * 2 + s, q); } } head.instanceMatrix.needsUpdate = lid.instanceMatrix.needsUpdate = true; } }, { object: lid, update() {} }); }
+
+  // ---- The Horn itself, up through the middle of the long bend, ringed and painted.
+  const G = graffiti(['goat', 'howl', 'hooves', 'hold', 'nobrakes', 'sendit', 'yeehaw', 'regret', 'moon', 'crown', 'skull']); { let x = 0, z = 0, n = 0; for (let i = Math.round((k.neck * L) / ds); i < Math.round((k.jump * L) / ds); i++) { x += track.x[i]; z += track.z[i]; n++; } x /= n; z /= n; const pts = [], rad = []; for (let i = 0; i <= 26; i++) { const f = i / 26; pts.push([x + Math.sin(f * 4.4) * 13 * f, 42 + f * 88, z - Math.cos(f * 4.4) * 13 * f + 6 * f]); rad.push(i === 26 ? 0 : 13.5 * (1 - f) ** 0.72 + (i % 3 === 0 ? 0.9 : 0)); } M.tube(pts, rad, 14, (i) => (i % 6 === 0 ? CORAL : i % 3 === 0 ? GOLD : shade(BONE, 0.92 + (i % 2) * 0.08)));
+    for (const [id, a0, y0, h] of [['howl', 0.2, 60, 9], ['goat', 2.3, 59, 9], ['hooves', 4.3, 61, 9]]) G.strip(id, (u, v) => { const y = y0 + v * h, f = (y - 42) / 88, a = a0 - u * 1.7, R = 13.5 * (1 - f) ** 0.72 + 1.5; return [x + Math.sin(f * 4.4) * 13 * f + Math.sin(a) * R, y, z - Math.cos(f * 4.4) * 13 * f + 6 * f + Math.cos(a) * R]; }, 12, 3); }
+
+  // ---- Along the trail: ropes and planks where it leaves a back, posts with lanterns everywhere, bags and bundles.
+  const wood = th.wood.map((q) => C(q)), rope = C('#ffe0a0'), at = (R, s, d, y = 0) => { const o = R.at(s, {}); return [o.x - o.tz * d, o.y + o.bank * clamp(d, -o.wallL, o.wallR) + y, o.z + o.tx * d]; }, clear = (x, z, m) => { for (const R of track.ways) for (let i = 0; i < N; i += 3) { if (R.id && !R.has(i * ds)) continue; if (Math.hypot(R.x[i] - x, R.z[i] - z) < R.hw[i] + m) return false; } return true; };
+  const planks = (R, s0, s1) => { for (let s = s0; s < s1; s += 4) { const o = R.at(s, {}); if (R.gap[o.i] || R.gap[(o.i + 2) % N]) continue; const deep = R.id ? Math.abs(o.y - track.at(s, {}).y) > 3 : !over(o.x, o.z, 2); if (!deep) continue; const W = o.hw + (R.id ? 2.6 : 4.4); M.beam(at(R, s, -W, -2.7), at(R, s, W, -2.7), 1.1, wood[(s / 4 | 0) % 3], 0.9); for (const sg of [-1, 1]) { M.beam(at(R, s, sg * W, -2.6), at(R, s + 4, sg * W, -2.6), 0.7, wood[1]); if ((s / 4 | 0) % 3 === 0) { M.beam(at(R, s, sg * W, -2.6), at(R, s + 12, sg * (W * 0.4), -9), 0.35, rope); M.beam(at(R, s + 12, sg * (W * 0.4), -9), at(R, s + 24, sg * W, -2.6), 0.35, rope); } } } }; planks(track, 0, L);
+  { const n = way.span * L; for (let q = 0; q < n; q += 4) planks(way, (way.s0 + q) % L, (way.s0 + q) % L + 1); // the Belly Rigging hangs on long ropes from both beasts
+    for (let q = 70; q < n - 60; q += 13) for (const sg of [-1, 1]) { const s = (way.s0 + q) % L, o = way.at(s, {}), a = at(way, s, sg * (o.hw + 1.4), -2.4), b = at(way, s, sg * (o.hw + 13), 19); M.beam(a, b, 0.42, rope); Gl.box(mat(a[0], a[1] + 2.6, a[2]), 0, 0, 0, 0.7, 1, 0.7, GOLD, true); const c = at(way, s + 13, sg * (o.hw + 1.4), -2.4), d = at(way, s + 13, sg * (o.hw + 13), 19); if ((q / 13 | 0) % 2) for (let e = 1; e < 5; e++) M.beam([0, 1, 2].map((t) => lerp(a[t], b[t], e / 5)), [0, 1, 2].map((t) => lerp(c[t], d[t], e / 5)), 0.2, MINT); } }
+  // Signs for the second way: a painted gate low on its side of the fork, arrows under it.
+  { const s = way.s0 + way.in * ds + 6, o = way.at(s, {}), W = o.hw + 1.6, y = 9; for (const sg of [-1, 1]) M.beam(at(way, s, sg * W, -2), at(way, s, sg * W, y), 0.9, PINK); M.beam(at(way, s, -W, y), at(way, s, W, y), 1.1, PINK); for (let q = 0; q < 7; q++) { const d = lerp(-W + 1.5, W - 1.5, q / 6), a = at(way, s, d - 0.9, y - 0.6), b = at(way, s, d + 0.9, y - 0.6), c = at(way, s, d, y - 3.4); M.tri(a, b, c, q % 2 ? GOLD : MINT); M.tri(b, a, c, q % 2 ? GOLD : MINT); } for (let q = 0; q < 6; q++) { const u = s - 14 + q * 5, dir = Math.sign(way.open[way.at(u, {}).i] || 1) * -1; Gl.box(mat(...at(way, u, dir * (o.hw - 0.6), 0.1), way.at(u, {}).yaw), 0, 0, 0, 0.7, 0.35, 2.6, q % 2 ? GOLD : MINT); } }
+  // ---- Tailtown: crooked plank houses, shutters, chimneys, a line of washing over the street.
+  const house = (m, w, d, h, a, b) => { M.box(m, 0, -5, 0, w, h + 5, d, a); for (let i = 0; i < 3; i++) M.box(m, 0, h * (0.2 + i * 0.3), d / 2 + 0.05, w * 1.01, 0.35, 0.2, b); const R = [[-w / 2 - 1, h, d / 2 + 1.4], [w / 2 + 1, h, d / 2 + 1.4], [w / 2 + 1, h, -d / 2 - 1], [-w / 2 - 1, h, -d / 2 - 1], [0, h + w * 0.55, d / 2 + 1.4], [0, h + w * 0.55, -d / 2 - 1]].map((v) => M.v(m, ...v)); quad2(M, R[0], R[4], R[5], R[3], b); quad2(M, R[4], R[1], R[2], R[5], shade(b, 0.8)); M.tri(R[0], R[1], R[4], shade(a, 1.15)); M.tri(R[2], R[3], R[5], a); M.box(m, 0, 0, d / 2, 2.2, 3.6, 0.3, INK); for (const x of [-w * 0.3, w * 0.3]) { Gl.box(m, x, h * 0.55, d / 2 + 0.1, 1.7, 2, 0.2, C('#ffd76a')); M.box(m, x, h * 0.55 - 0.4, d / 2 + 0.2, 2.4, 0.35, 0.5, b); } M.box(m, w * 0.28, h, -d * 0.2, 1.5, w * 0.7, 1.5, INK); };
+  const PAINT = [[CORAL, PLUM], [TEAL, GOLD], [GOLD, PINK], [PINK, BLUE], [MINT, CORAL], [BLUE, PEACH]]; let hn = 0;
+  for (let s = -62; s < 132; s += 14.5) for (const sg of [-1, 1]) { const o = track.at(s, {}), D = o.hw + 12.5, x = o.x - o.tz * sg * D, z = o.z + o.tx * sg * D; if (!clear(x, z, 9) || !over(x, z, 5)) continue; const [a, b] = PAINT[hn++ % 6]; house(mat(x, back(x, z, 40), z, o.yaw + sg * Math.PI / 2 * 1 + Math.PI * 0 + (r() - 0.5) * 0.14), 9 + r() * 3, 8.5, 7 + r() * 6, a, b); people.push({ s: ((s + 6) % L + L) % L, d: sg * (o.hw + 2.4 + r()) }, { s: ((s + 8) % L + L) % L, d: sg * (o.hw + 2.6 + r()) }); }
+  for (const s of [34, 74, 112]) { const o = track.at(s, {}), a = at(track, s, -o.hw - 9, 11), b = at(track, s, o.hw + 9, 11); let p = a; for (let i = 1; i <= 12; i++) { const f = i / 12, q = [lerp(a[0], b[0], f), 51 - Math.sin(f * Math.PI) * 2.2, lerp(a[2], b[2], f)]; M.beam(p, q, 0.12, rope); if (i < 12) { const c = [PINK, MINT, GOLD, BLUE, CORAL][i % 5], h = 1.6 + (i % 3) * 0.5; quad2(M, [q[0] - 0.9, q[1] - h, q[2]], [q[0] + 0.9, q[1] - h, q[2]], [q[0] + 0.9, q[1], q[2]], [q[0] - 0.9, q[1], q[2]], c); } p = q; } }
+  // Bags, tents and bundles tied down on every other back.
+  for (let i = 0, n = 0; i < 900 && n < (hi ? 90 : 45); i++) { const b = BEASTS[1 + Math.floor(r() * 7)], x = b.x + (r() * 2 - 1) * (b.w - 9), z = lerp(b.z0 + 9, b.z1 - 9, r()); if (!clear(x, z, 9.5)) continue; const y = back(x, z, b.top) - 0.4; if (y < 30) continue; n++; const m = mat(x, y, z, r() * 6.3, 1 + r() * 0.5), [a, c] = PAINT[n % 6]; if (n % 3) { M.box(m, 0, -1.5, 0, 5, 4.6, 3.6, a); M.box(m, 0, -1.4, 0, 5.2, 4.7, 0.6, c); M.box(m, 1.5, 3.1, 0, 0.5, 0.5, 3.8, c); if (n % 2) M.box(m, -0.4, 3.1, 0.2, 3, 2.2, 2.6, c); } else for (let q = 0; q < 6; q++) { const A = (q / 6) * 6.283, B = ((q + 1) / 6) * 6.283; M.tri(M.v(m, Math.cos(B) * 4, -1, Math.sin(B) * 4), M.v(m, Math.cos(A) * 4, -1, Math.sin(A) * 4), M.v(m, 0, 7, 0), q % 2 ? a : c); } }
+  // The leader's tail, up and over the road: the end of it is the one that swings.
+  { const h = track.hazards.find((q) => q.look === 'tail'), o = track.at(h.s, {}), sg = 1, B = at(track, h.s, sg * (o.hw + 16), -9), top = [o.x, o.y + 14.8, o.z], pts = [], rad = []; for (let i = 0; i <= 10; i++) { const f = i / 10; pts.push([lerp(B[0], top[0], f * f * (1.6 - 0.6 * f)), lerp(B[1], top[1], Math.sin(f * Math.PI / 2)) + Math.sin(f * Math.PI) * 5, lerp(B[2], top[2], f * f * (1.6 - 0.6 * f))]); rad.push(lerp(3.6, 1.1, f)); } M.tube(pts, rad, 9, (i) => (i % 2 ? CORAL : C('#5a2a7a'))); }
+  // ---- Lanterns on every post hang straight down while the herd leans, and the loose cargo slides. The easiest way to see the tip.
+  { const spots = [], F = new Mesher(Infinity), I = mat(0, 0, 0); for (let s = 8, n = 0; s < L; s += 22, n++) { const o = track.at(s, {}), sg = n % 2 ? 1 : -1; if (track.gap[o.i] || track.open[o.i]) continue; const d = sg * (o.hw + 3.4), a = at(track, s, d, -1), b = at(track, s, d, 7.6), c = at(track, s, d - sg * 2.8, 7.8); M.beam(a, b, 0.42, wood[n % 3]); M.beam(b, c, 0.32, wood[n % 3]); spots.push([...c, o.yaw, sg]); }
+    F.beam([0, 0, 0], [0, -1.5, 0], 0.09, INK); F.box(I, 0, -3.1, 0, 1.25, 1.6, 1.25, C('#ffd23a'), true); F.box(I, 0, -1.6, 0, 1.6, 0.35, 1.6, CORAL, true); F.box(I, 0, -3.35, 0, 1.6, 0.3, 1.6, CORAL, true); const m = new THREE.InstancedMesh(F.build(null)[0].geometry, new THREE.MeshBasicMaterial({ vertexColors: true }), spots.length), o = new THREE.Object3D(); o.rotation.order = 'YXZ'; m.name = 'lanterns'; m.frustumCulled = false;
+    live.push({ object: m, update(t, cam, w) { const S = w ? slid(w.rs) : 0; spots.forEach((p, i) => { o.position.set(p[0], p[1], p[2]); o.rotation.set(Math.sin(t * 1.36 + i) * 0.06, p[3], -S * 0.62 + Math.sin(t * 1.7 + i * 1.3) * 0.05); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.instanceMatrix.needsUpdate = true; } }); }
+  { const spots = [], F = new Mesher(Infinity), I = mat(0, 0, 0); F.box(I, 0, 0, 0, 2.6, 2.3, 2.6, [1, 1, 1]); for (const y of [0, 1.05, 2.1]) F.box(I, 0, y, 0, 2.75, 0.28, 2.75, INK); F.box(I, 0, 0.6, 1.3, 1, 1, 0.12, GOLD);
+    for (let s = 150, n = 0; s < L - 90; s += s > 1420 ? 11 : 27, n++) { const o = track.at(s, {}), sg = n % 2 ? 1 : -1, d = sg * (o.hw + 8.5), p = at(track, s, d); if (track.hang[o.i] || track.open[o.i] || !over(p[0], p[2], 4) || !clear(p[0], p[2], 7.4)) continue; spots.push({ o, d, h: back(p[0], p[2], o.y - 2), j: r() * 2, k: 0.85 + r() * 0.5 }); }
+    const m = new THREE.InstancedMesh(F.build(null)[0].geometry, flat(), spots.length), o = new THREE.Object3D(), c = new THREE.Color(); spots.forEach((_, i) => m.setColorAt(i, c.setRGB(...[CORAL, MINT, PINK, GOLD, BLUE][i % 5]))); m.name = 'cargo'; m.frustumCulled = false;
+    live.push({ object: m, update(t, cam, w) { const S = w ? slid(w.rs) : 0; spots.forEach((p, i) => { const d = p.d + S * 2.6; o.position.set(p.o.x - p.o.tz * d, p.h, p.o.z + p.o.tx * d); o.rotation.set(0, p.o.yaw + p.j * 0.2 + S * 0.3, 0); o.scale.setScalar(p.k); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.instanceMatrix.needsUpdate = true; } }); }
+
+  // Paint on the flanks people ride past: brands ten metres wide.
+  BEASTS.forEach((b, i) => { const ids = ['hold', 'yeehaw', 'nobrakes', 'goat', 'sendit', 'howl', 'regret', 'hooves']; for (const sg of [-1, 1]) { const w = 34, h = w / G.ratio(ids[(i + (sg > 0 ? 3 : 0)) % 8]), z = lerp(b.z0, b.z1, 0.52); if (h > 18) { const k2 = 17 / h; G.strip(ids[(i + (sg > 0 ? 3 : 0)) % 8], (u, v) => [b.x + sg * (b.w * 1.17 + 1.8), b.top - 27 + v * 17, z - sg * (u - 0.5) * w * k2], 6, 2); } else G.strip(ids[(i + (sg > 0 ? 3 : 0)) % 8], (u, v) => [b.x + sg * (b.w * 1.17 + 1.8), b.top - 24 + v * h, z - sg * (u - 0.5) * w], 6, 2); } });
+  const gm = G.build(); live.push({ object: gm, update() {}, dispose: gm.userData.dispose });
+
+  // ---- The land going by: one big sheet whose pattern rolls, and rocks, cactus and tiny wild horses rolling with it.
+  const cx = -70, cz = 100, fog = { fc: { value: new THREE.Color(th.fog[0]) }, fr: { value: new THREE.Vector2(200, 1500) } };
+  { const m = new THREE.ShaderMaterial({ uniforms: { t: clock, ...fog }, vertexShader: 'varying vec3 w; varying float z; void main(){ w=(modelMatrix*vec4(position,1.)).xyz; vec4 p=viewMatrix*vec4(w,1.); z=-p.z; gl_Position=projectionMatrix*p; }',
+      fragmentShader: `varying vec3 w; varying float z; uniform float t; uniform vec3 fc; uniform vec2 fr; float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+      void main(){ vec2 p=vec2(w.x,w.z+t*${PACE.toFixed(1)}); float a=n(p*.011)*.6+n(p*.03+7.)*.3+n(p*.09)*.1, r=fract(a*7.); vec3 c=mix(vec3(1.,.25,.1),vec3(1.,.47,.16),smoothstep(.0,.5,r)); c=mix(c,vec3(1.,.72,.36),step(.72,r)); c=mix(c,vec3(.42,.1,.36),step(.93,r)*.8); float track=smoothstep(.62,.66,n(p*vec2(.05,.004)+30.)); c=mix(c,vec3(.13,.5,.48),track*.75); c*=.86+.22*n(p*.35); gl_FragColor=vec4(mix(c,fc,smoothstep(fr.x,fr.y,z)),1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n }` });
+    const g = new THREE.PlaneGeometry(5200, 5200); g.rotateX(-Math.PI / 2); const me = new THREE.Mesh(g, m); me.position.set(cx, FLOOR, cz); me.name = 'desert'; me.frustumCulled = false; live.push({ object: me, update() {} }); }
+  const roll = (name, F, n, speed, wide, near, size, tint, hop = 0) => { const q = rng(name.length * 77), A = Array.from({ length: n }, () => { let x = 0; do x = (q() * 2 - 1) * wide; while (Math.abs(x) < near); return [cx + x, q() * 1500, size[0] + q() * size[1], q() * 6.3]; }), m = new THREE.InstancedMesh(F.build(null)[0].geometry, flat(), n), o = new THREE.Object3D(), c = new THREE.Color(); A.forEach((_, i) => m.setColorAt(i, c.set(tint[i % tint.length]))); m.name = name; m.frustumCulled = false; live.push({ object: m, update(t) { for (let i = 0; i < n; i++) { const a = A[i], z = (((a[1] - t * speed) % 1500) + 1500) % 1500, f = Math.min(1, z / 60, (1500 - z) / 60); o.position.set(a[0], FLOOR - 0.5 + (hop ? Math.abs(Math.sin(t * 7 + a[3])) * hop : 0), cz + z - 750); o.rotation.set(hop ? Math.sin(t * 7 + a[3]) * 0.16 : 0, hop ? 0 : a[3], 0); o.scale.setScalar(a[2] * f); o.updateMatrix(); m.setMatrixAt(i, o.matrix); } m.instanceMatrix.needsUpdate = true; } }); };
+  { const F = new Mesher(Infinity); F.template(T.big[0], mat(0, 0.3, 0, 0, 1, 1.5, 0.9), (v) => (v[1] > 0.3 ? [1, 1, 1] : [0.6, 0.5, 0.7])); F.template(T.big[1], mat(0.9, 0, 0.5, 1, 0.6, 0.8, 0.6), [0.8, 0.7, 0.85]); roll('boulders', F, hi ? 90 : 40, PACE, 620, 150, [4, 13], ['#8a3f8c', '#ff6a4a', '#5a3aa0', '#c8508a']); }
+  { const F = new Mesher(Infinity), g = [1, 1, 1], b = [0.2, 0.1, 0.25]; F.box(mat(0, 0, 0), 0, 1.1, 0, 0.6, 0.7, 1.7, g); F.beam([0, 1.5, 0.7], [0, 2.3, 1.3], 0.4, g); F.box(mat(0, 0, 0), 0, 2.1, 1.5, 0.35, 0.4, 0.8, g); F.beam([0, 1.7, -0.8], [0, 1, -1.5], 0.25, b); for (const [x, z] of [[-0.2, 0.7], [0.2, 0.9], [-0.2, -0.7], [0.2, -0.5]]) F.beam([x, 1.2, z], [x, 0, z * 1.5], 0.18, b); roll('wildhorses', F, hi ? 34 : 16, -5, 300, 90, [2, 0.8], ['#fff1d6', '#5a2a4a', '#ff8a4a', '#2f8a90'], 0.8); }
+  // ---- The rest of the herd, a long way off, in step.
+  { const F = new Mesher(Infinity), w = [1, 1, 1], d = [0.55, 0.45, 0.65]; F.tube([[0, 48, -60], [0, 52, -40], [0, 56, 0], [0, 52, 40], [0, 48, 58], [0, 50, 84], [0, 44, 104], [0, 40, 112]], [8, 30, 36, 30, 17, 11, 10, 0], 10, (i) => (i % 2 ? w : [0.85, 0.75, 0.95])); for (const s of [-1, 1]) { F.tube([[s * 6, 56, 88], [s * 20, 70, 84], [s * 27, 62, 98], [s * 22, 54, 104]], [4, 3.4, 2, 0], 6, [1.6, 1.4, 0.9]); for (const z of [-36, 0, 36]) F.tube([[s * 20, 40, z], [s * 21, 20, z + 5], [s * 21, 0, z + (s > 0 ? 9 : -9)]], [10, 6, 8], 7, d); }
+    const A = [[-560, -120, 1.5, '#7a3f9c'], [-700, 260, 1.9, '#c8508a'], [520, 60, 1.4, '#2f8a98'], [640, 420, 1.8, '#6a4aa8'], [380, 640, 1.2, '#e8607a'], [-420, 700, 1.4, '#3f9a98']], m = new THREE.InstancedMesh(F.build(null)[0].geometry, flat(), A.length), o = new THREE.Object3D(), c = new THREE.Color(); A.forEach((a, i) => m.setColorAt(i, c.set(a[3]))); m.name = 'farherd'; m.frustumCulled = false; live.push({ object: m, update(t) { A.forEach((a, i) => { const f = t * 6.283 / (STRIDE * 1.3) + i; o.position.set(cx + a[0], FLOOR + Math.abs(Math.sin(f)) * 1.6, a[1] + Math.sin(t * 0.02 + i) * 40); o.rotation.set(Math.sin(f) * 0.012, 0, Math.cos(f) * 0.02); o.scale.setScalar(a[2]); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.instanceMatrix.needsUpdate = true; } }); }
+
+  // ---- First light: the ringed world, three small moons, dust the herd kicks up, long rays through it.
+  live.push(stars({ n: 160, above: 0.45, size: 2.6 }), moons([
+    { dir: [-0.35, 0.36, 0.86], size: 0.3, color: '#ffd9a0', shade: '#d8486a', light: [0.6, 0.2], ring: '#fff1d6', tilt: 0.42 },
+    { dir: [0.72, 0.5, 0.3], size: 0.06, color: '#7ff5d8', shade: '#1f7aa0', light: [0.4, 0.3] }, { dir: [0.3, 0.42, -0.85], size: 0.085, color: '#ff8a7a', shade: '#7a1a6a', light: [-0.4, 0.4] }, { dir: [-0.85, 0.3, -0.4], size: 0.045, color: '#fff1d6', shade: '#8a5a8c', light: [0.6, 0.2] }]),
+  ranges({ x: cx, z: cz, light: [0.5, 0.84], layers: [
+    { r: 1700, n: 24, h: 330, base: FLOOR - 20, lit: '#ff9a7a', dark: '#d8608a', snow: '#ffe6cc', snowDark: '#f0a0a8', haze: '#ffb890', fade: 0.55, line: 0.5, big: [3, 11, 18] },
+    { r: 1250, n: 20, h: 190, base: FLOOR - 20, lit: '#c8609a', dark: '#6a3f9c', snow: '#ffd0a0', snowDark: '#c87aa8', haze: '#ff9a80', fade: 0.3, line: 0.55, big: [5, 13] }] }),
+  cloudsea({ x: cx, z: cz, w: 2400, y: FLOOR + 5, cover: (x, z) => { const dx = Math.abs(x - cx) / 170, dz = (cz - z) / 700; return clamp(1.15 - dx, 0, 1) * 0.5 + clamp(dz, 0, 1) * clamp(1.6 - dx * 0.7, 0, 1) * 0.35; }, colors: ['#e8607a', '#ff9a70', '#ffc890', '#fff1d6'], fog: ['#ffb08a', 300, 1300], bump: 5, drift: 0.03 }),
+  rays({ from: [320, 330, 520], dir: [-0.6, -0.55, -0.6], across: [0.7, 0, -0.7], n: hi ? 8 : 4, spread: 300, length: 620, width: 26, color: '#ffd9a0', strength: 0.15 }));
+  return { live };
+}
+export const big = { build, land };
