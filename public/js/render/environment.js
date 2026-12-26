@@ -43,7 +43,7 @@ export function buildEnvironment(track, { quality = 'high' } = {}) {
   const tex = keep(signTexture(track, th)), signMat = keep(new THREE.MeshLambertMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: th.night ? 0.3 : 0.08 })); for (const m of Sg.build(signMat, { cast: false, name: 'signs' })) add(m);
   const glowMat = keep(new THREE.MeshBasicMaterial({ vertexColors: true, fog: true })); for (const m of Gl.build(glowMat, { cast: false, receive: false, name: 'glow' })) add(m);
 
-  const groundMat = keep(ink(new THREE.MeshLambertMaterial({ vertexColors: true, map: keep(dirtTexture('land', hi)) }), 'ground')), roadMat = keep(ink(new THREE.MeshLambertMaterial({ vertexColors: true, map: keep(dirtTexture('road', hi)) }), 'road'));
+  const groundMat = keep(ink(new THREE.MeshLambertMaterial({ vertexColors: true, map: dirtTexture('land', hi) }), 'ground')), roadMat = keep(ink(new THREE.MeshLambertMaterial({ vertexColors: true, map: dirtTexture('road', hi) }), 'road'));
   for (const g of land.terrain) { const m = add(new THREE.Mesh(g, groundMat)); m.name = 'terrain'; m.receiveShadow = true; tris += g.index.count / 3; }
   for (const g of land.road) { const m = add(new THREE.Mesh(g, roadMat)); m.name = 'road'; m.receiveShadow = true; tris += g.index.count / 3; }
 

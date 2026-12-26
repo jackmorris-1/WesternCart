@@ -15,15 +15,23 @@ export function buildLand(track, th, hi, shape = null) { // shape(x, z, y, gap, 
   const rails = track.hazards.filter((h) => h.type === 'train');
   // Signed gap to the fence line of the nearest stretch of road (negative = inside the course).
   const probe = (x, z) => { let b = 1e9, bi = 0; for (let i = 0; i < N; i++) { const dx = x - track.x[i], dz = z - track.z[i], d = dx * dx + dz * dz; if (d < b) { b = d; bi = i; } } const d = (x - track.x[bi]) * -track.tz[bi] + (z - track.z[bi]) * track.tx[bi]; return { i: bi, dist: Math.sqrt(b), d, gap: Math.sqrt(b) - (d > 0 ? track.wallR[bi] : track.wallL[bi]) }; };
-  const clearance = (x, z, skipBridge = false) => { let g = 1e9; for (let i = 0; i < N; i++) { if (skipBridge && track.kind[i] === 3) continue; const dx = x - track.x[i], dz = z - track.z[i], d = Math.sqrt(dx * dx + dz * dz) - (dx * -track.tz[i] + dz * track.tx[i] > 0 ? track.wallR[i] : track.wallL[i]); if (d < g) g = d; } return g; };
+  let wide = 0; for (let i = 0; i < N; i++) wide = Math.max(wide, track.wallL[i], track.wallR[i]);
+  const tx = track.tx, tz = track.tz, X0 = track.x, Z0 = track.z, wR = track.wallR, wL = track.wallL, kd = track.kind;
+  const clearance = (x, z, skipBridge = false) => { let g = 1e9, far = 1e18; for (let i = 0; i < N; i++) { const dx = x - X0[i], dz = z - Z0[i], q = dx * dx + dz * dz; if (q > far || (skipBridge && kd[i] === 3)) continue; const d = Math.sqrt(q) - (dx * -tz[i] + dz * tx[i] > 0 ? wR[i] : wL[i]); if (d < g) { g = d; const m = Math.max(0, g + wide); far = m * m; } } return g; };
   // Side streams: a smooth line each, carved into the land. stream() = metres from the nearest bank.
   const streams = track.def.streams || []; for (const st of streams) { const q = st.pts, o = st.line = []; for (let i = 0; i < q.length - 1; i++) { const a = q[Math.max(0, i - 1)], b = q[i], c = q[i + 1], d = q[Math.min(q.length - 1, i + 2)], n = Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 6); for (let k = 0; k < n; k++) { const t = k / n; o.push([0, 1, 2].map((e) => 0.5 * (2 * b[e] + (c[e] - a[e]) * t + (2 * a[e] - 5 * b[e] + 4 * c[e] - d[e]) * t * t + (3 * b[e] - a[e] - 3 * c[e] + d[e]) * t * t * t))); } } o.push(q[q.length - 1]); }
-  const near = (x, z) => { let b = 1e9, y = 0, w = 0, deep = 0; for (const st of streams) for (const p of st.line) { const d = Math.hypot(p[0] - x, p[1] - z) - st.w; if (d < b) { b = d; y = p[2]; w = st.w; deep = st.deep; } } return { d: b, y, deep }; }, stream = (x, z) => near(x, z).d;
-  const bio = (x, z) => { let g = 0, w = 0, t = 0; for (let k = 0; k < N; k += 5) { const dx = x - track.x[k], dz = z - track.z[k], q = 1 / ((dx * dx + dz * dz + 300) ** 2); g += track.bio.green[k] * q; w += track.bio.snow[k] * q; t += q; } return [g / t, w / t]; };
+  for (const st of streams) { st.flat = new Float64Array(st.line.flat()); st.box = [0, 1].flatMap((e) => [Math.min(...st.line.map((p) => p[e])), Math.max(...st.line.map((p) => p[e]))]); }
+  const near = (x, z) => { let b = 1e9, y = 0, deep = 0; for (const st of streams) { const B = st.box, ox = Math.max(B[0] - x, x - B[1], 0), oz = Math.max(B[2] - z, z - B[3], 0); if (Math.sqrt(ox * ox + oz * oz) - st.w >= b) continue; const f = st.flat; let m = 1e18, at = 0; for (let k = 0; k < f.length; k += 3) { const dx = f[k] - x, dz = f[k + 1] - z, d = dx * dx + dz * dz; if (d < m) { m = d; at = k; } } const d = Math.sqrt(m) - st.w; if (d < b) { b = d; y = f[at + 2]; deep = st.deep; } } return { d: b, y, deep }; }, stream = (x, z) => near(x, z).d;
+  const Bn = Math.ceil(N / 5), B5 = new Float64Array(Bn * 4); for (let k = 0; k < Bn; k++) B5.set([X0[k * 5], Z0[k * 5], track.bio.green[k * 5], track.bio.snow[k * 5]], k * 4);
+  const bio = (x, z) => { let g = 0, w = 0, t = 0; for (let k = 0; k < B5.length; k += 4) { const dx = x - B5[k], dz = z - B5[k + 1], p = dx * dx + dz * dz + 300, q = 1 / (p * p); g += B5[k + 2] * q; w += B5[k + 3] * q; t += q; } return [g / t, w / t]; };
+  // Only trail within 95 m bends the land, so each row, then each run of eight columns, looks at a short list. Every fourth sample sets the lie of the land further out.
+  const lie = []; for (let k = 0; k < N; k += 4) if (kd[k] !== 3) lie.push(X0[k], Z0[k], track.y[k]); const Lie = new Float64Array(lie), rowK = new Int32Array(N), colK = new Int32Array(N); let nr = 0, nc = 0;
   for (let j = 0; j < nZ; j++) for (let i = 0; i < nx; i++) {
     const x = X[i], z = Z[j]; let best = 1e9, bi = 0, bd = 0, cap = 1e9, wy = 0, ws = 0;
-    for (let k = 0; k < N; k++) {
-      const dx = x - track.x[k], dz = z - track.z[k], d2 = dx * dx + dz * dz; if (k % 4 === 0 && track.kind[k] !== 3) { const w = 1 / (d2 * d2 + 4e5); wy += track.y[k] * w; ws += w; }
+    if (!i) { nr = 0; for (let k = 0; k < N; k++) if (Math.abs(z - Z0[k]) < 95) rowK[nr++] = k; } if (!(i & 7)) { const a = x - 95, b = X[Math.min(nx - 1, i + 7)] + 95; nc = 0; for (let q = 0; q < nr; q++) { const v = X0[rowK[q]]; if (v > a && v < b) colK[nc++] = rowK[q]; } }
+    for (let k = 0; k < Lie.length; k += 3) { const dx = x - Lie[k], dz = z - Lie[k + 1], d2 = dx * dx + dz * dz, w = 1 / (d2 * d2 + 4e5); wy += Lie[k + 2] * w; ws += w; }
+    for (let c = 0; c < nc; c++) {
+      const k = colK[c], dx = x - X0[k], dz = z - Z0[k], d2 = dx * dx + dz * dz;
       if (d2 > 9000) continue; const d = Math.sqrt(d2), lat = -dx * track.tz[k] + dz * track.tx[k], W = lat > 0 ? track.wallR[k] : track.wallL[k];
       if (track.kind[k] === 3) { if (d < W + 7) cap = Math.min(cap, track.y[k] - 1.3); continue; }
       const g = d - W, yb = track.y[k] + track.bank[k] * clamp(lat, -W, W); cap = Math.min(cap, yb - 1 + Math.max(0, g - 9) * 0.85); if (g < best) { best = g; bi = k; bd = yb; }
@@ -47,13 +55,13 @@ export function buildLand(track, th, hi, shape = null) { // shape(x, z, y, gap, 
   const cG = C(th.ground), cG2 = C(th.ground2), cS = C(th.scrub), cG0 = cG, cG20 = cG2, cS0 = cS, parts = [];
   const col = new Float32Array(nx * nZ * 3), nor = new Float32Array(nx * nZ * 3), pos = new Float32Array(nx * nZ * 3), uv = new Float32Array(nx * nZ * 2);
   for (let j = 0; j < nZ; j++) for (let i = 0; i < nx; i++) {
-    const k = j * nx + i, y = H[k], i0 = Math.max(0, i - 1), i1 = Math.min(nx - 1, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(nZ - 1, j + 1), sx = (H[j * nx + i1] - H[j * nx + i0]) / (X[i1] - X[i0]), sz = (H[j1 * nx + i] - H[j0 * nx + i]) / (Z[j1] - Z[j0]), l = Math.hypot(sx, 1, sz);
-    nor.set([-sx / l, 1 / l, -sz / l], k * 3); pos.set([X[i], y, Z[j]], k * 3); uv.set([X[i] / 14, Z[j] / 14], k * 2);
-    const n0 = clamp(nz.fbm(X[i] * 0.03, Z[j] * 0.03, 3) * 2 - 0.5, 0, 1), sl = clamp(Math.hypot(sx, sz) * 1.6 - 0.15, 0, 0.5); let c = mixc(mixc(cG, cG2, n0), cS, sl); if (bC) { const [bg, bs] = bio(X[i], Z[j]), rag = (nz.fbm(X[i] * 0.06, Z[j] * 0.06, 3) - 0.5) * 0.9, e = (v) => clamp((v + rag * (v > 0.02 && v < 0.98 ? 1 : 0) - 0.4) * 5, 0, 1), k2 = (o) => mixc(mixc(o.ground, o.ground2, n0), o.scrub, sl); c = mixc(c, k2(bC.green), e(bg)); c = mixc(c, k2(bC.snow), e(bs)); } c = shade(c, 0.88 + nz(X[i] * 0.2, Z[j] * 0.2) * 0.22); col.set(c, k * 3);
+    const k = j * nx + i, y = H[k], i0 = Math.max(0, i - 1), i1 = Math.min(nx - 1, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(nZ - 1, j + 1), sx = (H[j * nx + i1] - H[j * nx + i0]) / (X[i1] - X[i0]), sz = (H[j1 * nx + i] - H[j0 * nx + i]) / (Z[j1] - Z[j0]), l = Math.sqrt(sx * sx + 1 + sz * sz), k2 = k * 2, k3 = k * 3;
+    nor[k3] = -sx / l; nor[k3 + 1] = 1 / l; nor[k3 + 2] = -sz / l; pos[k3] = X[i]; pos[k3 + 1] = y; pos[k3 + 2] = Z[j]; uv[k2] = X[i] / 14; uv[k2 + 1] = Z[j] / 14;
+    const n0 = clamp(nz.fbm(X[i] * 0.03, Z[j] * 0.03, 3) * 2 - 0.5, 0, 1), sl = clamp(Math.sqrt(sx * sx + sz * sz) * 1.6 - 0.15, 0, 0.5); let c = mixc(mixc(cG, cG2, n0), cS, sl); if (bC) { const [bg, bs] = bio(X[i], Z[j]), rag = (nz.fbm(X[i] * 0.06, Z[j] * 0.06, 3) - 0.5) * 0.9, e = (v) => clamp((v + rag * (v > 0.02 && v < 0.98 ? 1 : 0) - 0.4) * 5, 0, 1), of = (o) => mixc(mixc(o.ground, o.ground2, n0), o.scrub, sl); c = mixc(c, of(bC.green), e(bg)); c = mixc(c, of(bC.snow), e(bs)); } c = shade(c, 0.88 + nz(X[i] * 0.2, Z[j] * 0.2) * 0.22); col[k3] = c[0]; col[k3 + 1] = c[1]; col[k3 + 2] = c[2];
   }
   const att = { position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 3), color: new THREE.BufferAttribute(col, 3), uv: new THREE.BufferAttribute(uv, 2) };
   const cut = (A, a, b) => [0, find(A, lerp(a, b, 1 / 3)), find(A, lerp(a, b, 2 / 3)), A.length - 1], cx = cut(X, minX, maxX), cz = cut(Z, minZ, maxZ);
-  for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) { const ix = []; for (let j = cz[b]; j < cz[b + 1]; j++) for (let i = cx[a]; i < cx[a + 1]; i++) { const k = j * nx + i; ix.push(k, k + nx, k + 1, k + 1, k + nx, k + nx + 1); } const g = new THREE.BufferGeometry(); for (const n in att) g.setAttribute(n, att[n]); g.setIndex(ix); const bx = new THREE.Box3(); for (let q = 0; q < ix.length; q += 3) bx.expandByPoint(new THREE.Vector3().fromArray(pos, ix[q] * 3)); g.boundingBox = bx; g.boundingSphere = bx.getBoundingSphere(new THREE.Sphere()); parts.push(g); }
+  for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) { const ix = []; for (let j = cz[b]; j < cz[b + 1]; j++) for (let i = cx[a]; i < cx[a + 1]; i++) { const k = j * nx + i; ix.push(k, k + nx, k + 1, k + 1, k + nx, k + nx + 1); } const g = new THREE.BufferGeometry(); for (const n in att) g.setAttribute(n, att[n]); g.setIndex(ix); const bx = new THREE.Box3(new THREE.Vector3(X[cx[a]], Infinity, Z[cz[b]]), new THREE.Vector3(X[cx[a + 1]], -Infinity, Z[cz[b + 1]])); for (let q = 0; q < ix.length; q += 3) { const y = pos[ix[q] * 3 + 1]; if (y < bx.min.y) bx.min.y = y; if (y > bx.max.y) bx.max.y = y; } g.boundingBox = bx; g.boundingSphere = bx.getBoundingSphere(new THREE.Sphere()); parts.push(g); }
 
   // Road ribbon
   const road = [], cR0 = C(th.road), cR20 = C(th.road2), SEG = hi ? 8 : 6, step = hi ? 1 : 2, vs = track.length / Math.round(track.length / 12);
@@ -81,10 +89,26 @@ export function buildLand(track, th, hi, shape = null) { // shape(x, z, y, gap, 
   return { terrain: parts, road, heightAt, besideY, probe, clearance, nz, bio, stream };
 }
 
-export function dirtTexture(kind, hi) {
+// The two dirt sheets are the same on every trail, so they are painted once and kept.
+const sheets = {}; export const dirtTexture = (kind, hi) => (sheets[kind + hi] ||= paintDirt(kind, hi));
+// Four-octave noise over a whole S x S tile, wrapped so the edges meet. Works a row at a time from a table of lattice points; the same numbers as asking nz.fbm for every pixel, for a fraction of the work.
+function tile(nz, S, f) {
+  const out = new Float32Array(S * S), row = [new Float32Array(S), new Float32Array(S)]; let mul = 1, off = 0, offZ = 0, amp = 0.5 / 0.9375;
+  for (let o = 0; o < 4; o++) {
+    const lo = Math.floor(-f * mul + off) - 1, n = Math.ceil(f * mul * 2) + 4, loZ = Math.floor(-f * mul + offZ) - 1, T = new Float32Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) T[j * n + i] = nz.at(lo + i, loZ + j);
+    const xi = [new Int32Array(S), new Int32Array(S)], xu = [new Float32Array(S), new Float32Array(S)]; for (const e of [0, 1]) for (let x = 0; x < S; x++) { const p = (x / S - e) * f * mul + off, i = Math.floor(p), q = p - i; xi[e][x] = i - lo; xu[e][x] = q * q * (3 - 2 * q); }
+    const [i0, i1] = xi, [u0, u1] = xu, L = new Float32Array(n);
+    for (let y = 0; y < S; y++) {
+      for (const e of [0, 1]) { const p = (y / S - e) * f * mul + offZ, j = Math.floor(p), q = p - j, v = q * q * (3 - 2 * q), a = (j - loZ) * n, R = row[e]; for (let i = 0; i < n; i++) L[i] = T[a + i] + (T[a + n + i] - T[a + i]) * v; for (let x = 0; x < S; x++) { const m = i0[x], k = i1[x], A = L[m] + (L[m + 1] - L[m]) * u0[x], B = L[k] + (L[k + 1] - L[k]) * u1[x]; R[x] = A + (B - A) * (x / S); } }
+      const b = y / S, [A, B] = row, w = y * S; for (let x = 0; x < S; x++) out[w + x] += (A[x] + (B[x] - A[x]) * b) * amp;
+    }
+    mul *= 2.03; off = off * 2.03 + 17; offZ = offZ * 2.03 + 31; amp *= 0.5;
+  }
+  return out;
+}
+function paintDirt(kind, hi) {
   const S = hi ? 512 : 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d'), nz = noise2(kind === 'road' ? 5 : 11), im = g.createImageData(S, S);
-  const per = (x, y, f) => { const a = x / S, b = y / S, q = (u, v) => nz.fbm(u * f, v * f, 4); return lerp(lerp(q(a, b), q(a - 1, b), a), lerp(q(a, b - 1), q(a - 1, b - 1), a), b); };
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const n = per(x, y, 9), f = nz(x * 0.9, y * 0.9), v = 188 + (n - 0.5) * 95 + (f - 0.5) * 34; im.data.set([v, v, v, 255], (y * S + x) * 4); }
+  const big = tile(nz, S, 9), D = im.data; for (let y = 0, q = 0; y < S; y++) for (let x = 0; x < S; x++, q += 4) { D[q] = D[q + 1] = D[q + 2] = 188 + (big[y * S + x] - 0.5) * 95 + (nz(x * 0.9, y * 0.9) - 0.5) * 34; D[q + 3] = 255; }
   g.putImageData(im, 0, 0); const k = S / 512, wrap = (x, y, fn) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) if (x + ox > -60 && x + ox < S + 60 && y + oy > -60 && y + oy < S + 60) { g.save(); g.translate(x + ox, y + oy); fn(); g.restore(); } }; let r = 7; const rand = () => (r = (r * 16807) % 2147483647) / 2147483647;
   if (kind === 'road') {
     for (let i = 0; i < 130; i++) { const x = rand() * S, y = rand() * S, l = (40 + rand() * 130) * k; g.globalAlpha = 0.1; g.strokeStyle = rand() < 0.6 ? '#5a4a40' : '#fff'; g.lineWidth = (1 + rand() * 4) * k; wrap(x, y, () => { g.beginPath(); g.moveTo(0, -l / 2); g.lineTo((rand() - 0.5) * 5, l / 2); g.stroke(); }); }
