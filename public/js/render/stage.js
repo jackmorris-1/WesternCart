@@ -32,8 +32,8 @@ export class Stage {
 
   // ---- Loading ----
   load(def, riders) {
-    this.unload(); this.def = def; const T = this.track = new Track(def), S = this.scene;
-    const env = this.env = buildEnvironment(T, { quality: this.low ? 'low' : 'high' }); S.add(env.group);
+    const same = this.track && this.def === def; this.unload(same); this.def = def; const S = this.scene, T = same ? this.track : (this.track = new Track(def)); // the trail behind the menu is the one you're about to ride: keep it
+    const env = same ? this.env : (this.env = buildEnvironment(T, { quality: this.low ? 'low' : 'high' })); S.add(env.group);
     for (const l of [env.sun, env.hemi]) if (l && !l.parent) env.group.add(l);
     if (env.sun?.target && !env.sun.target.parent) env.group.add(env.sun.target);
     S.fog = env.fog || null; S.background = env.background || null; this.renderer.toneMappingExposure = env.theme?.exposure ?? 1;
@@ -47,9 +47,9 @@ export class Stage {
     this.fill ||= new THREE.PointLight('#ffd9b0', 0, 17, 1.6); this.fill.intensity = env.theme?.night ? 26 : 0; if (env.theme?.night) S.add(this.fill); else this.fill.removeFromParent(); // lantern glow so riders read at night
     this.fresh = true;
   }
-  unload() {
+  unload(keep) { // keep = leave the scenery standing
     if (!this.track) return; for (const c of [...this.crates, ...this.barrels]) free(c.m); for (const z of this.hazards) for (const p of z.parts) free(p.m); for (const e of this.ents.values()) free(e.m); this.ents.clear();
-    this.clearRiders(); this.env.dispose?.(); this.env.group.removeFromParent(); this.track = null;
+    this.clearRiders(); if (keep) return; this.env.dispose?.(); this.env.group.removeFromParent(); this.track = null;
   }
   clearRiders() { for (const h of this.horses) { free(h.m); if (h.loco) free(h.loco); h.tag.material.map.dispose(); h.tag.material.dispose(); h.tag.removeFromParent(); } this.horses = []; }
   setRiders(riders) {
@@ -101,7 +101,7 @@ export class Stage {
     { const f = h.fling; if (f) { f.t += dt; const u = f.t / 0.55; if (u >= 1) { h.fling = null; g.scale.set(1, 1, 1); } else { const w = Math.sin(Math.min(1, u * 3.2) * Math.PI / 2) * (1 - smooth((u - 0.3) / 0.7)), sq = f.t < 0.09 ? 1 : 0; // squash on contact, then thrown over sideways and stretched along the flight
       g.rotation.z += f.sg * 0.62 * f.k * w; g.position.y += 0.35 * w * f.k; g.scale.set(sq ? 0.72 : 1 + 0.26 * w, sq ? 1.2 : 1 - 0.12 * w, 1); if (f.t > 0.05 && f.t < 0.3) fx.fling(p.x, p.y, p.z, vx, vz, Math.cos(p.yaw) * f.sg, -Math.sin(p.yaw) * f.sg, f.c); } } }
     if (h.flat > 0) { h.flat -= dt; const u = h.flat, k = u > 0.35 ? 1 : Math.sin((u / 0.35) * 7.8) * 0.35 * (u / 0.35) + smooth(u / 0.35) * 0.5; g.scale.set(1 + 0.55 * k, 1 - 0.8 * k, 1 + 0.3 * k); if (h.flat <= 0) g.scale.set(1, 1, 1); } // run over: flat as a tortilla, then it pops back up
-    h.m.animate(st, hold ? 0 : dt); const id = r.trail && r.item ? ITEMS[r.item].id : null; if (id !== h.trail) { h.trail = id; h.m.setTrailItem?.(id); }
+    st.far = this.far(p.x, p.z); h.m.animate(st, hold ? 0 : dt); const id = r.trail && r.item ? ITEMS[r.item].id : null; if (id !== h.trail) { h.trail = id; h.m.setTrailItem?.(id); }
     // Iron Horse swap.
     if (train && !h.loco) { h.loco = obj(props.createLoco(h.look)); this.scene.add(h.loco.group); fx.poof(p.x, p.y + 1, p.z, rgb('#e8e2d8'), 2); }
     if (h.loco) { h.loco.group.visible = train; if (train) { h.loco.group.position.copy(g.position); h.loco.group.rotation.copy(g.rotation); h.loco.group.scale.setScalar(1.45 + Math.sin(this.time * 26) * 0.025); for (let i = fx.n(dt * 80); i--;) { const e = Math.random() < 0.5 ? -1 : 1, X = -Math.cos(p.yaw), Z = Math.sin(p.yaw); fx.p(2, p.x + X * e * 1.9, p.y + 0.2, p.z + Z * e * 1.9, vx * 0.5 + X * e * 9, 2 + Math.random() * 6, vz * 0.5 + Z * e * 9, 0.35, 0.12, 1.7, LEVEL[2], 1, 1, -14); } h.loco.animate?.(st, dt); const f = Math.sin(p.yaw), c = Math.cos(p.yaw); for (let i = fx.n(1.6); i--;) fx.smoke(p.x + f * 1.4, p.y + 4.6, p.z + c * 1.4, vx * 0.8, vz * 0.8, i % 2); fx.boost(p.x - f * 1.5, p.y, p.z - c * 1.5, vx, vz, true); } }
@@ -141,6 +141,12 @@ export class Stage {
     if (R.look === 'bull') m = props.createBull(); else if (R.look === 'cow') m = props.createCow(); else if (R.look === 'cart') m = props.createCart(); else if (R.look === 'snowball') { m = props.createSnowball(); ball = 2.4; } else if (R.look === 'boulder') { m = createPeril('boulder', 'rock') || props.createSnowball(); ball = 1.9; } else if (R.look === 'flood') m = props.createWave(); else { m = props.createEntity(E.TUMBLE); }
     m = obj(m); spin.add(m.group); if (ball) { m.group.scale.setScalar(ball); spin.position.y = ball; }
     return { group: g, animate: (e, dt) => { if (ball) spin.rotation.x += (dt || 0) * 14; else if (R.look === 'bull' || R.look === 'cow') { spin.position.y = Math.abs(Math.sin((e?.t || 0) * 13)) * 0.5; spin.rotation.x = Math.sin((e?.t || 0) * 13) * 0.16; } m.animate?.(e, dt); }, dispose: () => m.dispose?.() };
+  }
+  // 0 = close enough to see every fold of the cape, 1 = in the distance, 2 = behind every camera, so not worth moving at all.
+  far(x, z) {
+    if (this.fresh || this.views.some((v) => v.spec.director)) return 0; let k = 2; const many = this.views.length > 2 ? 22 : 38;
+    for (const v of this.views) { const c = v.cam.position, e = v.cam.matrixWorld.elements, dx = x - c.x, dz = z - c.z, d = Math.sqrt(dx * dx + dz * dz); if (d < 9 || (d < 260 && -(dx * e[8] + dz * e[10]) > -4)) k = Math.min(k, d < many ? 0 : 1); if (!k) break; }
+    return k;
   }
   near(x, z) { for (const v of this.views) { const dx = v.cam.position.x - x, dz = v.cam.position.z - z; if (dx * dx + dz * dz < 26000) return true; } return this.fresh; }
 

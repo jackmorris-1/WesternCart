@@ -313,31 +313,42 @@ class Cloak {
     const R = RIDERS[look], n = CW * CH, c = []; this.p = new Float32Array(n * 3); this.o = new Float32Array(n * 3); this.t = 0; this.fresh = true;
     const uv = []; for (let r = 0; r < CH; r++) for (let k = 0; k < CW; k++) { const q = 0.8 + (k % 2) * 0.28; c.push(q, q, q); uv.push(k / (CW - 1), 1 - r / (CH - 1)); } // light and dark folds
     const ix = []; for (let r = 0; r < CH - 1; r++) for (let k = 0; k < CW - 1; k++) { const a = r * CW + k; ix.push(a, a + CW, a + 1, a + 1, a + CW, a + CW + 1); }
-    const g = this.g = new THREE.BufferGeometry(); this.attr = new THREE.BufferAttribute(new Float32Array(n * 3), 3); this.attr.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.attr); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
+    const g = this.g = new THREE.BufferGeometry(); this.attr = new THREE.BufferAttribute(new Float32Array(n * 3), 3); this.attr.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.attr); this.nor = new THREE.BufferAttribute(new Float32Array(n * 3), 3); this.nor.setUsage(THREE.DynamicDrawUsage); g.setAttribute('normal', this.nor); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
     this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: clothTexture(look), roughness: 0.95, side: THREE.DoubleSide, transparent: true, forceSinglePass: true }); this.mesh = new THREE.Mesh(g, this.mat); this.mesh.castShadow = true; this.mesh.frustumCulled = false;
     this.rest = Array.from({ length: CH }, (_, r) => Array.from({ length: CW }, (_, k) => STEP * (r === CH - 1 ? (k % 2 ? 1.35 : 0.7) : 1))); // ragged hem
   }
   // top row pinned to the shoulders; everything is in the horse's own space, so wind is simply how fast we're going
-  step(dt, pin, sp, turn, vy, lift, drag) {
+  step(dt, pin, sp, turn, vy, lift, drag, far = false) { // far: too small on screen to tell, so half the work
     const p = this.p, o = this.o, n = CW * CH, jump = this.fresh || Math.hypot(pin[0].x - p[0], pin[0].y - p[1], pin[0].z - p[2]) > 1.6; this.fresh = false; this.t += dt; const t = this.t;
     if (jump) for (let r = 0; r < CH; r++) for (let k = 0; k < CW; k++) { const i = (r * CW + k) * 3; p[i] = o[i] = pin[k].x * (1 + r * 0.04); p[i + 1] = o[i + 1] = pin[k].y - r * STEP * 0.6; p[i + 2] = o[i + 2] = pin[k].z - r * STEP * 0.75; }
-    const sub = Math.max(1, Math.min(4, Math.ceil(dt / 0.012))), h = Math.min(dt, 0.05) / sub, h2 = h * h, wind = Math.min(sp, 60);
+    const sub = far ? 1 : Math.max(1, Math.min(4, Math.ceil(dt / 0.012))), tight = far ? 2 : 4, h = Math.min(dt, 0.05) / sub, h2 = h * h, wind = Math.min(sp, 60);
     for (let q = 0; q < sub; q++) {
       for (let r = 1; r < CH; r++) for (let k = 0; k < CW; k++) {
         const i = (r * CW + k) * 3, f = r / CH, gust = Math.sin(t * 13 - r * 0.95 + k * 0.5) * 0.6 + Math.sin(t * 7.7 - r * 0.6 - k * 0.9) * 0.5;
         const ax = turn * wind * 0.5 * f + gust * wind * 0.22 + (k - 3.5) * wind * 0.045, ay = -13 + wind * (0.27 + gust * 0.3) - vy * 1.6, az = -wind * 0.8;
-        for (const [d, a] of [[0, ax], [1, ay], [2, az]]) { const v = p[i + d] - o[i + d]; o[i + d] = p[i + d]; p[i + d] += clamp(v * 0.965, -0.16, 0.16) + a * h2; }
+        const vx = p[i] - o[i], vyy = p[i + 1] - o[i + 1], vz = p[i + 2] - o[i + 2]; o[i] = p[i]; o[i + 1] = p[i + 1]; o[i + 2] = p[i + 2]; // written out by hand: this runs thousands of times a frame
+        p[i] += clamp(vx * 0.965, -0.16, 0.16) + ax * h2; p[i + 1] += clamp(vyy * 0.965, -0.16, 0.16) + ay * h2; p[i + 2] += clamp(vz * 0.965, -0.16, 0.16) + az * h2;
       }
-      for (let it = 0; it < 4; it++) {
+      for (let it = 0; it < tight; it++) {
         for (let k = 0; k < CW; k++) { p[k * 3] = pin[k].x; p[k * 3 + 1] = pin[k].y; p[k * 3 + 2] = pin[k].z; }
         for (let r = 0; r < CH; r++) for (let k = 0; k < CW; k++) { const i = r * CW + k; if (r) this.link(i - CW, i, this.rest[r][k], r === 1); if (k) this.link(i - 1, i, 0.075 + r * 0.013, r === 0); }
         for (let i = CW; i < n; i++) { const j = i * 3; if (p[j + 1] < 0.06) p[j + 1] = 0.06; // ground, then the horse's back and rump
-          if (!drag) { const z = clamp(p[j + 2], -0.85, 0.3), dx = p[j], dy = p[j + 1] - (1.3 + lift), dz = p[j + 2] - z, L = Math.hypot(dx, dy, dz); if (L < 0.46 && L > 1e-4) { const m = 0.46 / L; p[j] = dx * m; p[j + 1] = 1.3 + lift + dy * m; p[j + 2] = z + dz * m; } } }
+          if (!drag) { const z = clamp(p[j + 2], -0.85, 0.3), dx = p[j], dy = p[j + 1] - (1.3 + lift), dz = p[j + 2] - z, L = Math.sqrt(dx * dx + dy * dy + dz * dz); if (L < 0.46 && L > 1e-4) { const m = 0.46 / L; p[j] = dx * m; p[j + 1] = 1.3 + lift + dy * m; p[j + 2] = z + dz * m; } } }
       }
     }
-    this.attr.array.set(p); this.attr.needsUpdate = true; this.g.computeVertexNormals();
+    this.attr.array.set(p); this.attr.needsUpdate = true; this.shade();
   }
-  link(a, b, len, pinned) { const p = this.p; a *= 3; b *= 3; const x = p[b] - p[a], y = p[b + 1] - p[a + 1], z = p[b + 2] - p[a + 2], L = Math.hypot(x, y, z) || 1e-4, m = (L - len) / L * (pinned ? 1 : 0.5); if (!pinned) { p[a] += x * m; p[a + 1] += y * m; p[a + 2] += z * m; } p[b] -= x * m; p[b + 1] -= y * m; p[b + 2] -= z * m; }
+  // Normals straight off the grid: each point looks along its neighbours. Far cheaper than working through every triangle.
+  shade() {
+    const p = this.p, na = this.nor, N = na.array;
+    for (let r = 0; r < CH; r++) for (let k = 0; k < CW; k++) {
+      const i = (r * CW + k) * 3, l = (r * CW + Math.max(0, k - 1)) * 3, q = (r * CW + Math.min(CW - 1, k + 1)) * 3, u = (Math.max(0, r - 1) * CW + k) * 3, d = (Math.min(CH - 1, r + 1) * CW + k) * 3;
+      const ax = p[d] - p[u], ay = p[d + 1] - p[u + 1], az = p[d + 2] - p[u + 2], bx = p[q] - p[l], by = p[q + 1] - p[l + 1], bz = p[q + 2] - p[l + 2];
+      const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, L = Math.sqrt(x * x + y * y + z * z) || 1; N[i] = x / L; N[i + 1] = y / L; N[i + 2] = z / L;
+    }
+    na.needsUpdate = true;
+  }
+  link(a, b, len, pinned) { const p = this.p; a *= 3; b *= 3; const x = p[b] - p[a], y = p[b + 1] - p[a + 1], z = p[b + 2] - p[a + 2], L = Math.sqrt(x * x + y * y + z * z) || 1e-4, m = (L - len) / L * (pinned ? 1 : 0.5); if (!pinned) { p[a] += x * m; p[a + 1] += y * m; p[a + 2] += z * m; } p[b] -= x * m; p[b + 1] -= y * m; p[b + 2] -= z * m; }
 }
 
 export function createHorse(look = 0) {
@@ -522,7 +533,7 @@ export function createHorse(look = 0) {
 
       group.updateWorldMatrix(true, false); mesh.updateMatrixWorld(true);
       // cloak hangs from the mantle, blown by our own speed
-      cloak.mat.opacity = mat.opacity; cloak.mat.depthWrite = mat.depthWrite; if (group.visible) { Mi.copy(mesh.matrixWorld).invert(); M.multiplyMatrices(Mi, bones[B.ribs].matrixWorld); for (let k = 0; k < CW; k++) { const f = (k / (CW - 1)) * 2 - 1; pins[k].set(f * 0.27, 0.2 - f * f * 0.05, -0.17 + f * f * 0.13).applyMatrix4(M); } if (dt > 1e-5) { m.py ??= group.position.y; const vy = clamp((group.position.y - m.py) / dt, -14, 14); m.py = group.position.y; cloak.step(dt, pins, sp, m.lean, vy, y + fy, m.wasDown); } } else cloak.fresh = true;
+      cloak.mat.opacity = mat.opacity; cloak.mat.depthWrite = mat.depthWrite; if (group.visible && !(s.far > 1)) { Mi.copy(mesh.matrixWorld).invert(); M.multiplyMatrices(Mi, bones[B.ribs].matrixWorld); for (let k = 0; k < CW; k++) { const f = (k / (CW - 1)) * 2 - 1; pins[k].set(f * 0.27, 0.2 - f * f * 0.05, -0.17 + f * f * 0.13).applyMatrix4(M); } if (dt > 1e-5) { m.py ??= group.position.y; const vy = clamp((group.position.y - m.py) / dt, -14, 14); m.py = group.position.y; cloak.step(dt, pins, sp, m.lean, vy, y + fy, m.wasDown, s.far > 0); } } else cloak.fresh = true;
       for (let i = 0; i < 4; i++) { const L = LEGS[i]; hooves[i].copy(HOOF).applyMatrix4(bones[L[L.length - 1]].matrixWorld); }
       hand.set(0, 0, 0.05).applyMatrix4(bones[B.ahR].matrixWorld);
       if (gun) { const g = gun.group; g.position.copy(hand); group.worldToLocal(g.position); g.position.y += 0.06; const r = gun.spin ? 0 : Math.exp(-(m.act?.t || 0) * 9) * 0.5; g.rotation.set(-r, 0, 0); g.rotation.order = 'YXZ'; g.rotation.y = m.aimF < 0 ? Math.PI : 0; g.scale.setScalar(Math.max(0.01, m.aimW)); gun.spin?.(t * 34); }
@@ -537,3 +548,6 @@ export function createHorse(look = 0) {
   };
   return api;
 }
+
+// Sculpt one rider ahead of time, so the first race doesn't have to make all eight at once.
+export const warmHorse = (look) => { buildGeometry(look); clothTexture(look); };
