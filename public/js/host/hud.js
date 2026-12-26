@@ -34,9 +34,10 @@ export function trackMap(track) {
   for (let i = 0; i < track.N; i++) { x0 = Math.min(x0, -track.x[i]); x1 = Math.max(x1, -track.x[i]); z0 = Math.min(z0, -track.z[i]); z1 = Math.max(z1, -track.z[i]); }
   const pad = 26, w = x1 - x0 + pad * 2, h = z1 - z0 + pad * 2; let d = '';
   for (let i = 0; i < track.N; i += 3) d += `${i ? 'L' : 'M'}${(-track.x[i] - x0 + pad).toFixed(1)} ${(-track.z[i] - z0 + pad).toFixed(1)}`;
+  let d2 = ''; for (const W of (track.ways || []).slice(1)) { const i0 = Math.round(W.s0 / track.ds), n = Math.round(W.span * track.N); for (let k = 0; k <= n; k += 3) { const i = (i0 + k) % track.N; d2 += `${k ? 'L' : 'M'}${(-W.x[i] - x0 + pad).toFixed(1)} ${(-W.z[i] - z0 + pad).toFixed(1)}`; } }
   const a = track.place(0, -17), b = track.place(0, 17), P = (p) => `${(-p.x - x0 + pad).toFixed(1)} ${(-p.z - z0 + pad).toFixed(1)}`;
   const m = { w, h, X: (x) => (-x - x0 + pad) / w, Y: (z) => (-z - z0 + pad) / h,
-    svg: `<svg viewBox="0 0 ${w.toFixed(0)} ${h.toFixed(0)}" class="map-svg" aria-hidden="true"><path class="map-edge" d="${d}Z"/><path class="map-road" d="${d}Z"/><path class="map-start" d="M${P(a)}L${P(b)}"/></svg>` };
+    svg: `<svg viewBox="0 0 ${w.toFixed(0)} ${h.toFixed(0)}" class="map-svg" aria-hidden="true"><path class="map-edge" d="${d}Z${d2}"/><path class="map-road" d="${d}Z${d2}"/><path class="map-start" d="M${P(a)}L${P(b)}"/></svg>` };
   maps.set(id, m); return m;
 }
 

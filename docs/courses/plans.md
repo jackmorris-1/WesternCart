@@ -41,7 +41,7 @@ How to read a layout:
 
 ## Devil’s Mirror
 
-**Waiting for a yes or no.** Instead of Splash Page.
+**Approved, being built.** Instead of Splash Page.
 
 **A salt lake after rain, flat as glass, at dusk.**
 
@@ -85,7 +85,7 @@ slow road: leaves 12, rejoins 17, via [[402, 212, 28, 10], [432, 280, 20, 10], [
 
 ## Paper Dragon
 
-**Waiting for a yes or no.** Instead of Deadwax.
+**Approved, being built.** Instead of Deadwax.
 
 **A mountain town of red towers and red maple trees, on lantern night.**
 

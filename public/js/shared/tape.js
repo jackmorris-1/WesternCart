@@ -6,8 +6,8 @@ import { STUNTS } from './stunts.js';
 
 const HZ = 20, STEP = 60 / HZ, KEEP = HZ * 210; // twenty pictures a second, the last three and a half minutes
 // field: how many steps per unit. 0 = depends on the trail (see fit).
-const FIELDS = { x: 0, z: 0, y: 0, s: 0, prog: 0, idx: 1, d: 200, yaw: 10000, vyaw: 10000, speed: 300, vy: 300, steer: 30000, drift: 1, charge: 1000, boostT: 1000, boostV: 1000, spinT: 1000, spinK: 1, invT: 1000, starT: 1000, trainT: 1000, lassoT: 1000, lassoTo: 1, roped: 1000, item: 1, trail: 1, air: 1000, trick: 1, finT: 1, place: 1, draft: 1000, stumbT: 1000, down: 1, grab: 1000, hopT: 1000, jabT: 1000, jabS: 1, gatT: 1000, gatF: 1, rideT: 1000 };
-const NAMES = Object.keys(FIELDS), K = NAMES.length, EK = { id: 1, type: 1, s: 0, d: 200, h: 100, vs: 200, vd: 200, owner: 1, target: 1, t: 100 }, EN = Object.keys(EK), M = EN.length;
+const FIELDS = { x: 0, z: 0, y: 0, s: 0, prog: 0, idx: 1, d: 200, yaw: 10000, vyaw: 10000, speed: 300, vy: 300, steer: 30000, drift: 1, charge: 1000, boostT: 1000, boostV: 1000, spinT: 1000, spinK: 1, invT: 1000, starT: 1000, trainT: 1000, lassoT: 1000, lassoTo: 1, roped: 1000, item: 1, trail: 1, air: 1000, trick: 1, finT: 1, place: 1, draft: 1000, stumbT: 1000, down: 1, grab: 1000, hopT: 1000, jabT: 1000, jabS: 1, gatT: 1000, gatF: 1, rideT: 1000, way: 1, aux: 100, auxT: 1000 };
+const NAMES = Object.keys(FIELDS), K = NAMES.length, EK = { id: 1, type: 1, s: 0, d: 200, h: 100, vs: 200, vd: 200, owner: 1, target: 1, t: 100, way: 1 }, EN = Object.keys(EK), M = EN.length;
 const GLIDE = new Set(['x', 'y', 'z', 'd', 'prog', 'speed', 'vy', 'steer', 'charge', 'grab', 'draft']), CLOCK = new Set(['boostT', 'spinT', 'invT', 'starT', 'trainT', 'lassoT', 'roped', 'stumbT', 'hopT', 'jabT', 'gatT', 'rideT']);
 const put = (v, k) => clamp(Math.round((v || 0) * k), -32768, 32767);
 
@@ -40,7 +40,7 @@ export class Recorder {
 // Plays a clip. `racers`, `ents`, `boxT`, `time` and `track` are what the Stage and the sound ask a World for.
 export class Ghost {
   constructor(clip, track) {
-    this.clip = clip; this.track = track; this.laps = clip.laps; this.phase = 'race'; this.count = 0; this.tick = 0; this.time = clip.t0; this.boxT = new Float32Array(track.boxes.length); this.barrelT = new Float32Array(track.barrels.length); this.parts = []; this.ents = []; this.events = [];
+    this.clip = clip; this.track = track; this.laps = clip.laps; this.phase = 'race'; this.count = 0; this.tick = 0; this.time = clip.t0; this.boxT = new Float32Array(track.boxes.length); this.barrelT = new Float32Array(track.barrels.length); this.parts = []; this.ents = []; this.events = []; this.rs = [0, 0, 0, 0];
     this.racers = Array.from({ length: clip.n }, (_, i) => { const r = { i, bot: false, mult: 1 }; for (const f of F) r[f] = 0; return r; }); this.poses = this.racers.map(() => ({ x: 0, y: 0, z: 0, yaw: 0, vyaw: 0 })); this.last = clip.t0; this.go(clip.t0);
   }
   lap(r) { return World.prototype.lap.call(this, r); }

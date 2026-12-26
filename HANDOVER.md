@@ -12,6 +12,12 @@ Run: `npm install`, then `PORT=3001 TLS_PORT=3444 node server/index.js`, open ht
 - An item for each trail (`LOCAL`, `ROLLERS` in `items.js`). Rules tested; each was fired once in a real race. Sounds not heard; icons, balance, and the bull, wave, cart and herd models not looked at up close. `avalanche` is ready for the mountain but not assigned: add the mountain's id to `LOCAL`.
 - Hit graphics (`render/comic.js`, `Lens` and the `om` overlay in `render/fx.js`). **The owner wants these redone, see below.**
 
+## Where the big build stands (Dec 26, afternoon)
+`handling` is still the newest version that is good to play. `swarm-base` has the riders, Grand Prix, drift and pitches joined on top; not yet looked at in a browser as one game.
+Still to join into `swarm-base`: `swarm/trails`, `swarm/mountain`, `swarm/hits`, then `swarm/courses` and one branch per course (`swarm/neon`, `swarm/bahia`, `swarm/herd`, `swarm/scrap`). `swarm/courses` holds split trails (`ways`), course rules (`shared/courses/README.md`) and first layouts for all six. Expect clashes in `env/ground.js`, `env/structures.js` and `environment.js`.
+Mirror and Dragon are first layouts only: no rule, no real item, no scenery. Neon once drew fully black apart from the HUD; not explained. `backup/*` are snapshots of unfinished work and can go once their `swarm/*` branch is joined.
+Known: changing trails freezes 0.6 s or more (`buildEnvironment`); the bull's nose dips on a boost; nothing here has been tried on a real phone. Run the Wi-Fi test alone, it fails on a busy machine.
+
 ## Unfinished branches (stopped mid-work, not reviewed, not tested)
 | Branch | What | State |
 |---|---|---|
@@ -32,7 +38,7 @@ Expect merge clashes in `horse.js` (`art-riders` and `drift-anim`), `stage.js` (
 6. **Mountain race.** Start at the bottom, up over the summit, back down; vast views, several moons.
 7. **Grand Prix.** Choose the number of races, standings, most boots, short funny recap that teases bad riders.
 8. **Trails.** Street graffiti, several moons, vast moving worlds, passing weather such as light snow, light rays that bring out the patterns.
-9. **New courses.** `docs/courses/plans.html` and `plans.md` are pitches; the owner approves before anything is built. **Deadwax is rejected.** Every course must be in beautiful nature or a beautiful city, with grunge and swag. Splash Page (inside a comic) breaks that rule and needs replacing. The page has not been updated for this yet.
+9. **New courses.** The owner approved six: Neon Gallows, Bahía Tres Lunas, The Last Herd, Scrap Heaven, Devil's Mirror and Paper Dragon. Designs are in `docs/courses/plans.md`. **Deadwax is rejected.** Every course is beautiful nature or a beautiful city, with grunge and swag. The owner wants each path to be unique, interesting and challenging, with drifting first: `node test/bends.js <id>` measures it. Targets: 62% of the lap in bends, no straight over 220 m, 5 linked left-rights, 5 kinds of bend, 7 bends long enough for two sparks. Each must pass `geometry is raceable` (the first layouts did not).
 
 House style: short, plain, sentence-case words on screen; uncluttered menus that fit a short browser window without scrolling. After changing models, rerun `node tools/portraits.js 3001`.
 

@@ -22,13 +22,13 @@ function strikes(p, type, d) {
 
 // Most urgent first, three at most: { side, kind, id, gap, eta, hot, from, look }.
 export function threats(world, i) {
-  const T = world.track, r = world.racers[i]; if (!r || world.phase !== 'race' || r.finT || r.down > 0 || r.dropT > 0) return NONE;
+  const R0 = world.racers[i], T = R0 ? world.track.on(R0) : world.track, r = R0, far = (o) => (o.way | 0) !== (r.way | 0); if (!r || world.phase !== 'race' || r.finT || r.down > 0 || r.dropT > 0) return NONE;
   const out = [], yaw = T.yaw[r.idx % T.N], lean = wrapAngle(r.vyaw - yaw), vs = Math.cos(lean) * r.speed, vd = -Math.sin(lean) * r.speed;
   const ready = r.jabT <= 0 && r.stumbT <= 0 && r.spinT <= 0 && r.trainT <= 0, proof = r.starT > 0 || r.trainT > 0; // ready: a side attack would work right now
   const add = (kind, id, dd, along, eta, canSwat, look) => out.push({ side: sideOf(dd), kind, id, gap: Math.abs(along), eta, hot: !!(canSwat && ready && eta < NOW), from: along < 0 ? 'behind' : 'ahead', look });
 
   for (const q of world.racers) {
-    if (q === r || q.finT || q.down > 0 || q.dropT > 0) continue; const x = T.delta(r.s, q.s); if (x > 1.5 || x < -25) continue;
+    if (q === r || far(q) || q.finT || q.down > 0 || q.dropT > 0) continue; const x = T.delta(r.s, q.s); if (x > 1.5 || x < -25) continue;
     const dd = q.d - r.d, gain = q.speed - r.speed; if (Math.abs(dd) > 9 || Math.abs(q.y - r.y) > 4 || (x < -8 && gain < 0.5)) continue;
     const near = x > -3.8 && Math.abs(dd) > 0.2 && Math.abs(dd) < 5.4, l = -Math.sin(wrapAngle(q.vyaw - T.yaw[q.idx % T.N])) * q.speed - vd, into = -l * Math.sign(dd); // into: how fast they're coming across at you
     const swing = near && (q.boostT > 0.25 || into > 4 || q.jabT > JAB_REST - NOW);
@@ -36,7 +36,7 @@ export function threats(world, i) {
   }
 
   if (!proof) for (const e of world.ents) {
-    const id = e.type === E.ROLL ? LOCAL[T.def.id] : NAME[e.type]; if (!id || e.dead) continue; const lit = (e.type === E.TNT || e.type === E.KEG) && e.t >= 10; if (e.owner === i && !lit) continue; // your own only counts once it's lying there fizzing
+    const id = e.type === E.ROLL ? LOCAL[T.def.id] : NAME[e.type]; if (!id || e.dead || far(e)) continue; const lit = (e.type === E.TNT || e.type === E.KEG) && e.t >= 10; if (e.owner === i && !lit) continue; // your own only counts once it's lying there fizzing
     const x = T.delta(r.s, e.s), dd = e.d - r.d, rel = e.vs - vs, mine = e.target === i, R = e.type === E.DEVIL ? 2.4 : e.type === E.ROLL ? 2.6 : 1.8; if (Math.abs(x) > 200) continue;
     let eta = Math.abs(x) <= R ? 0 : x * rel < 0 ? (Math.abs(x) - R) / Math.abs(rel) : 99;
     const homes = mine && (e.type === E.SHOE || e.type === E.GOAT || e.type === E.DEVIL || e.type === E.ROCKET), t = Math.min(eta, 0.6);
@@ -56,7 +56,7 @@ export function threats(world, i) {
     const n = partsOf(T); let k = 0;
     for (let a = 0; a < T.hazards.length; a++) { const base = k; k += n[a]; if (RUN[world.parts[base]?.type] === undefined) continue;
       for (let j = base; j < k; j++) {
-        const h = world.parts[j]; if (!h) break; const type = h.type, x = T.delta(r.s, h.s); if (x > 90 || x < -30) continue;
+        const h = world.parts[j]; if (!h) break; if (far(h)) continue; const type = h.type, x = T.delta(r.s, h.s); if (x > 90 || x < -30) continue;
         const rel = RUN[type] - vs, size = type === 'tree' ? 1.7 : type === 'log' ? 1.3 : (h.r || 2) + 0.7, eta = Math.abs(x) <= size ? 0 : x * rel < 0 ? (Math.abs(x) - size) / Math.abs(rel) : 99;
         if (eta > AHEAD || r.invT > eta || world.swat[j] > world.time + eta) continue;
         if ((type === 'log' && r.speed > 16) || ((type === 'bull' || type === 'cow') && r.air > 0.03)) continue; // the horse clears those by itself

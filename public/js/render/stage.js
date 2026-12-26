@@ -87,12 +87,12 @@ export class Stage {
     for (const h of this.horses) if (h.lasso) { const a = h.lasso; fx.rope(a[0], a[1], a[2], a[3], a[4], a[5], this.time, h.ropeT / 0.28); }
     this.haze = (this.haze || 0) + dt * (this.lite ? 0.5 : 1.2); while (this.haze > 1) { this.haze--; const v = this.views[Math.floor(Math.random() * this.views.length)], r = v && world.racers[v.spec.racer ?? v.s?.tgt ?? 0]; if (!r) continue; const q = r.s + 24 + Math.random() * 75, o = T.at(q, loc); if (o.kind === 2) continue; const p = T.place(q, (Math.random() - 0.5) * 2 * (o.hw + 5)); fx.drift(p.x, p.y, p.z, 2.4, -1.4); }
     this.wind(world, poses, dt); fx.endFrame(); for (const v of this.views) this.camera(v, world, poses, dt);
-    this.env.update?.(world.phase === 'count' ? this.time : world.time, dt, this.views[0]?.cam); this.fresh = false; this.cpu = performance.now() - t0; this.lastDt = dt;
+    this.env.update?.(world.phase === 'count' ? this.time : world.time, dt, this.views[0]?.cam, world); this.fresh = false; this.cpu = performance.now() - t0; this.lastDt = dt;
   }
 
   syncHorse(h, r, p, world, dt) {
     const hold = h.hold > 0; h.hold = Math.max(0, (h.hold || 0) - dt); // a blow freezes the pair of them for a beat
-    const fx = this.fx, T = this.track, g = h.m.group, train = r.trainT > 0, o = T.locate(p.x, p.z, r.idx | 0, loc, 6), gy = T.ground(o);
+    const fx = this.fx, T = this.track.on(r), g = h.m.group, train = r.trainT > 0, o = T.locate(p.x, p.z, r.idx | 0, loc, 6), gy = T.ground(o);
     h.kind = o.kind; h.ground = gy; h.bank = damp(h.bank, o.bank, 10, dt);
     const fwd = Math.cos(wrapAngle(p.yaw - o.yaw)), side = -Math.sin(wrapAngle(p.yaw - o.yaw)); let ramp = 0; for (const q of T.ramps) { const ds = T.delta(q.s, o.s); if (ds > 0 && ds < q.len && Math.abs(o.d) < q.w) ramp = (q.h / q.len) * 1.1; }
     const slopeF = (o.slope + ramp) * fwd + o.bank * side, bankR = o.bank * fwd - o.slope * side; h.slope = slopeF; h.bankR = bankR;
@@ -176,7 +176,7 @@ export class Stage {
     for (const b of this.barrels) { const g = b.m.group; if (b.down > 0) { b.down -= dt; b.v.y -= 24 * dt; g.position.addScaledVector(b.v, dt); g.rotation.x += b.w.x * dt; g.rotation.z += b.w.z * dt; if (g.position.y < b.b.y + 0.35 && b.v.y < 0) { g.position.y = b.b.y + 0.35; b.v.y *= -0.4; b.v.x *= 0.7; b.v.z *= 0.7; b.w.multiplyScalar(0.8); } if (b.down <= 0) { g.position.set(b.b.x, b.b.y, b.b.z); g.rotation.set(0, 0, 0); b.k = 0; } } if (b.k < 1) { b.k = Math.min(1, b.k + dt * 3); g.scale.setScalar(smooth(b.k) * (1 + Math.sin(b.k * Math.PI) * 0.25)); } if (b.down <= 0) fx.shadow(b.b.x, b.b.y, b.b.z, 0, 1.5, 1.5, 0, 0, 1); }
     for (const z of this.hazards) { const parts = T.hazardParts(z.h, world.time); z.parts.forEach((q, i) => { const p = parts[i], g = q.m.group; q.p = p;
       if (p.type === 'train') { const front = p.front < p.span ? p.front : p.back + p.len; g.visible = p.running; if (p.running) { const rx = -Math.cos(z.h.yaw), rz = Math.sin(z.h.yaw); g.position.set(z.h.x + rx * front, z.h.y, z.h.z + rz * front); g.rotation.y = p.yaw; if (Math.abs(front - 3) < p.span) for (let k = fx.n(dt * 60); k--;) fx.smoke(z.h.x + rx * (front - 2.5), z.h.y + 5, z.h.z + rz * (front - 2.5), rx * 14, rz * 14, k % 3 === 0); if (this.near(g.position.x, g.position.z)) for (let k = fx.n(dt * 50); k--;) { const d = p.back + Math.random() * (p.front - p.back); fx.p(0, z.h.x + rx * d, z.h.y + 0.3, z.h.z + rz * d, rx * 9 + (Math.random() - 0.5) * 9, 1 + Math.random() * 2, rz * 9 + (Math.random() - 0.5) * 9, 1, 0.8, 3, fx.dust, 0.6, 2, 0.4); } } }
-      else if (p.type === 'ball') { const o = T.at(z.h.s, loc); g.position.set(o.x, o.y + 14.6, o.z); g.rotation.set(0, o.yaw, p.a * 0.98); fx.shadow(p.x, o.y, p.z, 0, 4, 4, 0, 0, 1); }
+      else if (p.type === 'ball') { const o = T.on(z.h).at(z.h.s, loc); g.position.set(o.x, o.y + 14.6, o.z); g.rotation.set(0, o.yaw, p.a * 0.98); fx.shadow(p.x, o.y, p.z, 0, 4, 4, 0, 0, 1); }
       else if (p.type === 'vent') { g.position.set(p.x, p.y, p.z); if (p.on && this.near(p.x, p.z)) for (let k = fx.n(dt * 70); k--;) fx.p(3, p.x + (Math.random() - 0.5) * 3, p.y + 0.3, p.z + (Math.random() - 0.5) * 3, 0, 14 + Math.random() * 9, 0, 0.5, 1.3, 0.4, p.look === 'geyser' ? rgb(k % 3 ? '#8ff0ff' : '#ffffff') : rgb('#ff9a1c'), 1, 0.6, 0); else if (p.warn) g.position.y += Math.random() * 0.12; }
       else if (p.type === 'tree') { g.position.set(p.x, p.y - 0.2, p.z); g.rotation.y = p.yaw; if (p.k > 0.95 && !(q.was > 0.95) && this.near(p.x, p.z)) { const c = Math.cos(p.yaw) * p.side, b = -Math.sin(p.yaw) * p.side; for (let k = 2; k < 14; k += 3) fx.poof(p.x + c * k, p.y, p.z + b * k, fx.dust, 0.7); for (const v of this.views) if (v.s && Math.hypot(v.cam.position.x - p.x, v.cam.position.z - p.z) < 55) v.s.shake = Math.max(v.s.shake, 0.45); } q.was = p.k; if (p.warn && this.near(p.x, p.z)) for (let k = fx.n(dt * 24); k--;) fx.p(1, p.x + (Math.random() - 0.5) * 4, p.y + 5 + Math.random() * 6, p.z + (Math.random() - 0.5) * 4, 0, 0, 0, 1, 0.22, 0, rgb('#a8d83a'), 1, 0.5, -9); }
       else if (p.type === 'worm') { g.position.set(p.x, p.y, p.z); g.rotation.y = p.yaw; if (this.near(p.x, p.z)) { const at = p.warn || (p.inA && p.k < 0.3) ? [p.ax, p.az] : p.inB ? [p.bx, p.bz] : null; if (at) for (let k = fx.n(dt * (p.warn ? 45 : 80)); k--;) fx.p(k % 3 ? 1 : 0, at[0] + (Math.random() - 0.5) * 5, p.y + 0.4, at[1] + (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 6, 3 + Math.random() * 8, (Math.random() - 0.5) * 6, 0.9, 0.35, k % 3 ? 0.2 : 2.4, fx.dust, 0.9, 1, -14); if (p.inA && !q.was) this.thump(p.x, p.z, 0.4); } q.was = p.inA; fx.shadow(p.x, p.y, p.z, p.yaw, 6, 2, 0, 0, p.k > 0 && p.k < 1 ? 1 : 0); }
@@ -187,7 +187,7 @@ export class Stage {
     for (let i = this.cameos.length; i--;) { const c = this.cameos[i]; c.t += dt; if (c.t >= c.life) { free(c.m); this.cameos.splice(i, 1); } else c.move(c.m, c.t / c.life, dt); }
     const live = new Set();
     for (const e of world.ents) { live.add(e.id); let v = this.ents.get(e.id); if (!v || v.type !== e.type) { if (v) free(v.m); v = { type: e.type, m: obj(e.type === E.ROLL ? this.roller(e.id) : props.createEntity(e.type)), a: 0, x: 0, z: 0 }; this.scene.add(v.m.group); this.ents.set(e.id, v); }
-      const p = T.place(e.s, e.d), g = v.m.group, ty = p.y + e.h; if (!v.a) { v.x = p.x; v.z = p.z; } const mx = p.x - v.x, mz = p.z - v.z, my = v.a ? ty - v.y : 0, vx = mx / Math.max(dt, 0.004), vz = mz / Math.max(dt, 0.004); v.a++; v.y = ty; v.x = p.x; v.z = p.z; g.position.set(p.x, ty, p.z); g.rotation.y = e.vs || e.vd ? p.yaw - Math.atan2(e.vd, e.vs < -1 ? e.vs : Math.max(1, e.vs)) : p.yaw; v.m.animate?.(e, dt); fx.shadow(p.x, p.y, p.z, p.yaw, e.type === E.DEVIL ? 4 : 1.5, e.type === E.DEVIL ? 4 : 1.5, 0, 0, 1); if (!this.near(p.x, p.z)) continue;
+      const p = T.on(e).place(e.s, e.d), g = v.m.group, ty = p.y + e.h; if (!v.a) { v.x = p.x; v.z = p.z; } const mx = p.x - v.x, mz = p.z - v.z, my = v.a ? ty - v.y : 0, vx = mx / Math.max(dt, 0.004), vz = mz / Math.max(dt, 0.004); v.a++; v.y = ty; v.x = p.x; v.z = p.z; g.position.set(p.x, ty, p.z); g.rotation.y = e.vs || e.vd ? p.yaw - Math.atan2(e.vd, e.vs < -1 ? e.vs : Math.max(1, e.vs)) : p.yaw; v.m.animate?.(e, dt); fx.shadow(p.x, p.y, p.z, p.yaw, e.type === E.DEVIL ? 4 : 1.5, e.type === E.DEVIL ? 4 : 1.5, 0, 0, 1); if (!this.near(p.x, p.z)) continue;
       if (e.type === E.ROLL) { const wet = ROLLERS[LOCAL[T.def.id]]?.look === 'flood'; for (let k = fx.n(dt * (wet ? 150 : 60)); k--;) { const w = (Math.random() - 0.5) * (wet ? 13 : 3); fx.p(k % 3 ? 0 : 1, p.x + Math.cos(p.yaw) * w, p.y + 0.3 + (wet ? Math.random() * 3 : 0), p.z - Math.sin(p.yaw) * w, vx * 0.6 + (Math.random() - 0.5) * 6, 2 + Math.random() * 6, vz * 0.6 + (Math.random() - 0.5) * 6, 0.8, k % 3 ? 0.7 : 0.25, k % 3 ? 2.6 : 0, wet ? FOAM : fx.dust, 0.8, 1.5, k % 3 ? 0 : -16); } this.thump(p.x, p.z, 0.12); }
       else if (e.type === E.BOLT) { if (dt > 0) { fx.p(4, p.x, p.y + 0.25, p.z, 0, 0, 0, 0.16, 5 - e.t * 2.4, 3.4 - e.t * 1.6, e.h ? LEVEL[2] : LEVEL[1], 1, 0.1, 0); if (Math.random() < 0.6) fx.p(2, p.x + (Math.random() - 0.5) * 5, p.y + 9, p.z + (Math.random() - 0.5) * 5, 0, -40, 0, 0.2, 0.1, 3, LEVEL[1], 1, 0.1, 0); } }
       else if (e.type === E.DEVIL) fx.devil(p.x, p.y, p.z, vx, vz); else if (e.type === E.TNT) fx.fuse(p.x, ty + 1, p.z); else if (e.type === E.ROCKET) { if (dt > 0 && v.a > 1) fx.rocket(p.x, ty, p.z, mx, my, mz, vx, vz, clamp(dt * 60, 0.3, 2.5) * (this.lite ? 0.6 : 1)); }
@@ -288,7 +288,7 @@ export class Stage {
       const p = poses[i], h = this.horses[i];
       this.chase(s, r, p, h, dt); fov = s.fov; roll = s.roll;
       if (r.finT) { // slow orbit once the race is run
-        s.orbit += dt; const k = smooth(s.orbit / 1.6), a = p.yaw + Math.PI + s.orbit * 0.55, d = 6.6; tmp.set(p.x + Math.sin(a) * d, p.y + 1.9 + Math.sin(s.orbit * 0.4) * 0.5, p.z + Math.cos(a) * d); this.clear(tmp, r.idx, 0.8); tmp2.set(p.x, p.y + 1.7, p.z); pos.lerp(tmp, k); at.lerp(tmp2, k); fov = lerp(fov, 52, k); roll *= 1 - k;
+        s.orbit += dt; const k = smooth(s.orbit / 1.6), a = p.yaw + Math.PI + s.orbit * 0.55, d = 6.6; tmp.set(p.x + Math.sin(a) * d, p.y + 1.9 + Math.sin(s.orbit * 0.4) * 0.5, p.z + Math.cos(a) * d); this.clear(tmp, r.idx, 0.8, this.track.on(r)); tmp2.set(p.x, p.y + 1.7, p.z); pos.lerp(tmp, k); at.lerp(tmp2, k); fov = lerp(fov, 52, k); roll *= 1 - k;
       } else { s.orbit = 0; if (world.phase === 'count') fov = this.intro(s, world.count, r, p, fov); }
     }
     const a = s.shake, t = this.time; cam.position.copy(pos); if (a > 0.004) { cam.position.x += Math.sin(t * 71) * a * 0.3; cam.position.y += Math.sin(t * 83 + 1) * a * 0.34; cam.position.z += Math.sin(t * 67 + 2) * a * 0.3; }
@@ -296,7 +296,7 @@ export class Stage {
     const asp = cam.aspect, H = 59 * (Math.PI / 180); const need = (2 * Math.atan(Math.tan(H / 2) / asp) * 180) / Math.PI; cam.fov = Math.min(96, Math.max(fov, Math.min(need, 80) + (fov - 62) * 0.7)); cam.updateProjectionMatrix(); s.init = false;
   }
   chase(s, r, p, h, dt) {
-    const T = this.track, boost = r.boostT > 0 || r.trainT > 0 || r.starT > 0, sp = r.speed / TOP;
+    const T = this.track.on(r), boost = r.boostT > 0 || r.trainT > 0 || r.starT > 0, sp = r.speed / TOP;
     if (s.init || Math.hypot(p.x - (s.px ?? p.x), p.z - (s.pz ?? p.z)) > 14) { s.yaw = p.vyaw; s.y = p.y; s.dist = 6; s.swing = s.look = s.roll = 0; } s.px = p.x; s.pz = p.z;
     s.yaw = dampA(s.yaw, r.spinT > 0 ? s.yaw : p.vyaw, r.air > 0.2 ? 3.5 : 6.5, dt);
     s.y = damp(s.y, p.y, p.y < s.y ? 13 : 9, dt); s.y = clamp(s.y, p.y - 1.1, p.y + 1.3);
@@ -313,13 +313,13 @@ export class Stage {
     s.blur = damp(s.blur, clamp((sp - 0.7) * 0.05, 0, 0.02) + (r.boostT > 0 ? 0.03 : 0) + s.hit * 0.05, 6, dt);
     s.lines = damp(s.lines, (r.boostT > 0 || r.trainT > 0 ? 0.55 : r.starT > 0 ? 0.6 : r.draft > 0.1 ? 0.32 : clamp((sp - 0.96) * 2, 0, 0.12)) + s.fly * 0.45 + s.tipT * 0.3, 9, dt); if (r.boostT <= 0) s.tint.lerp(WHITE, 1 - Math.exp(-3 * dt));
     const a = s.yaw + s.swing, sx = Math.sin(a), sz = Math.cos(a), fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), rx = -fz, rz = fx, up = r.trainT > 0 ? 5.6 : 3.3 + s.dip * 0.45 + s.bob;
-    s.pos.set(p.x - sx * s.dist, s.y + up, p.z - sz * s.dist); const cg = this.clear(s.pos, r.idx, 1.5);
+    s.pos.set(p.x - sx * s.dist, s.y + up, p.z - sz * s.dist); const cg = this.clear(s.pos, r.idx, 1.5, T);
     const g1 = T.surface(r.s + 13, clamp(r.d, -8, 8)), base = lerp(s.y, g1, 0.42); s.pitch = s.init ? base : damp(s.pitch, base, 7, dt);
     s.at.set(p.x + fx * 8.5 + rx * s.look * 3.4, s.pitch + 1.42 + s.dip * 0.25 + s.bob * 0.6 - s.tipT * 1.7, p.z + fz * 8.5 + rz * s.look * 3.4);
     { const e = T.at(r.s + 8.5, loc2), d = (s.at.x - e.x) * -e.tz + (s.at.z - e.z) * e.tx, c = clamp(d, -e.wallL + 3.5, e.wallR - 3.5); s.at.x += -e.tz * (c - d) * 0.7; s.at.z += e.tx * (c - d) * 0.7; } // never stare into a wall
   }
-  clear(pos, idx, lift) { // keep a camera inside the walls, above the dirt and below tunnel roofs
-    const T = this.track, o = T.locate(pos.x, pos.z, idx | 0, loc2, 14), pad = o.kind === 2 ? 1.6 : o.kind === 1 ? 3 : o.kind === 3 ? 0.7 : 2.2, L = o.wallL - pad, R = o.wallR - pad;
+  clear(pos, idx, lift, T = this.track) { // keep a camera inside the walls, above the dirt and below tunnel roofs
+    const o = T.locate(pos.x, pos.z, idx | 0, loc2, 14), pad = o.kind === 2 ? 1.6 : o.kind === 1 ? 3 : o.kind === 3 ? 0.7 : 2.2, open = T.open[o.near], L = Math.max(o.wallL, -open) - pad, R = Math.max(o.wallR, open) - pad;
     const d = clamp(o.d, -L, R); if (d !== o.d) { pos.x += -o.tz * (d - o.d); pos.z += o.tx * (d - o.d); } o.d = d; const g = T.ground(o); if (pos.y < g + lift) pos.y = g + lift; if (o.kind === 2) pos.y = Math.min(pos.y, o.y + 4.2); return g;
   }
   intro(s, count, r, p, fov) { // hero shot, side shot, then swing in behind before the bell
@@ -343,7 +343,7 @@ export class Stage {
     if (s.cut === 1) tmp.set(p.x + f * 5.2 + rx * Math.sin(s.ct * 0.5) * 3, p.y + 1.3, p.z + c * 5.2 + rz * Math.sin(s.ct * 0.5) * 3); // running ahead, looking back
     else if (s.cut === 2) { const e = r.d > 0 ? -1 : 1; tmp.set(p.x + rx * e * 5 - f * 0.5, p.y + 1.2, p.z + rz * e * 5 - c * 0.5); } // alongside
     else { const w = this.time * 0.12; tmp.set(p.x - f * 15 + rx * Math.sin(w) * 9, p.y + 9, p.z - c * 15 + rz * Math.sin(w) * 9); tmp2.x += f * 9; tmp2.z += c * 9; }
-    if (s.cut !== 3) this.clear(tmp, r.idx, 0.8); else if (T.at(r.s, loc).kind === 2) s.cutT = 0; s.pos.copy(tmp); s.at.lerp(tmp2, k === 1 ? 1 : 1 - Math.exp(-16 * dt)); return s.cut === 3 ? 55 : 60;
+    if (s.cut !== 3) this.clear(tmp, r.idx, 0.8, this.track.on(r)); else if (T.at(r.s, loc).kind === 2) s.cutT = 0; s.pos.copy(tmp); s.at.lerp(tmp2, k === 1 ? 1 : 1 - Math.exp(-16 * dt)); return s.cut === 3 ? 55 : 60;
   }
 
   // ---- Drawing ----
