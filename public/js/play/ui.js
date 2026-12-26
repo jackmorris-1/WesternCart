@@ -46,7 +46,7 @@ function buzz(p) { if (navigator.vibrate) { if (navigator.userActivation?.hasBee
 let lock = null; async function wake() { try { if (!lock || lock.released) lock = await navigator.wakeLock?.request('screen'); } catch {} }
 
 // ---------- Sheets ----------
-function sheet(name, build) { closeDeck(); screen_ = name; app.replaceChildren(h('main', { id: 'sheet' }, build)); }
+function sheet(name, build) { closeDeck(); const fresh = screen_ !== name; screen_ = name; app.replaceChildren(h('main', { id: 'sheet', class: fresh ? 'in' : null }, build)); } // only a new screen fades in, not a redraw
 const logo = () => h('div', { class: 'logo', svg: 'Dust Devil <b>Derby</b>' });
 
 function codeScreen(problem) {
@@ -92,7 +92,7 @@ async function secureScreen() {
 }
 
 function tiltScreen() {
-  sheet('tilt', h('div', { class: 'page two' }, h('div', { class: 'col' }, h('h1', {}, 'Hold it sideways, like a steering wheel'), h('p', {}, 'Tip your phone left or right to steer. Left thumb jumps and slides. Right thumb kicks, and uses your item.', iOS ? ' Tap Allow if your phone asks about motion.' : '')),
+  sheet('tilt', h('div', { class: 'page two' }, h('div', { class: 'col' }, h('h1', {}, 'Hold it sideways, like a steering wheel'), h('p', {}, 'Tip your phone left or right to steer. One button under your right thumb: hold it in a bend to drift, press it at a log or gap to jump. Your item is above it.', iOS ? ' Tap Allow if your phone asks about motion.' : '')),
     h('div', { class: 'hero glyph' }, art('tilt')), h('div', { class: 'grow' }),
     h('button', { class: 'go', onclick: async (e) => { e.currentTarget.disabled = true; const p = tilt.start(); fullscreen(); await useTilt(p); join(); } }, 'Join the race'),
     h('button', { class: 'alt', onclick: () => { me.mode = 'thumb'; put('steer', 'thumb'); fullscreen(); join(); } }, art('thumb'), 'Steer with my thumb instead')));
@@ -144,7 +144,7 @@ const trailName = () => (lobby.mode === 'random' ? 'Random trail' : lobby.mode =
 const trail = () => h('div', { class: 'trail' }, h('div', {}, h('small', {}, 'Next race'), h('b', {}, trailName())), lobby.you?.boss ? h('button', { class: 'alt', onclick: () => { buzz(12); choosing = true; client.send({ k: 'pick', v: true }); lobbyScreen(); } }, 'Change') : null);
 const posse = (players, tail) => h('div', { class: 'posse' }, players.map((p) => h('div', { style: `--rc:${tint(p.look)}`, class: p.you ? 'you' : null }, face(p.look), h('span', {}, p.name), h('em', {}, ...[tail(p)].flat()))));
 // A picture of the controls with the real layout, so there is nothing to work out when the race starts.
-const mini = () => (me.mode === 'keys' ? h('div', { class: 'keysheet' }, ...[['A D', 'Steer'], ['W', 'Kick'], ['Space', 'Jump, hold to slide'], ['E', 'Use item']].map(([k, t]) => h('p', {}, h('kbd', {}, k), t))) : h('div', { class: `mini ${me.mode}`, role: 'img', 'aria-label': 'How the controls are laid out' }, me.mode === 'thumb' ? h('div', { class: 'm1' }, h('u', {}, art('thumb')), 'Slide to steer') : h('div', { class: 'm1' }, 'Jump', h('small', {}, 'Tip the phone to steer')), h('div', { class: 'm2' }, 'Item'), me.mode === 'thumb' ? h('div', { class: 'm3' }, 'Jump') : null, h('div', { class: 'm4' }, 'Kick')));
+const mini = () => (me.mode === 'keys' ? h('div', { class: 'keysheet' }, ...[['A D', 'Steer'], ['Space', 'Hold in a bend to drift, press at a log to jump'], ['E', 'Use item']].map(([k, t]) => h('p', {}, h('kbd', {}, k), t))) : h('div', { class: `mini ${me.mode}`, role: 'img', 'aria-label': 'How the controls are laid out' }, h('div', { class: 'm1' }, me.mode === 'thumb' ? 'Slide to steer' : 'Tip the phone to steer'), h('div', { class: 'm2' }, 'Item'), h('div', { class: 'm3' }, 'Drift', h('small', {}, 'Jumps at a log or gap'))));
 let picking = false, choosing = false, drawn = '';
 function trailScreen() {
   const one = lobby.mode === 'single' || !lobby.mode, i = TRACKS.findIndex((x) => x.id === lobby.track), go = (v) => { buzz(12); client.send({ k: 'settings', v }); }, step = (d) => () => go({ track: TRACKS[(i + d + TRACKS.length) % TRACKS.length].id });
@@ -193,15 +193,15 @@ function layout() {
 
 const holds = new Map(); // pointerId -> zone
 let steerFrom = 0, thumbSteer = 0;
-const zoneEl = { spur: '.pad.spur', kick: '.pad.kick', item: '.pad.item', brake: '.brake' };
+const zoneEl = { act: '.pad.act', item: '.pad.item' };
 function setZone(z, on) {
   if (!client || !deck) return; const i = client.input;
-  if (z === 'spur') i.drift = on; else if (z === 'kick') i.kick = on; else if (z === 'brake') i.brake = on; else if (z === 'item') { i.held = on; if (on) client.press(); }
+  if (z === 'act') i.drift = on; else if (z === 'item') { i.held = on; if (on) client.press(); }
   if (zoneEl[z]) deck.el.querySelector(zoneEl[z])?.classList.toggle('down', on);
-  if (on && z !== 'steer') buzz(z === 'item' && !hud.item ? 6 : z === 'kick' ? ((hud.kick ?? 3) >= 1 ? 35 : 8) : 22);
+  if (on && z !== 'steer') buzz(z === 'item' && !hud.item ? 6 : 22);
   if (z === 'steer' && !on) { thumbSteer = 0; nub(); }
 }
-function releaseAll() { for (const z of holds.values()) setZone(z, false); holds.clear(); for (const z of keysDown) setZone(z, false); keysDown.clear(); if (client) { client.input.drift = client.input.kick = client.input.brake = client.input.held = false; client.input.steer = 0; } deck?.el.querySelectorAll('.down').forEach((e) => e.classList.remove('down')); }
+function releaseAll() { for (const z of holds.values()) setZone(z, false); holds.clear(); for (const z of keysDown) setZone(z, false); keysDown.clear(); if (client) { client.input.drift = client.input.held = false; client.input.steer = 0; } deck?.el.querySelectorAll('.down').forEach((e) => e.classList.remove('down')); }
 const along = (e) => ({ 0: e.clientX, 90: e.clientY, 180: -e.clientX, 270: -e.clientY })[deck.turn];
 const nub = () => { const n = deck?.el.querySelector('.nub'); if (n) n.style.transform = `translateX(${thumbSteer * (n.parentElement.clientWidth - n.offsetWidth) / 2}px)`; };
 function down(e) {
@@ -213,7 +213,7 @@ function down(e) {
 function move(e) { if (holds.get(e.pointerId) !== 'steer') return; const reach = Math.min(125, deck.w * 0.15), q = (along(e) - steerFrom) / reach; if (Math.abs(q) > 1.25) steerFrom = along(e) - Math.sign(q) * 1.25 * reach; const v = Math.max(-1, Math.min(1, q)); thumbSteer = Math.sign(v) * Math.max(0, Math.abs(v) - 0.06) / 0.94; client.input.steer = Math.sign(thumbSteer) * Math.abs(thumbSteer) ** 1.2; nub(); }
 function up(e) { const z = holds.get(e.pointerId); if (!z) return; holds.delete(e.pointerId); if (z === 'steer') client.input.steer = 0; setZone(z, false); }
 
-const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'spur', ShiftLeft: 'spur', ShiftRight: 'spur', KeyW: 'kick', ArrowUp: 'kick', KeyE: 'item', Enter: 'item', KeyX: 'item', ArrowDown: 'brake', KeyS: 'brake' }, keysDown = new Set();
+const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'act', ShiftLeft: 'act', ShiftRight: 'act', KeyE: 'item', Enter: 'item', KeyX: 'item' }, keysDown = new Set();
 addEventListener('keydown', (e) => { const z = KEYS[e.code]; if (e.code === 'Escape' && deck) { const p = deck.el.querySelector('.panel.ctl'); if (p) p.remove(); else controls(deck.el); return; } if (!z || !deck || deck.finish || e.repeat || e.target.closest?.('.panel')) return z && deck && !deck.finish && !e.target.closest?.('.panel') ? e.preventDefault() : undefined; e.preventDefault(); if (keysDown.has(z)) return; keysDown.add(z); if (z !== 'left' && z !== 'right') setZone(z, true); });
 addEventListener('keyup', (e) => { const z = KEYS[e.code]; if (z && keysDown.delete(z) && z !== 'left' && z !== 'right') setZone(z, false); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); else if (client) wake(); });
@@ -225,14 +225,13 @@ screen.orientation?.addEventListener?.('change', layout);
 
 function openDeck() {
   closeDeck(); screen_ = 'race'; const thumb = me.mode === 'thumb';
-  const pad = (z, a, title, sub) => h('div', { class: `pad ${z}`, 'data-z': z, role: 'button', 'aria-label': title }, h('div', { class: 'face' }), z === 'spur' ? h('div', { class: 'heat' }) : null, h('div', { class: 'art' }, art(a), h('b', {}, title), h('small', {}, sub), z === 'item' ? h('div', { class: 'count' }) : null));
+  const pad = (z, a, title, sub) => h('div', { class: `pad ${z}`, 'data-z': z, role: 'button', 'aria-label': title }, h('div', { class: 'face' }), z === 'act' ? h('div', { class: 'heat' }) : null, h('div', { class: 'art' }, art(a), h('b', {}, title), h('small', {}, sub), z === 'item' ? h('div', { class: 'count' }) : null));
   const el = h('div', { id: 'deck', class: `${me.mode}${me.view ? ' view' : ''}`, 'data-level': 0 }, me.view ? h('canvas', { class: 'world' }) : null,
     thumb ? h('div', { class: 'steerzone', 'data-z': 'steer' }, h('div', { class: 'rail' }, h('div', { class: 'nub', svg: icon('thumb') }))) : null,
-    pad('spur', 'hop', 'Jump', 'Hold to slide'), pad('kick', 'spur', 'Kick', ''), pad('item', 'crate', '', ''), me.view ? h('canvas', { class: 'map', width: 200, height: 200 }) : null,
+    pad('act', 'slide', 'Drift', 'Hold in a bend'), pad('item', 'crate', '', ''), me.view ? h('canvas', { class: 'map', width: 200, height: 200 }) : null,
     h('div', { class: 'mid' }, placeEl(1), h('div', { class: 'lap' }), h('div', { class: 'level' }, h('u', {}))),
-    h('div', { class: 'small brake', 'data-z': 'brake', role: 'button' }, 'Brake'), h('div', { class: 'small gear', 'data-z': 'gear', role: 'button', 'aria-label': 'Menu', svg: icon('menu') }),
+    h('div', { class: 'small gear', 'data-z': 'gear', role: 'button', 'aria-label': 'Menu', svg: icon('menu') }),
     h('div', { class: 'bars', 'data-q': 3 }, art('wifi'), 'Weak signal'), h('div', { class: 'coach', role: 'status' }), h('div', { class: 'shout', role: 'status' }, h('b', {}), h('small', {})));
-  el.querySelector('.kick small').append(h('u', {}), h('u', {}), h('u', {}));
   el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, up);
   app.replaceChildren(el); deck = { el, lastPlace: 0 }; layout(); drawHud(); if (me.view) openView();
 }
@@ -245,12 +244,12 @@ function shout(text, sub, dur = 0.9) { const s = deck?.el.querySelector('.shout'
 
 function onRace(m) { race = m; hud = {}; paint(m.riders?.[m.you]?.look ?? me.look); wake(); choosing = false; coach.reset(); openDeck(); turnHint(); }
 function onHud(m) { const was = hud; hud = m; if (!deck || deck.finish) return;
-  if (m.phase === 'count') { const n = Math.ceil(m.count); if (n !== deck.n && n <= 3 && n > 0) { deck.n = n; shout(String(n), n > 1 ? 'Hold Jump when you see 1' : 'Hold Jump now', 1); buzz(30); } } else if (was.phase === 'count' && m.phase === 'race') { shout('Ride!', null, 0.8); buzz(90); }
+  if (m.phase === 'count') { const n = Math.ceil(m.count); if (n !== deck.n && n <= 3 && n > 0) { deck.n = n; shout(String(n), n > 1 ? 'Hold Drift when you see 1' : 'Hold Drift now', 1); buzz(30); } } else if (was.phase === 'count' && m.phase === 'race') { shout('Ride', null, 0.8); buzz(90); }
   if (m.fin && !was.fin) { releaseAll(); deck.el.classList.add('done'); shout(`${m.place}${suffix(m.place)}`, 'Across the line. Waiting for the rest', 60); }
   deck.el.classList.toggle('counting', m.phase === 'count' && m.count <= 3); drawHud(was); }
 // First-race coaching: one plain instruction at a time, the control it means is ringed, gone once you've done it.
-const WORDS = { thumb: { steer: 'Slide your left thumb to steer', item: 'Tap here to use it', kick: 'Tap Kick to go faster', jump: 'Tap Jump now', slide: 'In a bend, steer and hold Jump' }, tilt: { steer: 'Tip the phone to steer' }, keys: { steer: 'Hold A or D to steer', item: 'Press E to use it', kick: 'Press W to go faster', jump: 'Tap Space to jump', slide: 'In a bend, steer and hold Space' } };
-const coach = new Coach({ known: get('learned', {}), save: (k) => put('learned', k), words: (id, s) => { const w = WORDS[me.mode][id] || WORDS.thumb[id]; return id === 'item' ? `${ITEMS[s.item].name}. ${w.replace('here', 'the item button')}` : id === 'slide' && s.level > 0 ? 'Now let go for a burst' : id === 'slide' && s.drift ? 'Keep holding round the bend' : id === 'jump' ? `${s.cue === 'log' ? 'Log' : 'Barrels'} ahead. ${w}` : w; } });
+const WORDS = { thumb: { steer: 'Slide your left thumb to steer', item: 'Tap here to use it', jump: 'Press Jump now', slide: 'In a bend, steer and hold Drift' }, tilt: { steer: 'Tip the phone to steer' }, keys: { steer: 'Hold A or D to steer', item: 'Press E to use it', jump: 'Press Space to jump', slide: 'In a bend, steer and hold Space to drift' } };
+const coach = new Coach({ known: get('learned', {}), save: (k) => put('learned', k), words: (id, s) => { const w = WORDS[me.mode][id] || WORDS.thumb[id]; return id === 'item' ? `${ITEMS[s.item]?.name || 'Item'}. ${w.replace('here', 'the item button')}` : id === 'slide' && s.level > 0 ? 'Now let go for a burst' : id === 'slide' && s.drift ? 'Keep holding round the bend' : id === 'jump' ? `${s.cue === 'log' ? 'Log ahead. ' : s.cue === 'barrels' ? 'Barrels ahead. ' : ''}${w}` : w; } });
 function teach(dt) {
   const c = deck?.el.querySelector('.coach'); if (!c || deck.finish) return;
   const t = coach.update(dt, { racing: hud.phase === 'race' && !hud.fin && !deck.el.querySelector('.panel'), steer: client.input.steer, item: hud.trail ? 0 : hud.item, cue: hud.cue, drift: hud.slide, level: hud.level }), id = t && t !== 'Good' ? coach.id : '';
@@ -262,25 +261,24 @@ function drawHud(was = {}) {
   if (!deck) return; const $ = (s) => deck.el.querySelector(s), it = ITEMS[hud.item || 0], item = $('.pad.item');
   if (hud.place && hud.place !== deck.lastPlace) { const p = placeEl(hud.place); if (deck.lastPlace > hud.place) p.classList.add('up'); $('.place').replaceWith(p); deck.lastPlace = hud.place; }
   $('.place').style.visibility = hud.place ? '' : 'hidden'; $('.lap').textContent = hud.lap ? (hud.lap === hud.laps ? 'Last lap' : `Lap ${hud.lap} of ${hud.laps}`) : 'Get set';
-  deck.el.dataset.level = hud.slide ? hud.level || 0 : 0; const jt = hud.slide ? (hud.level > 2 ? 'Let go' : 'Sliding') : 'Jump'; if (jt !== deck.jt) { deck.jt = jt; $('.pad.spur b').textContent = jt; $('.pad.spur i').innerHTML = icon(hud.slide ? 'slide' : 'hop'); $('.pad.spur small').style.visibility = hud.slide ? 'hidden' : ''; }
-  { const n = Math.floor(hud.kick ?? 3), k = $('.pad.kick'); if (k && n !== deck.kicks) { deck.kicks = n; k.classList.toggle('empty', !n); k.querySelectorAll('small u').forEach((u, i) => u.classList.toggle('on', i < n)); } }
+  deck.el.dataset.level = hud.slide ? hud.level || 0 : 0; const hopNow = !hud.slide && !!hud.cue && hud.cue !== 'bend', jt = hud.slide ? (hud.level > 2 ? 'Let go' : 'Drifting') : hopNow ? 'Jump' : 'Drift'; if (jt !== deck.jt) { deck.jt = jt; $('.pad.act b').textContent = jt; $('.pad.act i').innerHTML = icon(hopNow ? 'hop' : 'slide'); $('.pad.act small').style.visibility = hud.slide || hopNow ? 'hidden' : ''; }
   const key = `${hud.item}|${hud.itemN}|${!!hud.rolling}|${hud.trail}`; if (key === deck.itemKey) return; deck.itemKey = key;
   item.classList.toggle('empty', !it && !hud.rolling); item.classList.toggle('rolling', !!hud.rolling);
   const face = it || (hud.rolling ? ITEMS[1 + (rollI = (rollI + 3) % (ITEMS.length - 1))] : null); $('.pad.item i').innerHTML = icon(face?.id || 'crate'); $('.pad.item b').textContent = hud.rolling ? 'Wait for it' : it ? it.name : 'No item'; $('.pad.item small').textContent = hud.trail ? 'Guarding your back. Let go to throw' : hud.rolling ? '' : it ? useOf(hud.item) : 'Ride through a crate';
   $('.count').textContent = it && hud.itemN > 1 ? `×${hud.itemN}` : ''; item.setAttribute('aria-label', it ? `Use ${it.name}` : 'No item');
   if (it && it !== ITEMS[was.item || 0]) { item.classList.remove('got'); void item.offsetWidth; item.classList.add('got'); buzz([25, 40, 45]); }
 }
-const HITS = { snake: 'Snakebit!', tumble: 'Tripped!', shoe: 'Horseshoe!', boom: 'Blown up!', devil: 'Dust devil!', ram: 'Trampled!', train: 'Hit by the train!', cow: 'Holy cow!', cart: 'Mine cart!', six: 'Shot!', shot: 'Shot!', shotgun: 'Blasted!', horde: 'Stampede!', buffalo: 'Trampled!', rock: 'Boulder!' };
+const HITS = { snake: 'Snakebit', tumble: 'Tripped', shoe: 'Horseshoe', boom: 'Blown up', devil: 'Dust devil', ram: 'Trampled', train: 'Hit by the train', cow: 'Hit a cow', cart: 'Mine cart', six: 'Shot', shot: 'Shot', shotgun: 'Blasted', horde: 'Stampede', buffalo: 'Trampled', rock: 'Boulder' };
 const jolt = () => { deck.el.classList.remove('hit'); void deck.el.offsetWidth; deck.el.classList.add('hit'); };
 function onFx(e) {
   if (!deck || deck.finish) return; const mine = e.i === race?.you, who = (i) => race?.riders?.[i]?.name || '', t = e.type; if (deck.sound && !deck.stage) snd?.event(e, 1);
-  if (!mine) { if (t === 'unhorsed' && e.by === race?.you) { shout('Clean off!', `You got ${who(e.i)}`, 1.4); buzz([30, 30, 30, 30, 80]); } else if (t === 'hit' && e.by === race?.you) { shout(`Got ${who(e.i)}!`, null, 0.8); buzz([20, 30, 50]); } else if (t === 'shot' && e.to === race?.you) buzz(60); return; }
-  if (t === 'boost' && e.k === 'slide') learn('slide'); if (t === 'use') learn('item'); if (t === 'kick') learn('kick'); if (t === 'clear') learn('jump');
-  if (t === 'unhorsed') { deck.off = performance.now(); shout('Knocked clean off!', e.by >= 0 && who(e.by) ? `by ${who(e.by)}` : '', 1.5); jolt(); buzz([140, 50, 90, 50, 200]); }
-  else if (t === 'hit') { if (performance.now() - (deck.off || 0) > 600) shout(HITS[e.k] || 'Oof!', null, 1); jolt(); buzz([110, 40, 160]); }
-  else if (t === 'boost') buzz(e.k === 'pad' ? 45 : [25, 20, 90]); else if (t === 'charge') buzz(15 + e.lv * 15); else if (t === 'stumble') { shout(e.by >= 0 ? 'Winged!' : 'Tripped!', null, 0.7); buzz(100); } else if (t === 'clear') { shout('Cleared it!', null, 0.6); buzz([15, 25, 40]); } else if (t === 'barrel') { shout('Jump them!', null, 0.7); buzz(70); } else if (t === 'apex') { shout('Tight line!', null, 0.6); buzz([15, 20, 40]); } else if (t === 'kick') buzz([45, 20, 70]);
-  else if (t === 'shot') buzz([50, 20, 25]); else if (t === 'splash') buzz([12, 18, 12, 18, 12]); else if (t === 'secret') { shout('You found a secret!', null, 1.5); buzz([30, 40, 30, 40, 120]); } else if (t === 'land') buzz(35);
-  else if (t === 'block') { shout('Blocked it!', null, 0.8); buzz(60); } else if (t === 'nope') { shout('Nobody close', null, 0.6); buzz(12); } else if (t === 'buck') { shout('Too early!', null, 1); buzz([80, 40, 80]); } else if (t === 'lap' && e.last) { shout('Last lap!', null, 1.2); buzz([60, 40, 60, 40, 60]); }
+  if (!mine) { if (t === 'unhorsed' && e.by === race?.you) { shout('Knocked off', `You got ${who(e.i)}`, 1.4); buzz([30, 30, 30, 30, 80]); } else if (t === 'hit' && e.by === race?.you) { shout(`Hit ${who(e.i)}`, null, 0.8); buzz([20, 30, 50]); } else if (t === 'shot' && e.to === race?.you) buzz(60); return; }
+  if (t === 'boost' && e.k === 'slide') learn('slide'); if (t === 'use') learn('item'); if (t === 'clear') learn('jump');
+  if (t === 'unhorsed') { deck.off = performance.now(); shout('Knocked off', e.by >= 0 && who(e.by) ? `by ${who(e.by)}` : '', 1.5); jolt(); buzz([140, 50, 90, 50, 200]); }
+  else if (t === 'hit') { if (performance.now() - (deck.off || 0) > 600) shout(HITS[e.k] || 'Hit', null, 1); jolt(); buzz([110, 40, 160]); }
+  else if (t === 'boost') buzz(e.k === 'pad' ? 45 : [25, 20, 90]); else if (t === 'charge') buzz(15 + e.lv * 15); else if (t === 'stumble') { shout(e.by >= 0 ? 'Winged' : 'Tripped', null, 0.7); buzz(100); } else if (t === 'clear') { buzz([15, 25, 40]); } else if (t === 'barrel') { shout('Jump the barrels', null, 0.7); buzz(70); } else if (t === 'apex') { buzz([15, 20, 40]); }
+  else if (t === 'shot') buzz([50, 20, 25]); else if (t === 'splash') buzz([12, 18, 12, 18, 12]); else if (t === 'secret') { shout('Secret trail found', null, 1.5); buzz([30, 40, 30, 40, 120]); } else if (t === 'land') buzz(35);
+  else if (t === 'block') { shout('Blocked', null, 0.8); buzz(60); } else if (t === 'nope') { shout('Nobody close', null, 0.6); buzz(12); } else if (t === 'buck') { shout('Too early', null, 1); buzz([80, 40, 80]); } else if (t === 'lap' && e.last) { shout('Last lap', null, 1.2); buzz([60, 40, 60, 40, 60]); }
 }
 
 // ---------- The race drawn on this device ----------
@@ -295,11 +293,11 @@ function drawMapBase(d) {
   const T = client.world?.track; if (!T) return; const { map, paths, w, h: hh } = mapOf(T, 200, 14), ox = (200 - w) / 2, oz = (200 - hh) / 2; d.map = (x, z) => { const q = map(x, z); return [q[0] + ox, q[1] + oz]; };
   const c = document.createElement('canvas'); c.width = c.height = 200; const g = c.getContext('2d'); g.lineJoin = g.lineCap = 'round';
   const line = (p, w, col, dash = []) => { g.beginPath(); for (let i = 0; i < p.N; i += 2) g.lineTo(...d.map(p.x[i], p.z[i])); if (p === T) g.closePath(); g.lineWidth = w; g.strokeStyle = col; g.setLineDash(dash); g.stroke(); };
-  const side = paths.slice(1); for (const p of side) if (p.type !== 'secret') line(p, 11, 'rgba(12,8,5,.8)'); line(T, 15, 'rgba(12,8,5,.8)'); for (const p of side) p.type === 'secret' ? line(p, 3, 'rgba(233,220,192,.7)', [0.1, 6]) : line(p, 5, '#c79a5c', p.type === 'shortcut' ? [5, 8] : []); line(T, 7, '#e9dcc0'); d.mapBase = c;
+  for (const p of paths.slice(1)) if (p.type !== 'secret') line(p, 3, '#8d857a', p.type === 'shortcut' ? [5, 8] : []); line(T, 4.5, '#e6ded0'); d.mapBase = c;
 }
 function drawMap(d, poses) {
   if (!d.mapBase) return drawMapBase(d); const g = (d.mg ||= d.el.querySelector('.map').getContext('2d')); g.clearRect(0, 0, 200, 200); g.drawImage(d.mapBase, 0, 0);
-  const dot = (i) => { const [x, y] = d.map(poses[i].x, poses[i].z), you = i === race.you; g.beginPath(); g.arc(x, y, you ? 11 : 7, 0, 7); g.fillStyle = you ? '#f0a02c' : tint(race.riders[i].look); g.fill(); g.lineWidth = you ? 5 : 3; g.strokeStyle = you ? '#fff6e2' : '#120d09'; g.stroke(); };
+  const dot = (i) => { const [x, y] = d.map(poses[i].x, poses[i].z), you = i === race.you; g.beginPath(); g.arc(x, y, you ? 10 : 6, 0, 7); g.fillStyle = you ? '#e0662c' : tint(race.riders[i].look); g.fill(); g.lineWidth = 3; g.strokeStyle = you ? '#e6ded0' : '#0b0a09'; g.stroke(); };
   poses.forEach((_, i) => { if (i !== race.you) dot(i); }); dot(race.you);
 }
 
@@ -327,7 +325,7 @@ function frame(now) {
   if ((slow += dt) > 0.2) { teach(slow); slow = 0; const q = client.rtt < 45 ? 3 : client.rtt < 110 ? 2 : 1; deck.el.querySelector('.bars').dataset.q = Number.isFinite(client.rtt) ? q : 3; if (hud.rolling) { deck.itemKey = null; drawHud(hud); } }
   if (deck.stage && client.world) {
     const { poses, events } = client.frame(dt), w = client.world; deck.stage.update(w, poses, dt, events); deck.stage.render(); if ((deck.odd = !deck.odd)) drawMap(deck, poses);
-    { const q = w.racers[race.you], on = q?.path || 0; if (on !== (deck.path || 0)) { deck.path = on; const b = w.track.paths?.[on]; if (on && b) shout(b.type === 'secret' ? 'A hidden trail!' : b.name || 'Side trail', b.type === 'shortcut' ? 'Shortcut' : '', 1.3); } }
+    { const q = w.racers[race.you], on = q?.path || 0; if (on !== (deck.path || 0)) { deck.path = on; const b = w.track.paths?.[on]; if (on && b) shout(b.type === 'secret' ? 'Hidden trail' : b.name || 'Side trail', b.type === 'shortcut' ? 'Shortcut' : '', 1.3); } }
     if (snd && me.sound) { const m = w.racers[race.you]; for (const e of events) { const d = e.x == null || e.i === race.you ? 0 : Math.hypot(e.x - m.x, e.z - m.z), g = 1 / (1 + (d / 18) ** 2); if (g > 0.03) snd.event(e, g); }
       snd.frame({ riders: w.racers.map((r) => ({ speed: r.speed, gain: 1 / (1 + (Math.hypot(r.x - m.x, r.z - m.z) / 10) ** 2), surf: (w.track.paths?.[r.path || 0] || w.track).surf?.[Math.floor(r.idx)], surface: ((P) => (P.kind[Math.floor(r.idx)] === 3 ? 'wood' : Math.abs(r.d) > P.hw[Math.floor(r.idx)] ? 'scrub' : 'dirt'))(w.track.paths?.[r.path || 0] || w.track), drift: r.drift, level: hud.level || 0, boost: r.boostT > 0, star: r.starT > 0, train: r.trainT > 0, air: r.air > 0 })), hazards: [] }); }
   }

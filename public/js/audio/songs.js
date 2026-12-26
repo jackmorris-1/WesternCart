@@ -141,7 +141,7 @@ export const SONGS = {
 
   // ------------------------------------------------------------------ icy music box, choir, war drums
   widowspeak: {
-    name: 'White Widow', blurb: 'A frozen music box, then strings, choir and drums the size of the mountain.', bpm: 122, steps: 16, key: 'F# minor', fill: 'taikos', trim: -1.7, hall: 3.4,
+    name: 'Avalanche Lullaby', blurb: 'A frozen music box, then strings, choir and drums the size of the mountain.', bpm: 122, steps: 16, key: 'F# minor', fill: 'taikos', trim: -1.7, hall: 3.4,
     tunes: {
       box: 'F#5:2 C#6:2 A5:2 G#5:2 F#5:2 C#5:2 E5:4 | E5:2 C#6:2 A5:2 G#5:2 E5:2 C#5:2 A4:4 | D5:2 A5:2 F#5:2 E5:2 D5:2 A4:2 F#5:4 | E5:2 B5:2 G#5:2 F#5:2 E5:2 G#5:2 B5:4',
       climb: 'F#4:6 G#4:2 A4:8! | E5:6 D5:2 C#5:8 | D5:6 C#5:2 B4:4 A4:4 | G#4:10 r:2 E4:4 | F#4:6 A4:2 C#5:8! | F#5:6 E5:2 C#5:8 | D5:4 E5:4 F#5:4 A5:4 | G#5:14 r:2',
@@ -243,7 +243,7 @@ export const SONGS = {
 
   // ------------------------------------------------------------------ mine-cart chase, then daylight
   goldfever: {
-    name: "Fool's Gold", blurb: 'Pickaxes, dynamite and a mine cart that will not stop, then the sun.', bpm: 158, steps: 16, key: 'G# harm', fill: 'toms', trim: -1.4, crash: 'crash', hall: 2.6,
+    name: 'Motherlode Runaway', blurb: 'Pickaxes, dynamite and a mine cart that will not stop, then the sun.', bpm: 158, steps: 16, key: 'G# harm', fill: 'toms', trim: -1.4, crash: 'crash', hall: 2.6,
     tunes: {
       cart: 'D#5:2 G#5:2 A#5:2 B5:4! A#5:2 G#5:4 | D#5:2 G#5:2 A#5:2 C#6:4! B5:2 A#5:4 | E5:2 G#5:2 B5:2 D#6:4! C#6:2 B5:4 | A#5:2 G5:2 A#5:2 F#5:2 D#5:6 r:2 | D#5:2 G#5:2 A#5:2 B5:4! A#5:2 G#5:4 | C#5:2 E5:2 G#5:2 C#6:4! B5:2 G#5:4 | G5:2 A#5:2 C#6:2 D#6:4! C#6:2 A#5:4 | G#5:10 r:2 A#4:2 B4:2',
       creep: 'G#4:2 A4:2 G#4:2 G4:2 G#4:4! r:4 | G#4:2 A4:2 A#4:2 B4:2 D#5:4! r:4 | C#5:2 C5:2 B4:2 A#4:2 A4:4! r:4 | G#4:2 G4:2 A#4:2 C#5:2 D#5:6 r:2',

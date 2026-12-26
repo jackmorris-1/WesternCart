@@ -18,7 +18,7 @@ export const ITEMS = [
 ];
 export const ITEM = Object.fromEntries(ITEMS.map((it, i) => (it ? [it.id, i] : ['none', 0])));
 //             front  .25   .5   .75  back
-// Retired from the draw: carrot bunch (kicks already do that) and tumbleweed (the stampede does it better). They still work if handed out.
+// Retired from the draw: carrot bunch and tumbleweed (the stampede does it better). They still work if handed out.
 const W = {
   carrot:     [24,    20,   14,  6,   0],
   snake:      [30,    14,   5,   0,   0],

@@ -23,7 +23,7 @@ const VOL = {
 };
 const STING = { win: 0.62, place: 0.55, lose: 0.5, lap: 0.34, lastlap: 0.46, secret: 0.5, item: 0.26, trick: 0.3, join: 0.36, ready: 0.36, back: 0.3, nope: 0.34 };
 const SURFACE = ['dirt', 'mud', 'water', 'rock', 'wood', 'snow', 'grass', 'sand', 'ice'], GROUND = new Set([...SURFACE, 'scrub']); // track.surf numbers in order
-const FREQ = [[0, 0.6], [1, 0.75], [3.5, 1.4], [8, 1.75], [16, 2.25], [36, 2.95], [56, 3.35]], strides = (v) => { let i = 0; while (i < FREQ.length - 2 && FREQ[i + 1][0] < v) i++; const [a, b] = [FREQ[i], FREQ[i + 1]], k = clamp((v - a[0]) / (b[0] - a[0]), 0, 1); return a[1] + (b[1] - a[1]) * k * k * (3 - 2 * k); }; // same strides as render/gait.js
+const FREQ = [[0, 0.6], [1, 0.75], [3.5, 1.35], [8, 1.7], [16, 2.05], [36, 2.3], [56, 2.55]], strides = (v) => { let i = 0; while (i < FREQ.length - 2 && FREQ[i + 1][0] < v) i++; const [a, b] = [FREQ[i], FREQ[i + 1]], k = clamp((v - a[0]) / (b[0] - a[0]), 0, 1); return a[1] + (b[1] - a[1]) * k; }; // same strides as render/gait.js
 const GAITS = { walk: [[0.25, 0.25, 0.25, 0.25], [0.6, 0.7, 0.62, 0.72]], trot: [[0.04, 0.46, 0.04, 0.46], [0.7, 0.8, 0.66, 0.76]], gallop: [[0.13, 0.15, 0.18, 0.54], [0.66, 0.8, 0.74, 1]] };
 const MAX_VOICES = 44, HOOF_RIDERS = 3, MUSIC = 0.66;
 

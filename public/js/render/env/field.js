@@ -23,7 +23,8 @@ export class Field {
       for (let i = 0; i < N; i++) sky[i] = deep[i] ? Math.exp(-deep[i] / 13) : 1;
       const mix = {}; if (P.surf) for (const [k, n] of [[1, 'mud'], [2, 'ford'], [3, 'rocky'], [5, 'snowy'], [6, 'grassy'], [7, 'sandy'], [8, 'icy']]) { if (!P.surf.includes(k)) continue; const A = mix[n] = new Float32Array(N); for (let i = 0; i < N; i++) A[i] = P.surf[i] === k ? 1 : 0; ease(A, 3, 2); }
       const cw = new Float32Array(N), ch = new Float32Array(N), cav = (this.track.cavern || []).find((c) => (c.path || 0) === P.id) || (this.track.cavern || [])[0]; for (let i = 0; i < N; i++) if (deep[i]) { const k = cav ? smooth((deep[i] - 6) / 46) : 0; cw[i] = lerp(3.2, cav?.w || 3.2, k); ch[i] = lerp(cav ? 11 : 7.6, cav?.h || 7.6, k); }
-      return { bank, bi, wh, roof, ix, sky, deep, mix, cw, ch };
+      const cut = new Float32Array(N), fl = new Float32Array(N); for (const g of P.own?.gaps || []) for (let i = 0; i < N; i++) { const q = P.delta(g.from, i * P.ds), len = g.to - g.from; if (q > 0 && q < len) { cut[i] = Math.min(q, len - q); fl[i] = g.floor; } }
+      return { cut, fl, bank, bi, wh, roof, ix, sky, deep, mix, cw, ch };
     });
     this.water = track.water || []; this.rivers = this.water.filter((w) => w.pts?.length > 1).map((w) => ({ ...w, pts: spline(w.pts) }));
     this.lakes = this.water.filter((w) => w.type === 'lake'); this.puddles = track.puddles || []; this.rails = (track.hazards || []).filter((h) => h.type === 'train');
@@ -78,6 +79,8 @@ export class Field {
     const wild = bs + T.base + hill - T.drop * smooth(far / 60);
     if (b) { const yb = wy / ww; y = lerp(yb - 0.06, wild, smooth((gap - T.flat) / T.soft)); if (gap > 0.3) y += (nz.fbm(x * 0.16, z * 0.16, 3) - 0.42) * 1.5 * smooth((gap - 0.5) / 7) * (T.rough ?? 1); if (plateau) y = Math.max(y, yb + plateau * (0.96 + 0.1 * nz(x * 0.05, z * 0.05))); if (cap < 1e8) y = Math.min(y, Math.max(cap, gap < 0.5 && b.kind !== 3 ? y : -1e9)); if (gap < 0) y = yb; if (over > -1e8) { if (inC > -3 && gap > 0) y = lerp(y, yb + (nz.fbm(x * 0.09, z * 0.09, 3) - 0.35) * 5 * smooth(gap / 12) + smooth((4 - inC) / 7) * 5, smooth((inC + 3) / 3)); else if (gap > 0) y = lerp(y, Math.max(y, over + nz.fbm(x * 0.05, z * 0.05, 3) * 5), smooth((og - 2) / 9)); } }
     else y = wild;
+    // A gap in the trail is a chasm that runs on across the country.
+    o.cut = 0; for (let q = 0; q < n; q++) { const c = C[q], I = this.info[c.p]; if (!I.cut[c.i]) continue; const k = smooth(I.cut[c.i] / 2.5) * (1 - smooth((c.gap - 26) / 40)); if (k > o.cut) { o.cut = k; y = lerp(y, Math.min(y, I.fl[c.i]), k); } }
     const rv = this.river(x, z); o.wet = 0; o.wy = -1e9;
     if (rv) { const bed = rv.gap < 0 ? rv.y - 0.25 - Math.min(rv.ice ? 1.2 : 2.4, -rv.gap * 0.32) : rv.y + 0.02 + rv.gap * 0.14 + Math.max(0, rv.gap - 4) * 0.22 + nz(x * 0.3, z * 0.3) * 0.5 * smooth(rv.gap / 3), k = smooth(gap / 9) * (1 - smooth((rv.gap - 6) / 46)); if (gap > 0) y = lerp(y, rv.gap < 4 ? bed : Math.min(y, bed) * 0.5 + bed * 0.5, k); o.wet = 1 - smooth((rv.gap + 0.5) / 5); o.wy = rv.y; o.river = rv.gap; o.iced = rv.ice && rv.gap < 1; } else { o.river = 1e9; o.iced = false; }
     if (T.swamp !== undefined && gap > 0.5) { const k = smooth((gap - 2) / 8), pond = nz.fbm(x * 0.024 + 5, z * 0.024, 3); y = lerp(y, T.swamp - 1.3 + smooth((pond - 0.42) / 0.2) * 2.3 + nz(x * 0.2, z * 0.2) * 0.35, k); o.wet = Math.max(o.wet, 1 - smooth((y - T.swamp - 0.1) / 0.9)); o.wy = T.swamp; }

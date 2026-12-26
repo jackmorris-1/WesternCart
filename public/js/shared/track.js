@@ -83,8 +83,9 @@ export class Path {
     for (const W of [this.sideL, this.sideR]) for (let p = 0; p < 6; p++) { const c = W.slice(); for (let i = 0; i < N; i++) W[i] = Math.min(c[i], (c[this.ix(i - 1)] + c[i] + c[this.ix(i + 1)]) / 3); }
   }
   // Corners lean into the turn. Bridges, tunnels, ramps and junctions stay level.
-  lean(flat) {
-    for (let i = 0; i < this.N; i++) this.bank[i] = this.kind[i] >= 2 || flat(i * this.ds) ? 0 : clamp(this.curv[i] * 10, -0.17, 0.17);
+  // `banks` ([{ from, to, b }]) marks the big sweepers, which lean much harder (b = the most, radians, default 0.32).
+  lean(flat, banks) {
+    for (let i = 0; i < this.N; i++) { const z = (banks || []).find((r) => this.inRange(this.u(i), r.from, r.to)), most = z ? z.b || 0.32 : 0.19; this.bank[i] = this.kind[i] >= 2 || flat(i * this.ds) ? 0 : clamp(this.curv[i] * (z ? 30 : 12), -most, most); }
     for (let p = 0; p < 14; p++) { const c = this.bank.slice(); for (let i = 0; i < this.N; i++) this.bank[i] = (c[this.ix(i - 1)] + c[i] * 2 + c[this.ix(i + 1)]) / 4; }
   }
   // Bends. side 1 = right-hander.
@@ -120,11 +121,20 @@ export class Path {
   // How far inside this path's own edges a located point is (negative = outside).
   inside(o) { return Math.abs(o.over) > 1 ? -99 : (o.d > 0 ? o.sideR : o.sideL) - Math.abs(o.d); }
   surface(s, d) { const o = this.at(s, {}); return o.y + o.bank * d; } // road height without ramps
-  // Ground height under a located point (needs o.s, o.d, o.y, o.bank), including jump ramps.
-  ground(o) {
-    let y = o.y + o.bank * o.d;
-    for (const r of this.own.ramps) { const q = this.delta(r.s, o.s); if (q >= 0 && q <= r.len && Math.abs(o.d) < r.w) y += r.h * (q / r.len) ** 1.35; }
-    return y;
+  // Ground height under a located point (needs o.s, o.d, o.y, o.bank). Jumps are part of o.y already.
+  ground(o) { return o.y + o.bank * o.d; }
+  // The gap (no trail, see track.gaps) that covers distance s on this path, or null.
+  gapAt(s) { for (const g of this.own.gaps) { const q = this.delta(g.from, s); if (q >= 0 && q <= g.to - g.from) return g; } return null; }
+  // Shape the jumps into the ground: a smooth rise of `h` to a sharp lip, then a landing that falls `drop` below and eases back over `land` metres.
+  mould() {
+    for (const r of this.own.ramps) {
+      for (let i = 0; i < this.N; i++) { const q = this.delta(r.lip, i * this.ds); if (q >= -r.len && q <= 0.01) this.y[i] += r.h * clamp((q + r.len) / r.len, 0, 1) ** 1.7; else if (q > 0 && q < r.land) this.y[i] -= r.drop * Math.sin(Math.PI * q / r.land) ** 2; }
+      r.y = this.at(r.s, {}).y;
+    }
+    for (const g of this.own.gaps) { let low = 1e9; for (let s = g.from - 2; s <= g.to + 2; s += 2) low = Math.min(low, this.at(s, {}).y); if (g.floor === undefined) g.floor = low - (g.kind === 'river' ? 5 : 16); }
+    if (this.own.ramps.length) this.climb();
+    // The sheer face at a lip is not a slope anyone rides or leans into.
+    for (const r of this.own.ramps) { const i = Math.round(r.lip / this.ds); this.slope[this.ix(i)] = this.slope[this.ix(i - 1)]; this.slope[this.ix(i + 1)] = this.slope[this.ix(i + 2)]; }
   }
   delta(a, b) { let q = b - a; if (this.loop) { if (q > this.length / 2) q -= this.length; else if (q < -this.length / 2) q += this.length; } return q; }
 }
@@ -141,10 +151,11 @@ export class Track extends Path {
     this.dip(def.fords, this); this.aim(); this.climb(); this.dress(def, base, 4);
     const joins = B.flatMap((b) => [[b.from * L - 30, b.from * L + 135], [b.to * L - 135, b.to * L + 45]]); // where roads fork and meet: keep clear
     this.quiet = joins; const level = joins.concat(B.filter((b) => (b.to - b.from) * L < 430).map((b) => [b.from * L, b.to * L])), flatMouth = (s) => level.some(([a, b]) => { const q = this.delta(a, s); return q >= 0 && q <= b - a; });
-    this.own = { ramps: [] }; this.busy = [];
+    this.gaps = []; this.own = { ramps: [], gaps: [] }; this.busy = [];
     for (const h of def.hazards || []) if (!h.path) this.busy.push(h.type === 'carts' ? [h.from * L, h.to * L] : [h.u * L - 14, h.u * L + 14]);
     this.pickRamps(def.ramps, rand);
-    this.lean((s) => flatMouth(s) || this.own.ramps.some((r) => near(r.s, s, L) < 30));
+    this.lean((s) => flatMouth(s) || this.own.ramps.some((r) => { const q = this.delta(r.lip, s); return q > -r.len - 16 && q < (r.big ? 70 : 34); }), def.banks);
+    this.mould();
     this.ms = null; this.paths = [this]; this.links = []; this.mouths = [];
     B.forEach((b, k) => this.fork(b, k + 1, base, rand));
     for (const P of this.paths) { P.wallL.set(P.sideL); P.wallR.set(P.sideR); }
@@ -159,6 +170,21 @@ export class Track extends Path {
     for (const l of [this.boxes, this.barrels, this.secrets]) l.forEach((q, i) => { q.i = i; });
     this.landmarks = (def.landmarks || []).map((m) => { if (m.x !== undefined) { let best = 1e9, y = 0; for (const P of this.paths) for (let i = 0; i < P.N; i += 4) { const q = (P.x[i] - m.x) ** 2 + (P.z[i] - m.z) ** 2; if (q < best) { best = q; y = P.y[i]; } } return { yaw: 0, ...m, y: m.y ?? y }; } const P = this.paths[m.path || 0], o = P.at(m.u * P.length, {}), d = m.d || 0, p = P.place(m.u * P.length, d); return { type: m.type, x: p.x, z: p.z, y: m.y ?? (d ? o.y : p.y), size: m.size, path: P.id, s: p.s, d, yaw: m.yaw ?? (Math.abs(d) < 1 ? p.yaw : wrapAngle(p.yaw + (d > 0 ? Math.PI / 2 : -Math.PI / 2) )) }; });
     this.cavern = (def.cavern || []).map((c) => ({ path: 0, ...c }));
+    this.standRocks(def.rocks || 0);
+  }
+  // The great rocks the trail winds round: one inside each of the `most` tightest bends where there is room. Landmarks { type: 'rock_tower', x, y, z, r (footprint), size (height) }.
+  standRocks(most) {
+    let n = 0;
+    for (const b of [...this.own.corners].sort((a, b) => a.radius - b.radius)) {
+      if (n >= most) break;
+      const o = this.at(b.apex, {}); if (o.kind) continue;
+      for (let r = 24; r >= 9; r -= 3) {
+        const d = b.side * (o.hw + r + 5), x = o.x - o.tz * d, z = o.z + o.tx * d;
+        const free = this.paths.every((P) => { for (let i = 0; i < P.N; i += 2) if (Math.hypot(P.x[i] - x, P.z[i] - z) < P.hw[i] + r + 4) return false; return true; }) && this.water.every((w) => (w.type === 'river' ? w.pts.every((q) => Math.hypot(q[0] - x, q[1] - z) > q[2] + r + 30) : Math.hypot((x - w.x) / (w.rx + r), (z - w.z) / (w.rz + r)) > 1)) && this.landmarks.every((m) => Math.hypot(m.x - x, m.z - z) > r + 12);
+        if (!free) continue;
+        this.landmarks.push({ type: 'rock_tower', x, y: o.y, z, yaw: ((n * 2.4) % TAU) - Math.PI, r, size: Math.round(r * (2.4 + (n % 3) * 0.7)), path: 0, s: b.apex }); n++; break;
+      }
+    }
   }
   // Fords: the road drops to just under the water, so horses splash through.
   dip(list, P) {
@@ -166,7 +192,7 @@ export class Track extends Path {
   }
   // Add a branch: it leaves the main trail as a widening of the road, goes its own way, and folds back in.
   fork(b, id, base, rand) {
-    const P = new Path(), L = this.length; P.id = id; P.def = b; P.track = this; P.name = b.name; P.type = b.type; P.from = b.from * L; P.to = b.to * L; P.own = { ramps: [] }; P.busy = []; P.quiet = [];
+    const P = new Path(), L = this.length; P.id = id; P.def = b; P.track = this; P.name = b.name; P.type = b.type; P.from = b.from * L; P.to = b.to * L; P.own = { ramps: [], gaps: [] }; P.busy = []; P.quiet = [];
     const w = b.w || (b.type === 'route' ? 9.5 : b.type === 'shortcut' ? 6.5 : 5), pad = b.pad ?? (b.type === 'route' ? 3 : 2), A = this.at(P.from, {}), Z = this.at(P.to, {}), mid = b.points || [];
     let pts = mid; const lead = b.lead || 24;
     if (b.off) { pts = []; const n = Math.max(1, Math.round((P.to - P.from - 170) / 55)); for (let q = 0; q <= n; q++) { const s = lerp(P.from + 85, P.to - 85, q / n), p = this.place(s, b.off); pts.push([p.x, p.z, p.y + (b.rise || 0), w, 45]); } }
@@ -188,6 +214,8 @@ export class Track extends Path {
     P.climb(); const calm = b.type === 'route' ? 45 : 32; P.quiet = [[-1, P.nose + calm], [P.tail - calm, P.length + 1]];
     for (const h of this.def.hazards || []) if (h.path === id) P.busy.push(h.type === 'carts' ? [h.from * P.length, h.to * P.length] : [h.u * P.length - 14, h.u * P.length + 14]);
     P.pickRamps(b.ramps, rand);
+    for (const r of P.own.ramps) for (let i = 0; i < P.N; i++) { const q = P.delta(r.lip, i * P.ds); P.bank[i] *= smooth(Math.max(-r.len - 12 - q, q - (r.big ? 60 : 30)) / 30); }
+    P.mould();
     this.links.push({ to: id, s0: P.from - 6, s1: ms[a] + 24, hint: (s) => Math.max(0, this.delta(P.from, s) / P.ds) }, { to: id, s0: ms[z] - 24, s1: P.to + 6, hint: (s) => Math.max(0, (P.length + this.delta(P.to, s)) / P.ds) });
     P.links = [{ to: 0, s0: 0, s1: P.nose + 24, hint: (s) => P.ms[P.ix(Math.round(s / P.ds))] / this.ds }, { to: 0, s0: P.tail - 24, s1: P.length, hint: (s) => P.ms[P.ix(Math.round(s / P.ds))] / this.ds }];
     for (const [s, sd, kind] of [[P.nose, P.side, 'in'], [P.tail, s1, 'out']]) { const p = P.at(s, {}); this.mouths.push({ path: id, s, side: sd, kind, x: p.x, y: p.y, z: p.z, yaw: p.yaw, w: p.hw }); }
@@ -241,7 +269,7 @@ export class Track extends Path {
     own.boxes = []; const rows = P.wish(def.boxes ?? (main ? 6 : P.type === 'route' ? (L > 420 ? 2 : 1) : 0), rand);
     rows.forEach((w) => { const s = P.spot(w, { bend: 0.016, room: 40, back: 45, fwd: 12, reach: 170 }); if (s === null) return; const hw = P.at(s, {}).hw, k = hw > 11 ? 5 : hw > 7 ? 4 : 3; P.busy.push([s - 4, s + 4]); for (let q = 0; q < k; q++) own.boxes.push(P.place(s, (q / (k - 1) * 2 - 1) * (hw - 2.2))); });
     own.hurdles = []; P.wish(def.hurdles ?? (main ? 4 : P.type === 'route' ? 1 : P.type === 'shortcut' ? 1 : 0), rand).forEach((w) => { const s = P.spot(w, { bend: 0.0105, room: 42, back: 75, fwd: 20, reach: 200, sight: 1 }); if (s === null) return; const hw = P.at(s, {}).hw, narrow = hw < 8, wide = narrow ? 0.62 : 0.4 + rand() * 0.1, d = narrow ? (rand() < 0.5 ? -1 : 1) * 0.36 : [-0.45, 0, 0.45][Math.floor(rand() * 3)]; P.busy.push([s - 4, s + 4]); own.hurdles.push({ ...P.place(s, d * hw), w: wide * hw }); }); // w = half length of the log
-    own.pads = []; P.wish(def.pads ?? (main ? 6 : P.type === 'secret' ? 0 : 1), rand).forEach((w) => { const s = P.spot(w, { bend: 0.017, room: 36, back: 20, fwd: 45, reach: 150 }); if (s === null) return; const hw = P.at(s, {}).hw, c = P.at(s + 25, {}).curv; P.busy.push([s - 2, s + 11]); own.pads.push({ ...P.place(s, clamp(-c * 60 + (rand() - 0.5) * 0.9, -0.75, 0.75) * Math.max(0, hw - 3)), len: 9, w: 2.6 }); });
+    own.pads = []; P.wish(def.pads ?? (main ? 6 : P.type === 'secret' ? 0 : 1), rand).forEach((w) => { const s = P.spot(w, { bend: 0.0215, room: 34, back: 20, fwd: 40, reach: 150 }); if (s === null) return; const hw = P.at(s, {}).hw, c = P.at(s + 25, {}).curv; P.busy.push([s - 2, s + 18]); own.pads.push({ ...P.place(s, clamp(-c * 60 + (rand() - 0.5) * 0.9, -0.75, 0.75) * Math.max(0, hw - 3)), style: 'seam', len: 10 + Math.round(rand() * 6), w: 2.6 }); });
     // Barrels stand only where a rider sees them early: straight trail well before and after, nothing else close by, one side always open.
     own.barrels = []; { const spots = []; for (let s = main ? 170 : 60; s < L - 60; s += 6) { const q = P.fits(s, { bend: 0.0115, room: 28, back: 80, fwd: 25, sight: 1 }); if (q > 0 && P.at(s, {}).hw > 8.5) spots.push({ s, q }); }
       spots.sort((a, b) => b.q - a.q); const got = [], most = main ? 3 : P.type === 'route' ? 1 : 0; for (const p of spots) if (got.length < most && got.every((g) => Math.abs(P.delta(g.s, p.s)) > L * 0.16)) got.push(p);
@@ -266,5 +294,17 @@ Object.assign(Path.prototype, {
   // Can a rider `back` metres away see something knee-high at s over the crests?
   seen(s, back) { const o = {}, top = this.at(s, o).y + 0.9; for (const b of [back, back * 0.6]) { const eye = this.at(s - b, o).y + 3; for (let q = b - 4; q > 4; q -= 4) if (this.at(s - q, o).y > lerp(top, eye, q / b)) return false; } return true; },
   spot(want, rule) { for (let q = 0; q <= rule.reach; q += 4) for (const g of q ? [1, -1] : [1]) { const s = want + q * g; if ((this.loop || (s > 0 && s < this.length)) && this.fits(this.wrap(s), rule) >= 0) return this.wrap(s); } return null; },
-  pickRamps(list, rand) { for (const r of list || []) { let wet = 0; if (r.ford !== undefined) { const f = this.def.fords[r.ford]; wet = Math.max(0, Math.round((f.from * this.length - 50) / this.ds)); while (this.surf[wet] !== SURF.WATER) wet++; } const s = wet ? wet * this.ds - 13 : r.fix ? r.u * this.length : this.spot(r.u * this.length, { bend: 0.0125, room: 55, back: 40, fwd: 70, reach: 180 }); if (s === null) continue; const p = this.place(s, 0); this.busy.push([s - 12, s + 55]); this.own.ramps.push({ ...p, len: 10, w: this.at(s, {}).hw * (r.w || 0.62), h: r.h }); } },
+  // Ramps: def { u (where the rise starts, or `ford`), h, len, big, style: 'dune'|'ledge'|'wreck'|'span', drop, land, gap (metres of missing trail after the lip), kind: 'void'|'river'|'canyon', floor, fix }.
+  pickRamps(list, rand) {
+    for (const r of list || []) {
+      const big = !!(r.big || r.gap), len = Math.round((r.len || (big ? 28 : 16)) / this.ds) * this.ds, h = r.h || (big ? 5 : 2.6); let wet = 0;
+      if (r.ford !== undefined) { const f = this.def.fords[r.ford]; wet = Math.max(0, Math.round((f.from * this.length - 50) / this.ds)); while (this.surf[wet] !== SURF.WATER) wet++; }
+      let s = wet ? wet * this.ds - len - 3 : r.fix || big ? r.u * this.length : this.spot(r.u * this.length, { bend: 0.0125, room: 55, back: 40, fwd: 70, reach: 180 }); if (s === null) continue;
+      const lip = Math.round((s + len) / this.ds) * this.ds; s = lip - len;
+      const p = this.place(s, 0), land = r.land || (big ? 160 : 60), drop = r.drop ?? (wet ? 0 : big ? 7.5 : 1.2), style = r.style || 'dune';
+      this.busy.push([s - 12, lip + (big ? 92 : 45)]);
+      const ramp = { ...p, len, lip, w: this.at(s, {}).hw, h, big, style, drop, land, gap: r.gap || 0 }; this.own.ramps.push(ramp);
+      if (r.gap) { const g = { path: this.id, from: lip + 1, to: lip + 1 + r.gap, floor: r.floor, kind: r.kind || 'void' }; this.own.gaps.push(g); this.track.gaps.push(g); }
+    }
+  },
 });

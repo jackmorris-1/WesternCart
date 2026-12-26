@@ -1,6 +1,7 @@
 // Rivers, lakes and swamp: moving ripples, sky in the surface, mud showing through the shallows, foam where it meets stone.
 import * as THREE from 'three';
 import { fogUniforms, G } from './materials.js';
+import { SKY } from './dome.js';
 import { clamp, lerp } from '../../shared/track.js';
 
 export function buildWater(F, L, dome, pal, hi) {
@@ -13,20 +14,19 @@ export function buildWater(F, L, dome, pal, hi) {
   if (F.T.swamp !== undefined) { const S = hi ? 6 : 12, y = F.T.swamp; grid(F.x0 - 260, F.z0 - 260, F.x1 + 260, F.z1 + 260, y, S, (x, z) => F.at(x, z, o).y < y + 0.9); }
   if (!I.length) return null;
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aD', new THREE.Float32BufferAttribute(D, 2)); g.setAttribute('aF', new THREE.Float32BufferAttribute(Fl, 2)); g.setIndex(I); g.computeBoundingSphere();
-  const W = L.water || {}, cave = L.cavern ? 1 : 0, m = pal.keep(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: true, uniforms: { ...fogUniforms(), ...dome.U, tN: pal.tex('river_small_rocks'), uT: G.t, still: { value: F.rivers.length ? 0 : 1 }, deep: { value: new THREE.Color(W.deep || { redriver: '#4a3a22', blacktimber: '#1c2219', hangman: '#12180e', thunder: '#33312a', goldfever: '#0c2a2c' }[L.id] || '#22302e') }, sunK: { value: new THREE.Vector3().setFromColor(new THREE.Color(L.sun.col)).multiplyScalar(L.sun.k) }, amb: { value: (L.sky.gain || 1) }, cave: { value: cave }, rain: { value: L.weather.rain || 0 } },
+  const W = L.water || {}, cave = L.cavern ? 1 : 0, m = pal.keep(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: true, uniforms: { ...fogUniforms(), ...dome.U, tN: pal.tex('river_small_rocks'), uT: G.t, still: { value: F.rivers.length ? 0 : 1 }, deep: { value: new THREE.Color(W.deep || { redriver: '#4a3a22', blacktimber: '#1c2219', hangman: '#12180e', thunder: '#33312a', goldfever: '#0c2a2c' }[L.id] || '#22302e') }, sunL: { value: new THREE.Vector3().setFromColor(new THREE.Color(L.sun.col)).multiplyScalar(L.sun.k) }, amb: { value: L.sky.amb ?? L.sky.gain ?? 1 }, cave: { value: cave }, rain: { value: L.weather.rain || 0 } },
     vertexShader: `attribute vec2 aD, aF; varying vec2 vD, vF; varying vec3 vW;\n#include <common>\n#include <fog_pars_vertex>\n void main(){ vD = aD; vF = aF; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;\n#include <fog_vertex>\n }`,
-    fragmentShader: `varying vec2 vD, vF; varying vec3 vW; uniform sampler2D tS, tN; uniform vec3 tint, dir, deep, sunK, under, moonC; uniform float rot, sat, uT, still, amb, cave, moon, flash, rain;\n#include <common>\n#include <fog_pars_fragment>
+    fragmentShader: `varying vec2 vD, vF; varying vec3 vW; uniform sampler2D tN; uniform vec3 dir, deep, sunL; uniform float uT, still, amb, cave, flash, rain; ${SKY}\n#include <common>\n#include <fog_pars_fragment>
     float h(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
     float wv(vec2 p, float t){ return n(p * .55 + vec2(t * .3, t * .1)) * .55 + n(p * 1.3 - vec2(t * .2, -t * .45)) * .28 + n(p * 3.1 + vec2(-t * .7, t * .5)) * .13; }
-    vec3 sky(vec3 d){ d.y = abs(d.y); d = normalize(d); vec2 uv = vec2(atan(d.z, d.x) / 6.2831853 + .5 + rot, 1. - (90. - max(degrees(asin(min(1., d.y))), 1.5)) / 101.25); vec3 e = pow(textureLod(tS, uv, 1.).rgb, vec3(2.2)), k = e / .55, c = min(k / max(vec3(.06), 1. - .55 * k), vec3(8.)); float l = dot(c, vec3(.3, .59, .11)); return max(vec3(0.), mix(vec3(l), c, sat)) * tint + under * exp(-d.y * 5.5) * .8 + flash * .4; }
+    vec3 sky(vec3 d){ d.y = max(abs(d.y), .03); float l; return skyBase(normalize(d), 1., l) + flash * .4; }
     void main(){ vec3 V = normalize(cameraPosition - vW); float cd = length(cameraPosition - vW); vec2 f = vF * mix(1.9, .35, still); float a1 = fract(uT * .32), a2 = fract(uT * .32 + .5), k = abs(a1 * 2. - 1.); vec2 p1 = vW.xz - f * a1 * 3., p2 = vW.xz - f * a2 * 3. + 17.3; float e = .09 + cd * .0025, t = uT * mix(1., .5, still);
       #define Q(o) mix(wv(p1 + o, t), wv(p2 + o, t), k)
       float c0 = Q(vec2(0.)); vec2 s = vec2(Q(vec2(e, 0.)) - c0, Q(vec2(0., e)) - c0) / e; if (rain > 0. && cd < 45.) { vec2 rp = vW.xz * 1.7, ri = floor(rp); float rt = fract(uT * 1.6 + h(ri)), rr = length(fract(rp) - .5 - (vec2(h(ri + 3.), h(ri + 9.)) - .5) * .5); s += normalize(fract(rp) - .5 + .001) * sin((rr - rt * .6) * 40.) * exp(-abs(rr - rt * .5) * 16.) * (1. - rt) * 1.4; }
       float amp = mix(.42, .13, still) / (1. + cd * .012); vec3 N = normalize(vec3(-s.x * amp, 1., -s.y * amp)); float fr = .025 + .975 * pow(1. - max(0., dot(N, V)), 5.); vec3 R = reflect(-V, N), refl = mix(sky(R), vec3(.05, .03, .015) + vec3(.9, .5, .16) * pow(n(R.xz * 6. + uT * .1), 7.) * .8, cave);
-      float dep = max(0., vD.x), clear = exp(-dep * 1.5); vec3 body = deep * (sunK * max(.1, dir.y) * .3 + amb * .5) * mix(1., .25, cave); float ss = max(0., dot(R, dir)); vec3 sp = sunK * (pow(ss, 420.) * 9. + pow(ss, 60.) * .35) * (1. - cave);
-      if (moon > 0.) sp *= 1.6;
+      float dep = max(0., vD.x), clear = exp(-dep * 1.5); vec3 body = deep * (sunL * max(.1, dir.y) * .3 + amb * .5) * mix(1., .25, cave); float ss = max(0., dot(R, dir)); vec3 sp = sunL * (pow(ss, 420.) * 9. + pow(ss, 60.) * .35) * (1. - cave);
       float ed = 1. - smoothstep(.02, .55, vD.x), fn = n(p1 * 2.3) * .6 + n(p2 * 5.1 + t) * .4, foam = smoothstep(.52, .8, ed * .75 + fn * .5) * (1. - still * .75) + smoothstep(.74, .9, fn * .65 + c0 * .45) * .4 * (1. - still) * smoothstep(1.6, .3, vD.x);
-      vec3 c = mix(body, refl, fr) + sp; vec3 fc = vec3(.8, .78, .72) * (sunK * max(.15, dir.y) * .3 + amb * .45); c = mix(c, fc, foam * .75); float al = max(max(1. - clear * .75, fr), foam * .8) * smoothstep(-.03, .06, vD.x); gl_FragColor = vec4(c, al);
+      vec3 c = mix(body, refl, fr) + sp; vec3 fc = vec3(.8, .78, .72) * (sunL * max(.15, dir.y) * .3 + amb * .45); c = mix(c, fc, foam * .75); float al = max(max(1. - clear * .75, fr), foam * .8) * smoothstep(-.03, .06, vD.x); gl_FragColor = vec4(c, al);
       #include <tonemapping_fragment>\n #include <colorspace_fragment>\n #include <fog_fragment>\n }` }));
   const me = new THREE.Mesh(g, m); me.name = 'water'; me.renderOrder = 3; me.matrixAutoUpdate = false; me.userData.tris = I.length / 3; return me;
 }

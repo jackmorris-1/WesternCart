@@ -52,7 +52,7 @@ class Board { // running order, rows slide to their new spot
     this.rows = riders.map((r) => { const li = el(`<li style="--c:${tint(r.look)}"><b></b>${portrait(r.look)}<span>${esc(r.name)}</span><em></em></li>`); ol.append(li); return { li, n: li.children[0], t: li.children[3], place: 0, txt: '' }; });
     host.append(this.el);
   }
-  update(world) { world.racers.forEach((r, i) => { const w = this.rows[i]; if (!w) return; if (w.place !== r.place) { w.place = r.place; w.n.textContent = r.place; w.li.style.transform = `translateY(${(r.place - 1) * 100}%)`; } const t = r.finT ? clock(r.finT) : `Lap ${world.lap(r)}`; if (t !== w.txt) { w.txt = t; w.t.textContent = t; } }); }
+  update(world) { world.racers.forEach((r, i) => { const w = this.rows[i]; if (!w) return; if (w.place !== r.place) { w.place = r.place; w.n.textContent = r.place; w.li.style.transform = `translateY(${(r.place - 1) * 100}%)`; } const t = r.finT ? clock(r.finT) : ''; if (t !== w.txt) { w.txt = t; w.t.textContent = t; } }); }
 }
 
 class View {
@@ -61,9 +61,8 @@ class View {
     const rider = hud.riders[this.i], keys = opt.keys, bars = '<u><i></i></u><u><i></i></u><u><i></i></u>';
     this.el = el(`<section class="view" style="left:${v.x * 100}%;top:${v.y * 100}%;width:${v.w * 100}%;height:${v.h * 100}%;--c:${tint(rider.look)}">
 <div class="v-item"><div class="slot"><div class="reel"></div><div class="got"></div><b class="qty"></b></div><div class="v-use">${keys ? `<kbd>${esc(keys.item)}</kbd>` : ''}<p><b></b><span></span></p></div></div>
-<div class="v-info"><div class="lap">Lap <b>1</b> of ${hud.world.laps}</div><div class="time">0:00.0</div></div>
 ${opt.tag ? `<div class="v-tag">${esc(rider.name)}</div>` : ''}
-<div class="v-low"><div class="v-place"><b></b><sup></sup></div><div class="v-kick"><span>${keys ? `<kbd>${esc(keys.kick)}</kbd> ` : ''}Kick</span><div>${bars}</div></div></div>
+<div class="v-low"><div class="v-place"><b></b><sup></sup></div><div class="lap">Lap <b>1</b> of ${hud.world.laps}</div></div>
 <div class="v-map"></div>
 <div class="v-count"></div><div class="v-banner"><b></b><span></span></div>
 <div class="v-top"><div class="v-wrong">Wrong way. Turn around</div><div class="v-ahead"><span></span></div><div class="v-sign"><i>${icon('back')}</i><p><b></b><span></span></p></div><div class="v-coach" role="status"><p></p></div></div>
@@ -72,53 +71,45 @@ ${opt.tag ? `<div class="v-tag">${esc(rider.name)}</div>` : ''}
 <div class="v-slide"><span></span><div class="bar">${bars}</div></div>
 <div class="v-rev"><span></span><div class="gauge"><u></u><i></i></div></div></section>`);
     const q = (s) => this.el.querySelector(s);
-    Object.assign(this, { slot: q('.slot'), got: q('.got'), qty: q('.qty'), useEl: q('.v-use'), useN: q('.v-use p b'), useT: q('.v-use p span'), lap: q('.lap b'), time: q('.time'), place: q('.v-place'), placeN: q('.v-place b'), placeS: q('.v-place sup'), count: q('.v-count'), banner: q('.v-banner'), call: q('.v-call'), callT: q('.v-call b'), wrong: q('.v-wrong'), warn: q('.v-warn'), ahead: q('.v-ahead'), sign: q('.v-sign'), signN: q('.v-sign p b'), signT: q('.v-sign p span'), slide: q('.v-slide'), segs: [...this.el.querySelectorAll('.v-slide .bar i')], slideTx: q('.v-slide span'), kick: q('.v-kick'), kicks: [...this.el.querySelectorAll('.v-kick i')], rev: q('.v-rev'), revI: q('.gauge i'), revTx: q('.v-rev span'), coachEl: q('.v-coach'), coachT: q('.v-coach p') });
+    Object.assign(this, { slot: q('.slot'), got: q('.got'), qty: q('.qty'), useEl: q('.v-use'), useN: q('.v-use p b'), useT: q('.v-use p span'), lap: q('.lap b'), place: q('.v-place'), placeN: q('.v-place b'), placeS: q('.v-place sup'), count: q('.v-count'), banner: q('.v-banner'), call: q('.v-call'), callT: q('.v-call b'), wrong: q('.v-wrong'), warn: q('.v-warn'), ahead: q('.v-ahead'), sign: q('.v-sign'), signN: q('.v-sign p b'), signT: q('.v-sign p span'), slide: q('.v-slide'), segs: [...this.el.querySelectorAll('.v-slide .bar i')], slideTx: q('.v-slide span'), rev: q('.v-rev'), revI: q('.gauge i'), revTx: q('.v-rev span'), coachEl: q('.v-coach'), coachT: q('.v-coach p') });
     q('.reel').innerHTML = `<div>${[...ITEMS.slice(1), ITEMS[1]].map((it) => icon(it.id)).join('')}</div>`; this.slot.style.setProperty('--n', ITEMS.length - 1);
     hud.root.append(this.el);
     if (opt.map) this.map = new Map2(q('.v-map'), hud.world.track, hud.riders, this.i);
-    if (keys && opt.lessons) { const [l, r] = keys.steer, J = keys.spur; this.coach = new Coach({ known: opt.lessons.known, save: opt.lessons.save, words: (id, s) => ({ steer: `Hold [${l}] or [${r}] to steer. Your horse runs by itself`, item: `Press [${keys.item}] to use your ${ITEMS[s.item].name.toLowerCase()}`, jump: `${s.cue === 'log' ? 'Log' : 'Barrels'} ahead. Tap [${J}] to jump`, kick: `Press [${keys.kick}] to kick your horse and go faster`, slide: s.level > 0 ? `Now let go of [${J}] for a burst` : s.drift ? `Keep holding [${J}] round the bend` : `In a bend, steer and hold [${J}] to slide` })[id] }); }
+    if (keys && opt.lessons) { const [l, r] = keys.steer, J = keys.act; this.coach = new Coach({ known: opt.lessons.known, save: opt.lessons.save, words: (id, s) => ({ steer: `Hold [${l}] or [${r}] to steer. Your horse runs by itself`, item: `Press [${keys.item}] to use your ${(ITEMS[s.item]?.name || 'item').toLowerCase()}`, jump: `${s.cue === 'log' ? 'Log ahead. ' : s.cue === 'barrels' ? 'Barrels ahead. ' : ''}Press [${J}] to jump`, slide: s.level > 0 ? `Now let go of [${J}] for a burst` : s.drift ? `Keep holding [${J}] round the bend` : `In a bend, steer and hold [${J}] to drift` })[id] }); }
   }
   is(k, v) { if (this.c[k] === v) return false; this.c[k] = v; return true; }
-  say(text, tone = 'good') {
-    this.callT.textContent = text; this.call.dataset.tone = tone;
-    play(this.call, [{ opacity: 0, transform: 'translateX(-50%) scale(1.25)' }, { opacity: 1, transform: 'translateX(-50%) scale(1)', offset: 0.09 }, { opacity: 1, transform: 'translateX(-50%) scale(1)', offset: 0.86 }, { opacity: 0, transform: 'translateX(-50%) scale(1)' }], { duration: tone === 'big' ? 2300 : 1500, easing: 'linear' });
+  say(text, tone = 'good') { // brief and rare: good news waits its turn, trouble does not
+    const now = performance.now(); if (tone === 'good' && now - (this.said || 0) < 4000) return; this.said = now;
+    this.callT.textContent = text; this.call.dataset.tone = tone; this.fade(this.call, 'translateX(-50%)', tone === 'big' ? 2200 : 1400);
   }
-  big(text, sub, ms = 2200) {
-    this.call._a?.cancel(); this.banner.firstChild.textContent = text; this.banner.lastChild.textContent = sub || '';
-    play(this.banner, [{ opacity: 0, transform: 'translate(-50%,-50%) scale(1.35)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.08, easing: 'linear' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1.03)', offset: 0.88 }, { opacity: 0, transform: 'translate(-50%,-50%) scale(1.03)' }], { duration: ms, easing: OUT, fill: ms > 9e3 ? 'forwards' : 'none' });
-  }
-  num(text, go) {
-    this.count.textContent = text; this.count.classList.toggle('go', !!go);
-    play(this.count, [{ opacity: 0, transform: 'translate(-50%,-50%) scale(1.9)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.16, easing: 'linear' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(.97)', offset: 0.72 }, { opacity: 0, transform: `translate(-50%,-50%) scale(${go ? 1.3 : 0.85})` }], { duration: go ? 1100 : 950, easing: OUT });
-  }
+  fade(node, at, ms, keep) { play(node, [{ opacity: 0, transform: at }, { opacity: 1, transform: at, offset: Math.min(0.2, 240 / ms) }, { opacity: 1, transform: at, offset: keep ? 0.99 : 0.8 }, { opacity: keep ? 1 : 0, transform: at }], { duration: ms, easing: 'linear', fill: keep ? 'forwards' : 'none' }); }
+  big(text, sub, ms = 2400) { this.call._a?.cancel(); this.banner.firstChild.textContent = text; this.banner.lastChild.textContent = sub || ''; this.fade(this.banner, 'translate(-50%,-50%)', ms, ms > 9e3); }
+  num(text, go) { this.count.textContent = text; this.count.classList.toggle('go', !!go); this.fade(this.count, 'translate(-50%,-50%)', go ? 1200 : 950); }
   event(e) {
     if (this.done) return; const me = e.i === this.i, name = (k) => short(this.hud.riders[k]?.name);
-    if (e.type === 'count') return this.num(e.n); if (e.type === 'go') return this.num('Ride!', true);
+    if (e.type === 'count') return this.num(e.n); if (e.type === 'go') return this.num('Ride', true);
     if (!me) {
       if (e.type === 'use' && e.to === this.i && ITEMS[e.item]?.id === 'lasso') return this.say(`Roped by ${name(e.i)}`, 'bad');
-      if (e.type === 'unhorsed' && e.by === this.i) return this.say(`Knocked ${name(e.i)} clean off!`, 'big');
+      if (e.type === 'unhorsed' && e.by === this.i) return this.say(`You unseated ${name(e.i)}`, 'big');
       if (e.type === 'stumble' && e.by === this.i) return this.say(`You winged ${name(e.i)}`);
       if (e.type === 'hit' && e.by === this.i) return this.say(`You got ${name(e.i)}`);
       return;
     }
     const from = e.by >= 0 && e.by !== this.i ? name(e.by) : '';
     switch (e.type) {
-      case 'unhorsed': this.offT = 0.6; return this.say(from ? `Knocked clean off by ${from}!` : 'Knocked clean off!', 'bad');
-      case 'hit': if (!(this.offT > 0)) this.say((HIT[e.k] || 'Ouch') + (from && /^(shot|six|sixshooter|gun|shotgun)$/.test(e.k) ? ` by ${from}` : ''), 'bad'); return;
-      case 'apex': return this.say('Tight line');
-      case 'barrel': return this.say('Jump over the barrels', 'bad');
-      case 'clear': this.coach?.did('jump'); return this.say('Cleared it');
+      case 'unhorsed': this.offT = 0.6; return this.say(from ? `${from} knocked you off` : 'Knocked off', 'bad');
+      case 'hit': if (!(this.offT > 0)) this.say((HIT[e.k] || 'Hit') + (from && /^(shot|six|sixshooter|gun|shotgun)$/.test(e.k) ? ` by ${from}` : ''), 'bad'); return;
+      case 'barrel': return this.say('Jump the barrels', 'bad');
+      case 'clear': this.coach?.did('jump'); return;
       case 'stumble': return this.say(from ? `${from} winged you` : 'Tripped. Jump the logs', 'bad');
-      case 'block': return this.say('Blocked it');
+      case 'block': return this.say('Blocked', 'big');
       case 'nope': return this.say('Nobody close enough', 'bad');
-      case 'buck': return this.say('Held too early. He bucked', 'bad');
-      case 'kick': this.coach?.did('kick'); return play(this.kick, [{ transform: 'scale(1.16)' }, { transform: 'none' }], { duration: 220, easing: OUT });
+      case 'buck': return this.say('Held too early', 'bad');
       case 'use': this.coach?.did('item'); return;
-      case 'splash': if (this.wet <= 0) { this.wet = 12; this.say(e.k === 'mud' ? 'Mud!' : 'Splash!'); } return;
-      case 'secret': return this.say('You found a secret!', 'big');
-      case 'boost': { if (e.k === 'slide') this.coach?.did('slide'); const t = BOOST[e.k] || (e.k === 'slide' && e.lv === 3 ? 'Perfect slide' : ''); if (t) this.say(t); return; }
-      case 'item': this.freshT = 5; return play(this.slot, [{ transform: 'scale(1.3)' }, { transform: 'scale(1)' }], { duration: 260, easing: OUT });
-      case 'lap': return e.last ? this.big('Last lap', 'Give it everything') : this.say(`Lap ${e.lap}`);
+      case 'secret': return this.say('Secret trail found', 'big');
+      case 'boost': { if (e.k === 'slide') this.coach?.did('slide'); const t = BOOST[e.k] || (e.k === 'slide' && e.lv === 3 ? 'Perfect drift' : ''); if (t) this.say(t); return; }
+      case 'item': this.freshT = 4; return;
+      case 'lap': return e.last ? this.big('Last lap') : undefined;
       case 'finish': { const p = e.place || this.hud.world.racers[this.i].place; this.done = true; this.el.classList.add('fin'); return this.big(p === 1 ? 'You win' : `${p}${suffix(p)} place`, clock(this.hud.world.racers[this.i].finT), 1e4); }
     }
   }
@@ -126,31 +117,28 @@ ${opt.tag ? `<div class="v-tag">${esc(rider.name)}</div>` : ''}
     const w = this.hud.world, r = w.racers[this.i], T = w.track; if (!r) return;
     const counting = w.phase === 'count', racing = w.phase === 'race' && !r.finT, P = T.paths?.[r.path || 0] || T; this.wet -= dt; this.offT = (this.offT || 0) - dt;
     if (this.is('place', r.place)) {
-      const was = this.shown || r.place, up = r.place < was; this.shown = r.place; this.placeN.textContent = r.place; this.placeS.textContent = suffix(r.place); this.place.dataset.p = r.place === 1 ? 1 : 'n';
-      if (was !== r.place) play(this.place, up ? [{ transform: 'scale(1.4)' }, { transform: 'none' }] : [{ transform: 'translateY(18%) scale(.85)' }, { transform: 'none' }], { duration: up ? 300 : 220, easing: OUT });
+      this.placeN.textContent = r.place; this.placeS.textContent = suffix(r.place); this.place.dataset.p = r.place === 1 ? 1 : 'n';
+      play(this.place, [{ opacity: 0.25 }, { opacity: 1 }], { duration: 400, easing: OUT });
     }
     const lap = w.lap(r); if (this.is('lap', lap)) this.lap.textContent = lap;
-    const t = clock(counting ? 0 : r.finT || w.time); if (this.is('time', t)) this.time.textContent = t;
     // Item: the picture always, the words only while it is new
     const roll = r.rollT > 0; if (this.is('roll', roll)) this.slot.classList.toggle('rolling', roll);
-    if (this.is('item', r.item)) { this.got.innerHTML = r.item ? icon(ITEMS[r.item].id) : ''; this.slot.classList.toggle('full', !!r.item); if (r.item) { this.useN.textContent = ITEMS[r.item].name; this.useT.textContent = useOf(r.item); if (!(this.freshT > 0)) this.freshT = 5; } }
+    if (this.is('item', r.item)) { this.got.innerHTML = r.item ? icon(ITEMS[r.item].id) : ''; this.slot.classList.toggle('full', !!r.item); if (r.item) { this.useN.textContent = ITEMS[r.item].name; this.useT.textContent = useOf(r.item); if (!(this.freshT > 0)) this.freshT = 4; } }
     this.freshT = (this.freshT || 0) - dt; const u = !r.item ? 0 : this.freshT > 0 ? 2 : 1; if (this.is('use', u)) this.useEl.dataset.on = u;
     if (this.is('qty', r.itemN)) this.qty.textContent = r.itemN > 1 ? r.itemN : '';
     if (this.is('trail', !!r.trail)) this.slot.classList.toggle('trailing', !!r.trail);
-    // Kicks left in the horse
-    for (let k = 0; k < 3; k++) { const f = Math.round(Math.max(0, Math.min(1, r.kick - k)) * 30) / 30; if (this.is('kick' + k, f)) { this.kicks[k].style.transform = `scaleX(${f})`; this.kicks[k].classList.toggle('full', f === 1); } }
     // Slide charge: three segments, each a bigger burst
     const sliding = r.drift !== 0; if (this.is('sliding', sliding)) this.slide.classList.toggle('on', sliding);
     const lv = !sliding ? 0 : r.charge >= DRIFT_LV[2] ? 3 : r.charge >= DRIFT_LV[1] ? 2 : r.charge >= DRIFT_LV[0] ? 1 : 0;
     if (sliding) {
       for (let k = 0; k < 3; k++) { const a = k ? DRIFT_LV[k - 1] : 0, f = Math.round(Math.max(0, Math.min(1, (r.charge - a) / (DRIFT_LV[k] - a))) * 50) / 50; if (this.is('seg' + k, f)) this.segs[k].style.transform = `scaleX(${f})`; }
-      if (this.is('lv', lv)) { this.slide.dataset.lv = lv; if (lv) play(this.slide, [{ transform: 'translateX(-50%) scale(1.16)' }, { transform: 'translateX(-50%) scale(1)' }], { duration: 200, easing: OUT }); this.slideTx.textContent = lv === 3 ? 'Let go' : ''; }
+      if (this.is('lv', lv)) { this.slide.dataset.lv = lv; this.slideTx.textContent = lv === 3 ? 'Let go' : ''; }
     } else this.c.lv = undefined;
     // Flying start: good if Jump is held for the last second before the off
     const rev = counting && w.count < 3.1; if (this.is('rev', rev)) this.rev.classList.toggle('on', rev);
     if (rev) {
       const at = r.hold > 0 ? r.hold + w.count : 0, st = !r.hold ? 'wait' : at < 1.15 ? 'good' : at > 2.2 ? 'bad' : 'early';
-      if (this.is('revst', st)) { this.rev.dataset.st = st; this.revTx.textContent = { wait: `Hold ${this.opt.keys ? this.opt.keys.spur : 'Jump'} when you see 1`, good: 'Perfect. Keep holding', early: 'A touch early', bad: 'Too early. Let go' }[st]; }
+      if (this.is('revst', st)) { this.rev.dataset.st = st; this.revTx.textContent = { wait: `Hold ${this.opt.keys ? this.opt.keys.act : 'Jump'} when you see 1`, good: 'Perfect. Keep holding', early: 'A touch early', bad: 'Too early. Let go' }[st]; }
       const f = Math.round(Math.min(1, r.hold / 2.4) * 60) / 60; if (this.is('revf', f)) this.revI.style.transform = `scaleX(${f})`;
     }
     // ---- The strip at the top: one message at a time, most urgent wins ----
@@ -165,7 +153,7 @@ ${opt.tag ? `<div class="v-tag">${esc(rider.name)}</div>` : ''}
     if (tip && this.is('tip', tip)) { this.coachT.innerHTML = esc(tip).replace(/\[([^\]]+)\]/g, '<kbd>$1</kbd>'); this.coachEl.classList.toggle('good', tip === 'Good'); }
     if (fork && this.is('fork', fork)) { this.sign.dataset.side = fork.side; this.signN.textContent = fork.name; this.signT.textContent = `${fork.cut ? 'Shortcut' : 'Other way round'} on the ${fork.side > 0 ? 'right' : 'left'}`; }
     // Took a side trail
-    if ((r.path || 0) !== this.path) { this.path = r.path || 0; const b = T.paths?.[this.path]; if (this.path && racing && b) this.say(b.type === 'secret' ? 'A hidden trail!' : b.name || 'Side trail', 'big'); }
+    if ((r.path || 0) !== this.path) { this.path = r.path || 0; const b = T.paths?.[this.path]; if (this.path && racing && b) this.say(b.type === 'secret' ? 'Hidden trail' : b.name || 'Side trail', 'big'); }
     // Trouble from behind
     let kind = '', dist = 1e9;
     if (racing) for (const e of w.ents) { if (e.owner === r.i || (e.path || 0) !== (r.path || 0)) continue; const hunting = (e.type === E.SHOE && e.target === r.i) || (e.type === E.DEVIL && (r.place === 1 || e.target === r.i)); if (!hunting) continue; const g = T.delta(e.s, r.s); if (e.type === E.DEVIL || (g > -4 && g < 160)) { const m = g < 0 ? g + T.length : g; if (m < dist) { dist = m; kind = e.type === E.SHOE ? 'horseshoe' : 'devil'; } } }
@@ -190,7 +178,7 @@ export class Hud {
   update(poses, dt, events) {
     if (!this.world) return; const w = this.world, intro = w.phase === 'count' && w.count > 3.4; if (intro !== this.intro) { this.intro = intro; this.root.classList.toggle('intro', intro); }
     this.trains.length = 0; for (const h of w.track.hazards) if (h.type === 'train') this.trains.push(...w.track.hazardParts(h, w.time));
-    for (const e of events || []) { for (const v of this.views) v.event(e); if (this.dir && (e.type === 'count' || e.type === 'go')) { const go = e.type === 'go'; this.dir.textContent = go ? 'Ride!' : e.n; play(this.dir, [{ opacity: 0, transform: 'translate(-50%,-50%) scale(2)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.18 }, { opacity: 0, transform: 'translate(-50%,-50%) scale(.8)' }], { duration: 950, easing: OUT }); } }
+    for (const e of events || []) { for (const v of this.views) v.event(e); if (this.dir && (e.type === 'count' || e.type === 'go')) { const go = e.type === 'go'; this.dir.textContent = go ? 'Ride' : e.n; play(this.dir, [{ opacity: 0, transform: 'translate(-50%,-50%)' }, { opacity: 1, transform: 'translate(-50%,-50%)', offset: 0.2 }, { opacity: 0, transform: 'translate(-50%,-50%)' }], { duration: 950, easing: OUT }); } }
     for (const v of this.views) { v.update(dt); v.map?.update(poses); }
     this.map?.update(poses); if ((this.tick = (this.tick || 0) + 1) % 6 === 0) this.board?.update(w);
   }

@@ -1,0 +1,12 @@
+// Every material a map can use, by name. Kit models and code-built parts both ask for these names.
+import * as THREE from 'three';
+export function buildMats(pal, L, letterTex = null) {
+  const std = (o) => pal.keep(new THREE.MeshStandardMaterial(o)), dbl = THREE.DoubleSide;
+  return {
+    rock: pal.rock({}), rock2: pal.rock(L.cave ? { tex: L.cave.tex, tint: L.cave.tint, tint2: L.cave.tint, cover: 0, side: dbl } : { cover: 0, side: dbl }), flatrock: pal.rock({ scale: 60, streak: 0.3 }), loose: pal.rock({ scale: (L.rock.scale || 6) * 0.45, bands: (L.rock.bands ?? 0.6) * 0.4 }),
+    wood: pal.stuff('weathered_planks', { tint: '#a89c8c', k: 0.7 }), dark: pal.stuff('old_planks_02', { tint: '#9a8f84', k: 0.8 }), planks: pal.stuff('weathered_brown_planks', { tint: '#a39788', k: 0.75 }), siding: pal.stuff('weathered_plank_siding', { tint: '#b0a595', k: 0.75 }), paint: pal.stuff('distressed_painted_planks', { tint: '#b3a898', k: 0.7 }), shingle: pal.stuff('roof_slates_02', { tint: '#5f544a', k: 0.9, side: dbl }),
+    tin: pal.stuff('rusty_corrugated_iron', { metal: 0.25, rough: 0.6, side: dbl }), iron: pal.stuff('rusty_metal_02', { tint: '#6d4c38', k: 0.85, metal: 0.4, rough: 0.6 }), hull: pal.stuff('metal_plate_02', { tint: L.hull || '#6f5a4a', k: 0.9, metal: 0.35, rough: 0.68, side: dbl, bump: 1.3, sand: 1 }), rust: pal.stuff('rusty_metal_05', { tint: '#7a4a30', k: 0.6, metal: 0.2, rough: 0.8, side: dbl, sand: 1 }), cloth: pal.stuff('rough_linen', { tint: '#8d7c62', k: 1, rough: 0.98, side: dbl, bump: 0.5 }),
+    stone: pal.stuff('stacked_stone_wall', {}), bark: pal.stuff('bark_brown_02', { tint: L.bark || '#6e5a48', k: 0.8, bump: 1.6 }), deadbark: pal.stuff('bark_brown_02', { tint: L.night ? '#6b625a' : '#8b7a68', k: 0.9, bump: 1.6 }), logwood: pal.stuff('pine_bark', { tint: '#6b5644', k: 0.8 }), cactus: pal.stuff('pine_bark', { tint: '#5a6a3c', k: 1, bump: 0.4, wear: 0.15 }), bone: pal.stuff('marble_cliff_03', { tint: '#c8bba0', k: 0.95, wear: 0.5 }), rope: pal.stuff('dirt_floor', { tint: '#8b7350', k: 1 }),
+    sign: std({ map: letterTex, roughness: 0.85 }), glow: pal.keep(new THREE.MeshBasicMaterial({ vertexColors: true, side: dbl })), flat: std({ vertexColors: true, roughness: 0.95, side: dbl, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), glass: std({ color: '#0c0f12', roughness: 0.12, metalness: 0.2 }), steel: std({ color: '#7d7770', roughness: 0.35, metalness: 0.85 }), black: pal.keep(new THREE.MeshBasicMaterial({ color: '#000000', side: dbl })),
+  };
+}

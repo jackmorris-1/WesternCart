@@ -38,6 +38,7 @@ function vertex(F, x, z, o) {
     if (M.mud) mud = M.mud[i] * smooth((hwk + 2 - Math.abs(d)) / 4); if (M.ford) mud = Math.max(mud, M.ford[i] * 0.55); if (M.rocky) { rock = M.rocky[i] * 0.55 * road; } if (M.grassy) road *= 1 - M.grassy[i] * (0.45 + 0.3 * smooth(Math.abs(d) / hwk)); if (M.snowy) road *= 1 - M.snowy[i] * 0.35; if (M.icy) { ice = M.icy[i] * smooth((-c.gap + 3) / 4); road *= 1 - ice; }
     alt = Math.max(alt * smooth((c.gap + 6) / 10), 0.75 * (1 - road) * (1 - smooth((c.gap - 1) / 5)));
     if (c.wh > 1 && c.gap > -1) rock = Math.max(rock, smooth((c.gap + 1) / 2) * (1 - smooth((c.gap - 5) / 4)) * 0.8); if (o.sky < 0.9) rock = Math.max(rock, (1 - road) * 0.75 * (1 - o.sky)); }
+  if (o.cut) { road *= 1 - o.cut; ruts *= 1 - o.cut; rock = Math.max(rock, o.cut); }
   if (o.iced) ice = Math.max(ice, o.river < -1 ? 1 : 0); mud = Math.max(mud, o.wet * (o.iced ? 0 : 0.85) * (1 - road));
   return [road, mud, rock, alt, d, hw, ruts, F.puddleAt(x, z), rx, rz, ice, o.sky];
 }

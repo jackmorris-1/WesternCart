@@ -11,9 +11,10 @@ export const useOf = (item) => { const it = ITEMS[item]; return it ? USES[it.id]
 
 // What is coming up that a new rider needs telling about: 'log', 'barrels', 'bend' or ''.
 export function cueFor(world, r) {
-  const T = world.track; if (world.phase !== 'race' || r.finT || r.path) return '';
+  const T = world.track; if (world.phase !== 'race' || r.finT) return '';
   const near = (list, a, b, wide) => (list || []).some((o) => { if (o.path) return false; const q = T.delta(r.s, o.s); return q > a && q < b && Math.abs((o.d || 0) - r.d) < (o.w || 1) + wide; });
-  if (near(T.hurdles, 6, 80, 5)) return 'log'; if (near(T.barrels, 6, 80, 5)) return 'barrels';
+  if (world.cue?.(r)) return near(T.hurdles, 0, 45, 5) ? 'log' : near(T.barrels, 0, 45, 5) ? 'barrels' : 'jump'; // only when a press would jump right now
+  if (r.path) return '';
   for (const c of T.corners || []) { if (c.radius > 110) continue; const a = T.delta(r.s, c.s0), b = T.delta(r.s, c.apex); if ((a > 0 && a < 45) || (a <= 0 && b > 5 && b < 200)) return 'bend'; }
   return '';
 }
@@ -24,16 +25,17 @@ export class Coach {
   constructor({ words, known = {}, save = () => {} }) { this.words = words; this.known = known; this.save = save; this.reset(); }
   reset() { this.id = ''; this.shown = {}; this.skip = {}; this.steered = 0; this.wait = 0; this.good = 0; this.hold = 0; }
   done(id) { return !!this.known[id] || !!this.skip[id]; }
-  get finished() { return ['steer', 'kick', 'item', 'jump', 'slide'].every((k) => this.known[k]); }
+  get finished() { return ['steer', 'item', 'jump', 'slide'].every((k) => this.known[k]); }
   did(id) { if (this.known[id]) return; this.known[id] = 1; this.save(this.known); if (this.id === id) { this.id = ''; this.good = 0.9; this.wait = 1.6; } }
   // s: { racing, steer, item, cue, drift, level }
   update(dt, s) {
     if (!s.racing || this.finished) { this.id = ''; return this.good > 0 && s.racing ? (this.good -= dt, 'Good') : ''; }
     if (Math.abs(s.steer) > 0.3) this.steered += dt; if (this.steered > 1.1) this.did('steer');
     if (this.good > 0) { this.good -= dt; this.wait -= dt; return 'Good'; } if ((this.wait -= dt) > 0) return '';
-    const ready = { steer: true, item: !!s.item, jump: s.cue === 'log' || s.cue === 'barrels', slide: s.cue === 'bend' || !!s.drift, kick: true };
+    const ready = { steer: true, item: !!s.item, jump: ['log', 'barrels', 'jump'].includes(s.cue), slide: s.cue === 'bend' || !!s.drift };
     if (this.id && this.id !== 'steer' && !ready[this.id] && (this.hold -= dt) <= 0) this.id = '';
-    if (!this.id) for (const id of ['steer', 'item', 'jump', 'slide', 'kick']) if (!this.done(id) && ready[id]) { this.id = id; this.hold = 1.2; break; }
+    if (this.id === 'item' && !s.item) this.id = ''; // used it, or lost it: nothing left to point at
+    if (!this.id) for (const id of ['steer', 'item', 'jump', 'slide']) if (!this.done(id) && ready[id]) { this.id = id; this.hold = 1.2; break; }
     if (!this.id) return '';
     if ((this.shown[this.id] = (this.shown[this.id] || 0) + dt) > PATIENCE) { const k = this.id; this.skip[k] = 1; this.known['#' + k] = (this.known['#' + k] || 0) + 1; if (this.known['#' + k] >= GIVE_UP) this.known[k] = 1; this.save(this.known); this.id = ''; this.wait = 1.5; return ''; }
     return this.words(this.id, s);

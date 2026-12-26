@@ -9,9 +9,9 @@ export class Client {
     // This tab's own seat always wins. A seat remembered from an earlier tab is only reclaimed if nobody is sitting in it.
     this.token = token; try { if (!this.token) this.token = sessionStorage.getItem(this.key); if (!this.token) { this.token = localStorage.getItem(this.key); this.soft = !!this.token; } } catch {}
     this.seq = 0; this.beats = 0; this.use = 0; this.rtt = 0; this.direct = false; this.world = null; this.pend = []; this.events = []; this.acc = 0; this.state = 'connecting'; this.lastFrame = 0; this.seated = false; this.hostAway = false; this.over = false; this.directHeard = 0; this.strays = []; this.born = performance.now(); this.lastUp = this.born;
-    const self = this, v = { steer: 0, drift: false, brake: false, held: false, kick: false, assist: true };
+    const self = this, v = { steer: 0, drift: false, brake: false, held: false, assist: true }; this.taps = 0;
     this.input = { get steer() { return v.steer; }, set steer(x) { v.steer = Math.max(-1, Math.min(1, x || 0)); }, get assist() { return v.assist; }, set assist(x) { v.assist = x; } };
-    for (const k of ['drift', 'brake', 'held', 'kick']) Object.defineProperty(this.input, k, { get: () => v[k], set: (x) => { x = !!x; if (x !== v[k]) { v[k] = x; self.now(); } } });
+    for (const k of ['drift', 'brake', 'held']) Object.defineProperty(this.input, k, { get: () => v[k], set: (x) => { x = !!x; if (x !== v[k]) { v[k] = x; if (k === 'drift' && x) self.taps = (self.taps + 1) & 7; self.now(); } } });
     this.link = new Link({ onOpen: () => this.join(), onDown: () => { this.seated = false; this.lastUp = performance.now(); this.review(); }, onMsg: (m) => this.message(m), onBin: (b) => this.bin(b, false) });
     this.timer = setInterval(() => this.beat(), 16);
   }
@@ -70,14 +70,14 @@ export class Client {
       if (!this.synced) { this.synced = true; this.poses.fresh = true; this.poses.capture(this.world); } else this.poses.corrected(this.world);
     }
   }
-  packet() { const i = this.input; return encodeInput({ steer: i.steer, drift: i.drift, brake: i.brake, held: i.held, kick: i.kick, assist: i.assist, use: this.use, seq: this.seq, at: performance.now(), rtt: Math.round(this.rtt) }); }
+  packet() { const i = this.input; return encodeInput({ steer: i.steer, drift: i.drift, brake: i.brake, held: i.held, taps: this.taps, assist: i.assist, use: this.use, seq: this.seq, at: performance.now(), rtt: Math.round(this.rtt) }); }
   out() { const b = this.packet(), sent = this.peer?.send(b); if (!sent || performance.now() - this.directHeard > 350) this.link.sendBin(b); } // if the direct link goes quiet, cover it with the relay at once
   now() { if (this.over || this.predicting()) return; this.seq++; this.out(); } // buttons leave immediately, not on the next beat
   predicting() { return !!(this.world && this.view && performance.now() - this.lastFrame < 250); }
   beat() { if (this.over) return; if (++this.beats % 16 === 0) this.review(); if ((!this.seated && !this.peer?.ready) || this.predicting()) return; this.seq++; if (this.world) { this.pend.length = 0; this.synced = false; this.off = null; this.offs = []; } this.out(); }
   frame(dt) {
     if (!this.world) return null; this.lastFrame = performance.now(); this.acc = Math.min(this.acc + dt, 0.1); const you = this.raceInfo.you, inp = [];
-    while (this.acc >= DT) { this.acc -= DT; const i = this.input, p = { seq: ++this.seq, steer: i.steer, drift: i.drift, brake: i.brake, held: i.held, kick: i.kick, assist: i.assist }; this.pend.push(p); if (this.synced) { inp[you] = p; this.world.step(inp); this.poses.capture(this.world); } this.out(); }
+    while (this.acc >= DT) { this.acc -= DT; const i = this.input, p = { seq: ++this.seq, steer: i.steer, drift: i.drift, brake: i.brake, held: i.held, assist: i.assist }; this.pend.push(p); if (this.synced) { inp[you] = p; this.world.step(inp); this.poses.capture(this.world); } this.out(); }
     if (this.pend.length > 120) this.pend.splice(0, 60);
     const events = this.events; this.events = []; return { poses: this.poses.at(this.acc / DT, dt), events };
   }
