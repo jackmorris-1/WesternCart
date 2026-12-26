@@ -13,6 +13,8 @@ import { MOUNTS } from '../render/mounts.js';
 import { Preview } from '../render/preview.js';
 import { World, DT, DRIFT_LV } from '../shared/world.js';
 import { Poses } from '../shared/poses.js';
+import { RACES, raceCount } from '../shared/tour.js';
+import { Recap } from './recap.js';
 import qrcode from '/vendor/qrcode-generator/dist/qrcode.mjs';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -21,12 +23,12 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('ddd.' 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 const session = new Session({ attract: false }), stage = new Stage($('#stage'), { quality: 'high' }), sound = new Sound(), hud = new Hud($('#hud'));
-const pick = { look: store.get('look', 0), track: store.get('trail', TRACKS[0].id), level: store.get('level', 1) };
+const pick = { look: store.get('look', 0), track: store.get('trail', TRACKS[0].id), level: store.get('level', 1), mode: store.get('mode', 'single'), races: store.get('races', 3), picks: [] };
 const LEVELS = [['Easy', 'They amble'], ['Medium', 'They race'], ['Hard', 'They bite']];
 const tracks = new Map(), trackOf = (id) => { if (!tracks.has(id)) tracks.set(id, new Track(trackById(id))); return tracks.get(id); };
 
 const locals = () => session.players.filter((p) => p.kind === 'keys').sort((a, b) => a.slot - b.slot);
-let screen = 'boot', party = false, attract = null, racing = false, hold = false, paused = false, busy = false, views = [], endTimer = 0;
+let screen = 'boot', party = false, attract = null, racing = false, hold = false, paused = false, busy = false, views = [], endTimer = 0, tape = null, recap = null; // tape: draws the big screen itself while a replay or a poster is up
 
 // ---------------------------------------------------------------- picture behind the menus
 async function showAttract(id) {
@@ -44,7 +46,7 @@ let previewTimer; const preview = (id) => { clearTimeout(previewTimer); previewT
 // ---------------------------------------------------------------- main loop
 let last = performance.now();
 function loop(now) {
-  requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000); last = now; if (busy) return;
+  requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000); last = now; if (busy) return; if (tape) return tape(dt);
   if (racing) {
     drive(dt);
     const { poses, events } = hold || paused ? { poses: lastPoses, events: [] } : session.frame(dt); if (!poses || !session.world) return; lastPoses = poses;
@@ -88,6 +90,7 @@ addEventListener('keydown', (e) => {
     if (!e.repeat) { down.add(e.code); locals().forEach((p, n) => { const aft = !!keysFor()[n]?.back.includes(e.code); if (aft || keysFor()[n]?.item.includes(e.code)) { session.keys[p.slot].use++; session.keys[p.slot].back = aft; session.keys[p.slot].held = !aft; } const j = keysFor()[n]?.jab.indexOf(e.code) ?? -1; if (j >= 0) session.keys[p.slot].jab = (((session.keys[p.slot].jab >> 1) + 1) << 1) | j; }); } return;
   }
   if (e.target.matches?.('input')) { if (e.code === 'Enter') { e.preventDefault(); $('[data-main]:not(:disabled)', ui)?.focus(); } return; }
+  if (recap && ['Escape', 'Enter', 'Space'].includes(e.code) && recap.part !== 'table') { e.preventDefault(); if (!e.repeat) recap.skip(); return; }
   if (e.code === 'Escape') { const b = $('[data-back]', ui); if (b) { e.preventDefault(); b.click(); } return; }
   if (e.code === 'KeyM') return toggleMute();
   if (e.code === 'Enter' && !ui.contains(document.activeElement)) { const m = $('[data-main]:not(:disabled)', ui); if (m) { e.preventDefault(); m.click(); } return; }
@@ -103,12 +106,16 @@ function move(dir) { // arrow keys go to the nearest thing in that direction
 // ---------------------------------------------------------------- shared bits of markup
 const pic = (look) => `<img class="pic" src="/assets/riders/${look}.webp" alt="" draggable="false">`;
 const kbd = (k) => `<kbd>${esc(k)}</kbd>`;
-const trackCards = () => `<div class="tracks" role="radiogroup" aria-label="Trail">${TRACKS.map((t) => { const m = trackMap(trackOf(t.id)); return `<button role="radio" class="track t-${t.theme}" data-track="${t.id}"><span class="tm" style="aspect-ratio:${m.w}/${m.h}">${m.svg}</span><span class="tn"><b>${esc(t.name)}</b><small>${esc(t.blurb)}</small></span></button>`; }).join('')}</div>`;
+const trackCards = () => `<div class="tracks" role="radiogroup" aria-label="Trail" style="--cols:${Math.max(5, Math.ceil(TRACKS.length / 2))}">${TRACKS.map((t) => { const m = trackMap(trackOf(t.id)); return `<button role="radio" class="track t-${t.theme}" data-track="${t.id}"><span class="tm" style="aspect-ratio:${m.w}/${m.h}">${m.svg}</span><span class="tn"><b>${esc(t.name)}</b><small>${esc(t.blurb)}</small></span></button>`; }).join('')}</div>`;
+// One race or a Grand Prix, how many, and in what order. Tap trails to choose the order; whatever you leave out gets shuffled in.
+const raceHead = () => `<div class="racehead"><div class="seg" role="radiogroup" aria-label="Kind of race"><button role="radio" data-mode="single">Single race</button><button role="radio" data-mode="cup">Grand Prix</button></div><div class="cupopts"><div class="seg" role="radiogroup" aria-label="Number of races">${RACES.map((n) => `<button role="radio" data-races="${n}">${n ? `${n} races` : `All ${TRACKS.length}`}</button>`).join('')}</div><button class="chip" data-shuffle></button></div></div>`;
 const levelPick = () => `<div class="seg" role="radiogroup" aria-label="Rivals">${LEVELS.map(([n], i) => `<button role="radio" data-level="${i}">${n}</button>`).join('')}</div>`;
 const mark = (sel, on) => $$(sel, ui).forEach((b) => b.setAttribute('aria-checked', on(b)));
 const plan = () => (party ? session.settings : pick);
 const playTrail = (id) => { song = 'race'; sound.trail = id; sound.music('race'); }; // picking a trail plays its score
-function setTrack(id) { pick.track = id; playTrail(id); store.set('trail', id); if (party) session.set({ track: id }); preview(id); refresh(); }
+function setPlan(o) { Object.assign(pick, o); pick.picks = pick.picks.slice(0, raceCount(pick.races)); store.set('mode', pick.mode); store.set('races', pick.races); if (party) session.set({ mode: pick.mode, races: pick.races, picks: pick.picks }); refresh(); }
+function tapTrail(id) { const p = pick.picks, n = raceCount(pick.races); setPlan({ picks: p.includes(id) ? p.filter((x) => x !== id) : [...p.slice(0, n - 1), id] }); playTrail(id); preview(id); }
+function setTrack(id) { if (pick.mode === 'cup') return tapTrail(id); pick.track = id; playTrail(id); store.set('trail', id); if (party) session.set({ track: id }); preview(id); refresh(); }
 function setLevel(l) { pick.level = l; store.set('level', l); if (party) session.set({ level: l }); refresh(); }
 function show(name, html, focus = '[data-main]') { screen = name; body.dataset.screen = name; ui.innerHTML = html; refresh(); if (focus) $(focus, ui)?.focus({ preventScroll: true }); if (!calm.matches) $$('[data-in]', ui).forEach((n, i) => n.animate([{ opacity: 0, transform: n.dataset.in === 'left' ? 'translateX(-7%)' : 'translateY(5%)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: i * 45, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' })); }
 
@@ -120,13 +127,13 @@ function title() {
 }
 function solo() {
   party = false; show('solo', `<div class="solo"><section class="hero" data-in="left"><button class="back" data-back>${icon('back')} Back</button><div class="live"></div><div class="plate"><button data-turn="-1" aria-label="Previous rider">${icon('back')}</button><div><h2></h2><p></p></div><button data-turn="1" aria-label="Next rider">${icon('back')}</button></div></section>
-<section class="setup" data-in><h3>Rider</h3><div class="looks" role="radiogroup" aria-label="Rider">${RIDERS.map((r, i) => `<button role="radio" data-look="${i}" aria-label="${esc(r.name)}" style="--c:${r.color}">${pic(i)}</button>`).join('')}<button data-look="-1" class="dice" aria-label="Surprise me">?</button></div>
-<h3>Trail</h3>${trackCards()}<div class="row"><h3>Rivals</h3>${levelPick()}<button class="btn red big" data-main data-go="ride">Ride out</button></div></section></div>`);
+<section class="setup" data-in><h3>Rider <button data-look="-1" class="chip dice">Surprise me</button></h3><div class="looks" role="radiogroup" aria-label="Rider">${RIDERS.map((r, i) => `<button role="radio" data-look="${i}" aria-label="${esc(r.name)}" style="--c:${r.color}">${pic(i)}</button>`).join('')}</div>
+${raceHead()}${trackCards()}<div class="row"><h3>Rivals</h3>${levelPick()}<button class="btn red big" data-main data-go="ride">Ride out</button></div></section></div>`);
 }
 function lobby() {
   party = true; screen = 'lobby'; show('lobby', `<div class="lobby"><section class="join" data-in="left"><button class="back" data-back>${icon('back')} Leave</button>
 <h2>Scan to ride</h2><div class="qr" role="img" aria-label="QR code to join"></div><p class="or">or open <b class="url"></b> and enter</p><div class="code"></div><p class="wifi">${icon('wifi')}<span></span></p></section>
-<section class="crew" data-in><div class="riders"></div><div class="opts"><div><h3>Trail</h3>${trackCards()}</div>
+<section class="crew" data-in><div class="riders"></div><div class="opts"><div>${raceHead()}${trackCards()}</div>
 <div class="row"><div><h3>Rivals</h3>${levelPick()}</div><div><h3>Horses in the race</h3><div class="step"><button data-step="-1" aria-label="Fewer horses">−</button><b></b><button data-step="1" aria-label="More horses">+</button></div></div>
 <button class="btn red big start" data-main data-go="start"><span>Start race</span><small></small></button></div></div></section></div>`); drawCode();
 }
@@ -156,11 +163,12 @@ function drawRiders() {
     if (c.dataset.fresh) { delete c.dataset.fresh; if (screen === 'lobby') { if (!calm.matches) c.animate([{ transform: 'scale(.7) rotate(-5deg)', opacity: 0 }, { transform: 'scale(1.05) rotate(1deg)', opacity: 1, offset: 0.55 }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.16,1,.3,1)' }); } }
   });
   for (const [k, c] of cards) if (!seen.has(k)) { c.remove(); cards.delete(k); }
-  const phones = ps.filter((p) => p.kind === 'phone' && p.connected !== false), slow = phones.filter((p) => !p.ready).length, s = $('.start', ui); s.disabled = !ps.length; $('span', s).textContent = ps.length ? 'Start race' : 'Waiting for riders'; $('small', s).textContent = slow ? `${slow} still getting ready` : ''; $('small', s).hidden = !slow;
+  const phones = ps.filter((p) => p.kind === 'phone' && p.connected !== false), slow = phones.filter((p) => !p.ready).length, s = $('.start', ui); s.disabled = !ps.length; $('span', s).textContent = ps.length ? pick.mode === 'cup' ? 'Start Grand Prix' : 'Start race' : 'Waiting for riders'; $('small', s).textContent = slow ? `${slow} still getting ready` : ''; $('small', s).hidden = !slow;
   $('.step b', ui).textContent = total; $('[data-step="-1"]', ui).disabled = total <= Math.max(2, ps.length); $('[data-step="1"]', ui).disabled = total >= 8;
 }
 function refresh() {
-  const s = plan(); mark('[data-track]', (b) => b.dataset.track === s.track); mark('[data-level]', (b) => +b.dataset.level === s.level); mark('[data-look]', (b) => +b.dataset.look === pick.look);
+  const s = plan(), cup = s.mode === 'cup', spot = (b) => s.picks.indexOf(b.dataset.track); mark('[data-track]', (b) => (cup ? spot(b) >= 0 : b.dataset.track === s.track)); $$('[data-track]', ui).forEach((b) => { b.dataset.n = cup && spot(b) >= 0 ? spot(b) + 1 : ''; });
+  mark('[data-mode]', (b) => b.dataset.mode === s.mode); mark('[data-races]', (b) => +b.dataset.races === s.races); { const o = $('.cupopts', ui), c = $('[data-shuffle]', ui); if (o) { o.classList.toggle('off', !cup); const left = raceCount(s.races) - s.picks.length; c.textContent = !s.picks.length ? 'Shuffled. Or tap trails in order' : `${left ? `${left} more, or start and we fill in` : 'All picked'}. Shuffle instead`; c.classList.toggle('on', !!s.picks.length); } } mark('[data-level]', (b) => +b.dataset.level === s.level); mark('[data-look]', (b) => +b.dataset.look === pick.look);
   const h = $('.hero', ui); if (h) { h.style.setProperty('--c', RIDERS[pick.look].color); if (h.dataset.v !== String(pick.look)) { h.dataset.v = pick.look; const b = $('.live', h); Preview.get().mount(b, pick.look); $('h2', h).textContent = RIDERS[pick.look].name; const mt = MOUNTS[RIDERS[pick.look].mount].name.toLowerCase(); $('.plate p', h).textContent = `Rides ${/^[aeiou]/.test(mt) ? 'an' : 'a'} ${mt}`; if (!calm.matches) b.animate([{ transform: 'translateY(5%) scale(.94)' }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.16,1,.3,1)' }); } }
   if (screen === 'lobby') { drawCode(); drawRiders(); }
 }
@@ -174,7 +182,7 @@ function brief() {
 function briefDone() { clearTimeout(briefT); if (screen === 'howto') raceScreen(); }
 function pause(on) {
   if (!racing || paused === on || screen === 'results') return; paused = on; down.clear(); session.pause(on); if (!on) { sound.music(song); return raceScreen(); } sound.ui('back'); sound.music(null);
-  show('paused', `<div class="card pausebox" role="dialog" aria-label="Paused" data-in><h2>Whoa there</h2><button class="btn red big" data-main data-back data-go="resume">Keep riding</button><button class="btn gold" data-go="restart">Restart race</button><button class="btn dark" data-go="setup">${party ? 'Back to the lobby' : 'Change rider or trail'}</button><button class="btn line" data-go="quit">Quit to title</button></div>`);
+  show('paused', `<div class="card pausebox" role="dialog" aria-label="Paused" data-in><h2>Whoa there</h2><button class="btn red big" data-main data-back data-go="resume">Keep riding</button><button class="btn gold" data-go="restart">Restart race</button><button class="btn dark" data-go="setup">${session.cup ? 'End the Grand Prix' : party ? 'Back to the lobby' : 'Change rider or trail'}</button><button class="btn line" data-go="quit">Quit to title</button></div>`);
 }
 function raceScreen() { hold = false; hud.root.hidden = false; screen = 'race'; body.dataset.screen = 'race'; ui.innerHTML = ''; document.activeElement?.blur(); }
 
@@ -190,13 +198,28 @@ async function wipe(text, work) {
   const w = $('#wipe'); $('p', w).textContent = text; w.className = 'in'; await wait(calm.matches ? 60 : 340); try { await work(); } catch (e) { console.error(e); } await frames(3); w.className = 'out'; await wait(calm.matches ? 60 : 380); w.className = '';
 }
 async function enterRace() {
-  clearTimeout(endTimer); busy = false; hold = true; paused = false; body.classList.remove('loading');
-  await wipe(session.trackDef.name, async () => {
+  stopRecap(); clearTimeout(endTimer); busy = false; hold = true; paused = false; body.classList.remove('loading');
+  await wipe(session.cup ? `Race ${session.cup.no + 1} of ${session.cup.order.length}: ${session.trackDef.name}` : session.trackDef.name, async () => {
     busy = true; attract = null; ui.innerHTML = ''; await frames(1); await Promise.all([stage.load(session.trackDef, session.riders), Promise.race([sound.loadScore(session.trackDef.id), new Promise((r) => setTimeout(r, 6000))])]); sound.looks = session.riders.map((r) => RIDERS[r.look].kit); racing = true; lastPoses = new Poses(session.world.racers.length); lastPoses.capture(session.world); lastPoses = lastPoses.at(1); setupViews(); screen = 'race'; body.dataset.screen = 'race'; hud.root.hidden = false; last = performance.now(); busy = false; play('race');
   });
   if (!brief()) raceScreen();
 }
+function stopRecap() { recap?.stop(); recap = null; tape = null; }
+// ---------------------------------------------------------------- Grand Prix
+function standings() {
+  const cup = session.cup, rows = cup.rows.slice(0, 9), t = trackById(cup.next), m = trackMap(trackOf(t.id)), left = Math.max(1, (session.cupAt - performance.now()) / 1000);
+  hud.clear(); views = [{ director: true, x: 0, y: 0, w: 1, h: 1 }]; stage.setViews(views); play('results');
+  show('standings', `<div class="cupboard"><section><h2 class="banner" data-in="left">Race ${cup.done} of ${cup.order.length}</h2><ol style="--n:${rows.length}">${rows.map((r) => `<li class="${r.kind !== 'bot' ? 'you' : ''}" data-id="${esc(r.id)}" style="--c:${RIDERS[r.look].color};--k:${r.was - 1}"><b>${r.was}</b>${pic(r.look)}<span>${esc(r.name)}</span><i>+${r.gained}</i><em>${r.pts - r.gained}</em></li>`).join('')}</ol></section>
+<aside data-in><h3>Next up</h3><div class="track t-${t.theme}"><span class="tm" style="aspect-ratio:${m.w}/${m.h}">${m.svg}</span><span class="tn"><b>${esc(t.name)}</b></span></div><div class="fuse"><u style="animation-duration:${left.toFixed(2)}s"></u></div><button class="btn red big" data-main data-go="next">Next race</button><button class="btn line" data-go="setup">End the Grand Prix</button></aside></div>`);
+  const li = (r) => $(`[data-id="${CSS.escape(r.id)}"]`, ui), here = $('.cupboard', ui), still = () => here.isConnected; // points land first, then the places change
+  setTimeout(() => { if (!still()) return; sound.ui('tap'); const t0 = performance.now(), run = (now) => { if (!still()) return; const u = calm.matches ? 1 : Math.min(1, (now - t0) / 700); for (const r of rows) li(r).querySelector('em').textContent = Math.round(r.pts - r.gained * (1 - u)); if (u < 1) requestAnimationFrame(run); }; here.classList.add('gain'); requestAnimationFrame(run); }, 700);
+  setTimeout(() => { if (!still()) return; for (const r of rows) { const e = li(r); e.style.setProperty('--k', r.place - 1); e.firstChild.textContent = r.place; if (r.place < r.was) e.classList.add('rose'); else if (r.place > r.was) e.classList.add('fell'); } }, 1700);
+}
+function finale() {
+  hud.clear(); views = []; play('results'); stopRecap(); recap = new Recap(session.cup, { show, esc, pic, stage, sound, setTape: (f) => { tape = f; }, onPodium: () => session.reveal(), hear: (g, poses, events, i) => { views = [{ racer: i, x: 0, y: 0, w: 1, h: 1 }]; hear(g, poses, events); } }); return recap.run();
+}
 function results() {
+  if (session.cup) return session.cup.over ? finale() : standings();
   const rows = session.results || [], top = rows.slice(0, 3), order = [top[1], top[0], top[2]].filter(Boolean), nextT = TRACKS[(TRACKS.findIndex((t) => t.id === session.trackDef.id) + 1) % TRACKS.length], many = rows.some((r) => r.total !== r.points);
   hud.clear(); views = [{ director: true, x: 0, y: 0, w: 1, h: 1 }]; stage.setViews(views); play('results'); const me = rows.find((r) => r.kind === 'keys'), humans = session.riders.filter((r) => r.kind !== 'bot').length;
   const head = humans === 1 && me ? (me.place === 1 ? 'You win!' : `${me.place}${suffix(me.place)} place`) : `${rows[0]?.name.split(' ')[0]} wins!`;
@@ -208,7 +231,7 @@ function results() {
 // ---------------------------------------------------------------- session events
 session.on('change', () => {
   if (session.phase === 'lobby' && party && racing && screen !== 'lobby') leaveRace(lobby);
-  if (screen === 'lobby') { const s = session.settings; if (s.track !== pick.track) { pick.track = s.track; playTrail(s.track); preview(s.track); } pick.level = s.level; refresh(); }
+  if (screen === 'lobby') { const s = session.settings; if (s.track !== pick.track) { pick.track = s.track; playTrail(s.track); preview(s.track); } pick.level = s.level; Object.assign(pick, { mode: s.mode, races: s.races, picks: s.picks }); refresh(); }
 });
 session.on('race', (d) => { if (!d?.attract) enterRace(); });
 session.on('views', () => { if (racing && screen === 'race') setupViews(); });
@@ -217,17 +240,19 @@ session.on('notice', ({ kind, player: p }) => {
   if (kind === 'joined' && screen === 'lobby') sound.ui('join');
   if (kind === 'left') toast(racing ? `${p.name}'s phone dropped. The horse runs on until it's back.` : `${p.name}'s phone dropped`, 'bad'); else if (kind === 'back') toast(`${p.name} is back`); else if (racing) toast(`${p.name} joined and rides in the next race`);
 });
-function leaveRace(to) { clearTimeout(endTimer); racing = false; paused = hold = false; hud.clear(); views = []; lastPoses = null; attract = null; play('menu'); showAttract(pick.track); to(); }
+session.on('skip', () => recap?.skip());
+function leaveRace(to) { stopRecap(); clearTimeout(endTimer); racing = false; paused = hold = false; hud.clear(); views = []; lastPoses = null; attract = null; play('menu'); showAttract(pick.track); to(); }
 function startSolo() {
-  pick.look = Math.max(0, pick.look); store.set('look', pick.look); session.openLobby({ party: false }); for (const p of locals().slice(1)) session.removeLocal(p.slot); session.setLook(locals()[0].id, pick.look); session.set({ track: pick.track, level: pick.level, riders: 8 }); session.start();
+  pick.look = Math.max(0, pick.look); store.set('look', pick.look); session.openLobby({ party: false }); for (const p of locals().slice(1)) session.removeLocal(p.slot); session.setLook(locals()[0].id, pick.look); session.set({ track: pick.track, level: pick.level, riders: 8, mode: pick.mode, races: pick.races, picks: pick.picks }); session.start();
 }
 function toast(text, tone = '') { if (!text) return; const t = document.createElement('p'); t.textContent = text; t.dataset.tone = tone; const box = $('#toasts'); while (box.childElementCount > 2) box.firstChild.remove(); box.append(t); setTimeout(() => { t.classList.add('gone'); setTimeout(() => t.remove(), 250); }, 4200); }
 
 // ---------------------------------------------------------------- clicks
 const GO = {
   solo: () => solo(), ride: startSolo, start: () => session.start(), again: () => session.again(), resume: () => pause(false), saddle: () => briefDone(),
-  party: () => { party = true; session.openLobby({ party: true }); session.set({ track: pick.track, level: pick.level }); lobby(); },
-  restart: () => { paused = false; session.pause(false); session.again(); }, quit: () => { session.pause(false); leaveRace(title); },
+  party: () => { party = true; session.openLobby({ party: true }); session.set({ track: pick.track, level: pick.level, mode: pick.mode, races: pick.races, picks: pick.picks }); lobby(); },
+  next: () => session.nextRace(), skip: () => recap?.skip(),
+  restart: () => { paused = false; session.pause(false); session.restart(); }, quit: () => { session.pause(false); leaveRace(title); },
   setup: () => { session.pause(false); if (party) return session.toLobby(); session.toLobby(); leaveRace(solo); },
 };
 ui.addEventListener('click', (e) => {
@@ -238,7 +263,7 @@ ui.addEventListener('click', (e) => {
   sound.ui('tap');
   if (d.turn) { pick.look = (pick.look + +d.turn + RIDERS.length) % RIDERS.length; store.set('look', pick.look); refresh(); }
   else if (d.look !== undefined) { pick.look = +d.look < 0 ? (pick.look + 1 + Math.floor(Math.random() * (RIDERS.length - 1))) % RIDERS.length : +d.look; store.set('look', pick.look); refresh(); }
-  else if (d.track) setTrack(d.track); else if (d.level !== undefined) setLevel(+d.level);
+  else if (d.mode) setPlan({ mode: d.mode }); else if (d.races !== undefined) setPlan({ races: +d.races }); else if (d.shuffle !== undefined) setPlan({ picks: [] }); else if (d.track) setTrack(d.track); else if (d.level !== undefined) setLevel(+d.level);
   else if (d.step) session.set({ riders: Math.max(2, Math.min(8, (session.settings.riders || 8) + +d.step)) });
   else if (d.add !== undefined) { const slot = locals().some((p) => p.slot === 0) ? 1 : 0; session.addLocal(slot); if (!slot) session.setLook('k0', pick.look); }
   else if (d.next) { const taken = session.players.filter((p) => p.kind !== 'bot').map((p) => p.look), p = session.players.find((q) => String(q.id) === d.next); let l = p.look; for (let i = 0; i < RIDERS.length; i++) { l = (l + 1) % RIDERS.length; if (!taken.includes(l)) break; } session.setLook(p.id, l); }
@@ -255,7 +280,7 @@ corner.addEventListener('click', (e) => { const c = e.target.closest('button')?.
 let rs; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { stage.resize(); session.sendLobby(); if (racing && screen === 'race' && views.length) setupViews(); }, 80); });
 
 hud.onHot = () => { sound.play('tick', 0.55, 1.7); sound.play('tick', 0.45, 1.9, 0.07); };
-window.__game = { session, stage, sound, hud, layout, get state() { return { screen, racing, hold, paused, busy, views }; } };
+window.__game = { session, stage, sound, hud, layout, get state() { return { screen, racing, hold, paused, busy, views, recap }; } };
 drawCorner(); let room = null; try { room = sessionStorage.getItem('ddd-room'); } catch {}
 if (room) { showAttract(pick.track); GO.party(); } else title(); // a refresh drops you back in the same room
  requestAnimationFrame(loop);

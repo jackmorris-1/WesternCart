@@ -62,8 +62,8 @@ function codeScreen(problem) {
 
 function riderPicker(taken, pick) {
   const grid = h('div', { class: 'riders', role: 'group', 'aria-label': 'Riders' });
-  const draw = () => grid.replaceChildren(...RIDERS.map((r, i) => h('button', { type: 'button', style: `--rc:${r.color}`, 'aria-pressed': String(i === me.look), 'aria-label': r.name, disabled: taken.has(i) && i !== me.look, onclick: () => { me.look = i; put('look', i); paint(i); buzz(8); draw(); pick?.(i); } }, horse(i))), h('button', { type: 'button', class: 'dice', 'aria-label': 'Surprise me', onclick: () => { const free = RIDERS.map((_, i) => i).filter((i) => i !== me.look && !taken.has(i)); if (free.length) grid.children[free[Math.floor(Math.random() * free.length)]].click(); } }, '?'));
-  draw(); return grid;
+  const draw = () => grid.replaceChildren(...RIDERS.map((r, i) => h('button', { type: 'button', style: `--rc:${r.color}`, 'aria-pressed': String(i === me.look), 'aria-label': r.name, disabled: taken.has(i) && i !== me.look, onclick: () => { me.look = i; put('look', i); paint(i); buzz(8); draw(); pick?.(i); } }, horse(i))));
+  draw(); return h('div', { class: 'pickbox' }, grid, h('button', { type: 'button', class: 'dice', onclick: () => { const free = RIDERS.map((_, i) => i).filter((i) => i !== me.look && !taken.has(i)); if (free.length) grid.children[free[Math.floor(Math.random() * free.length)]].click(); } }, 'Surprise me'));
 }
 
 function riderScreen() {
@@ -130,7 +130,15 @@ function onLobby(m) {
   if (m.phase === 'race' || m.phase === 'results') return waiting(m.phase === 'race' ? 'They’re mid-race. You’re in the next one.' : 'Counting up the results');
   race = null; lobbyScreen();
 }
+// One race or a Grand Prix. The boss phone chooses; everyone else just reads it.
+const CUPS = [3, 5, 0], cupName = (n) => (n ? `${n} races` : `All ${TRACKS.length} trails`);
 function trackPicker() {
+  const boss = lobby.you?.boss, cup = lobby.mode === 'cup', set = (v) => { buzz(8); client.send({ k: 'settings', v }); }; if (!cup && !boss) return trailBox();
+  const kinds = boss ? h('div', { class: 'kinds', role: 'group', 'aria-label': 'Kind of race' }, [['single', 'Single race'], ['cup', 'Grand Prix']].map(([m, t]) => h('button', { type: 'button', 'aria-pressed': String(lobby.mode === m), onclick: () => set({ mode: m }) }, t))) : null;
+  if (!cup) return h('div', { class: 'what' }, kinds, trailBox()); const i = Math.max(0, CUPS.indexOf(lobby.races)), step = (d) => () => set({ races: CUPS[(i + d + 3) % 3] });
+  return h('div', { class: 'what' }, kinds, h('div', { class: 'trail' }, boss ? h('button', { 'aria-label': 'Fewer races', onclick: step(-1), svg: icon('back') }) : null, h('div', {}, h('b', {}, boss ? cupName(lobby.races) : `Grand Prix, ${cupName(lobby.races).toLowerCase()}`), lobby.picks ? 'Trails picked on the big screen' : 'Trails shuffled'), boss ? h('button', { 'aria-label': 'More races', onclick: step(1), svg: icon('back') }) : null));
+}
+function trailBox() {
   const t = trackName(lobby.track), i = TRACKS.findIndex((x) => x.id === t.id), step = (d) => () => { buzz(8); client.send({ k: 'settings', v: { track: TRACKS[(i + d + TRACKS.length) % TRACKS.length].id } }); };
   return h('div', { class: 'trail' }, lobby.you?.boss ? h('button', { 'aria-label': 'Previous trail', onclick: step(-1), svg: icon('back') }) : null, h('div', {}, h('b', {}, t.name), t.blurb), lobby.you?.boss ? h('button', { 'aria-label': 'Next trail', onclick: step(1), svg: icon('back') }) : null);
 }
@@ -151,7 +159,7 @@ function lobbyScreen() {
     : h('div', { class: 'page two' }, h('div', { class: 'col' }, h('h1', {}, `You’re in, ${you.name || me.name}`), trackPicker(), me.mode === 'tilt' ? h('div', { class: 'col', style: 'gap:6px' }, h('p', {}, 'Turn your phone sideways and tip it to try the steering.'), h('div', { class: 'try' }, h('u', {}))) : h('p', { class: me.tiltWhy ? 'note' : null }, me.tiltWhy || (me.mode === 'keys' ? 'Hold W to gallop. A and D steer. Hold Space in bends to drift, tap it to kick your horse or do tricks in the air. Q and R kick rivals. E throws your item ahead, F throws it behind.' : 'Turn your phone sideways. Left thumb: hold to gallop, slide to steer. Right thumb: tap to kick, hold to drift, swipe sideways to kick a rival, up to throw your item ahead, down to throw it behind.')),
       h('div', { class: 'opts', style: 'width:auto' }, h('button', { class: 'alt', onclick: () => { picking = true; lobbyScreen(); } }, 'Change rider'), h('button', { class: 'alt', onclick: () => controls(app) }, 'Controls'))),
       h('div', { class: 'col fill' }, squarePicker(), posse(lobby.players, (p) => (p.ready ? 'Ready' : 'Not ready')), h('div', { class: 'grow' }),
-        you.boss ? h('button', { class: 'go', onclick: () => { buzz(20); client.send({ k: 'start' }); } }, waitingOn ? 'Start anyway' : 'Start the race')
+        you.boss ? h('button', { class: 'go', onclick: () => { buzz(20); client.send({ k: 'start' }); } }, waitingOn ? 'Start anyway' : lobby.mode === 'cup' ? 'Start the Grand Prix' : 'Start the race')
           : h('button', { class: `go${you.ready ? ' on' : ''}`, onclick: () => { buzz(12); client.send({ k: 'ready', v: !you.ready }); } }, you.ready ? 'Ready. Waiting for the start' : 'I’m ready')));
   const top = document.getElementById('sheet')?.scrollTop, panel = app.querySelector(':scope > .panel'); sheet('lobby', page); if (top) document.getElementById('sheet').scrollTop = top; if (panel) app.append(panel);
 }
@@ -332,9 +340,19 @@ function drawMap(d, poses) {
 }
 
 // ---------- Results ----------
+const sendBtn = (label, k) => h('button', { class: 'go', onclick: (e) => { buzz(20); e.currentTarget.disabled = true; client.send({ k }); } }, label);
 const againBtn = () => (lobby?.you?.boss !== false ? h('button', { class: 'go', onclick: (e) => { buzz(20); e.currentTarget.disabled = true; client.send({ k: 'again' }); } }, 'Ride again') : h('button', { class: `go${lobby.you.ready ? ' on' : ''}`, onclick: () => client.send({ k: 'ready', v: !lobby.you.ready }) }, lobby.you.ready ? 'Waiting for the start' : 'Ready for another'));
-const drawAgain = () => { const b = deck?.el.querySelector('.finish .go'); if (b) b.replaceWith(againBtn()); const c = deck?.el.querySelector('.finish .sq'); if (c) c.replaceChildren(...[squarePicker()].filter(Boolean)); };
+const drawAgain = () => { if (deck?.cup) { if (deck.boss !== !!lobby?.you?.boss) { const m = deck.cup; onResults(m); deck.boss = !!lobby?.you?.boss; } return; } const b = deck?.el.querySelector('.finish .go'); if (b) b.replaceWith(againBtn()); const c = deck?.el.querySelector('.finish .sq'); if (c) c.replaceChildren(...[squarePicker()].filter(Boolean)); };
+function onCup(m) { // between races: where you stand. At the end: nothing until the podium has been on the big screen, then your prize.
+  const c = m.cup, race1 = m.rows.find((r) => r.you), boss = lobby?.you?.boss, mine = c.me; openResults(); race = null; deck.cup = m; deck.boss = !!boss; const box = (...k) => deck.el.append(h('div', { class: `finish cup${c.told ? ' end' : ''}` }, ...k));
+  if (c.over && !c.told) return box(h('div', { class: 'me' }, race1 ? placeEl(race1.place) : null, h('h1', {}, 'That’s the Grand Prix. Look up!')), h('div', { class: 'me' }, boss ? sendBtn('Skip to the awards', 'skip') : null));
+  const list = h('div', { class: 'posse' }, c.rows.slice(0, 8).map((r) => h('div', { style: `--rc:${RIDERS[r.look]?.color}`, class: r.you ? 'you' : null }, h('b', { class: 'pl' }, String(r.place)), horse(r.look), h('span', {}, r.name), h('em', {}, h('span', { class: 't' }, c.over ? '' : `+${r.gained}`), h('span', { class: 'n' }, String(r.pts))))));
+  box(h('div', { class: 'me' }, mine ? placeEl(mine.place) : h('h1', {}, 'Grand Prix'), mine ? h('p', { class: 'pts' }, h('b', {}, `${mine.pts} points`), c.over ? '' : `Race ${c.no} of ${c.of}`) : null, c.award ? h('div', { class: 'award' }, h('b', {}, c.award.title), h('span', {}, c.award.note)) : null,
+    c.over ? (boss ? h('div', { class: 'pair' }, sendBtn('Run it back', 'again'), sendBtn('Lobby', 'lobby')) : null) : boss ? sendBtn('Next race', 'next') : h('p', { class: 'nxt' }, `Next: ${c.next}`)), list);
+  if (c.told ? mine?.place === 1 : race1?.place === 1) buzz([60, 40, 60, 40, 160]); else if (c.told) buzz(60);
+}
 function onResults(m) {
+  if (m.cup) return onCup(m);
   const mine = m.rows.find((r) => r.you); openResults(); race = null; if (lobby?.you?.ready && !lobby.you.boss) { lobby.you.ready = false; client.send({ k: 'ready', v: false }); }
   deck.el.append(h('div', { class: 'finish' }, h('div', { class: 'me' }, mine ? placeEl(mine.place) : h('h1', {}, 'Race over'), h('div', { class: 'sq', 'data-z': 'free' }, squarePicker()), againBtn()), posse(m.rows, (r) => [h('span', { class: 't' }, clock(r.time)), h('span', { class: 'n' }, r.total != null ? `${r.total} pts` : '')])));
   if (mine?.place === 1) buzz([60, 40, 60, 40, 160]);

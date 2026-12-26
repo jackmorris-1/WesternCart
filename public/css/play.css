@@ -247,3 +247,11 @@ p { text-wrap: pretty; }
 }
 @media (orientation: portrait) { .pickpage { height: 100%; min-height: 0; gap: 10px; } .pickpage > .logo, .pickpage > .grow { display: none; } .pickpage > .col:first-child { flex: 1; min-height: 0; } .pickpage .hero { flex: 1; height: auto; min-height: 0; } .pickpage .riders { grid-template-columns: repeat(8, 1fr); gap: 5px; } .pickpage .riders button { aspect-ratio: .95; border-width: 3px; } .pickpage .name input { height: 50px; } }
 .riders .dice { background: #160a12; color: #ffc531; font: 400 30px/1 Rye, serif; }
+
+/* Grand Prix on the phone */
+.pickbox { display: grid; gap: 6px; } .pickbox .dice { justify-self: center; background: var(--ink); color: var(--white); font: 800 18px/1 Barlow, sans-serif; padding: 8px 16px; min-height: 36px; }
+.what { display: grid; gap: 6px; } .kinds { display: grid; grid-template-columns: 1fr 1fr; border: 4px solid var(--ink); } .kinds button { min-height: 42px; font-weight: 800; font-size: 20px; background: color-mix(in srgb, var(--hot) 55%, transparent); } .kinds [aria-pressed=true] { background: var(--ink); color: var(--white); }
+.finish.cup .me { gap: min(3cqh, 12px); align-content: center; text-align: center; } .finish.cup .place { font-size: min(42cqh, 190px); } .finish.cup.end .place { font-size: min(30cqh, 150px); } .finish.cup h1 { font-size: min(11cqh, 40px); } .finish.cup .go { min-height: min(17cqh, 64px); font-size: min(8cqh, 27px); }
+.pts { font-size: min(6cqh, 22px); font-weight: 800; } .pts b { display: block; font: 400 min(10cqh, 36px)/1.05 Rye, serif; } .nxt { font-weight: 800; font-size: min(7cqh, 24px); } .pair { display: grid; grid-template-columns: 1.5fr 1fr; gap: 8px; width: 100%; } .finish.cup .pair .go { padding-inline: 8px; font-size: min(7cqh, 23px); }
+.award { background: var(--white); border: 4px solid var(--ink); padding: min(2.4cqh, 10px) 14px; rotate: -1.4deg; width: 100%; } .award b { display: block; font: 400 min(8cqh, 28px)/1.08 Rye, serif; text-wrap: balance; } .award span { font-weight: 800; font-size: min(5.6cqh, 20px); }
+.finish.cup .pl { font: 400 min(6.4cqh, 24px)/1 Rye, serif; min-width: 1em; text-align: center; } .finish.cup .posse em .n { min-width: 2em; } .finish.cup .posse .pic { height: 120%; }
