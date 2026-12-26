@@ -53,7 +53,7 @@ function loop(now) {
   }
 }
 let lastPoses = null, song = '';
-const play = (name) => { song = name; sound.music(name); };
+const play = (name) => { song = name; if (name === 'race') sound.trail = session.trackDef?.id; sound.music(name); };
 const frameArg = { riders: [], hazards: [] };
 function hear(w, poses, events) {
   if (song === 'race' && events.some((e) => e.type === 'lap' && e.last && (!views[0]?.director ? views.some((v) => v.racer === e.i) : true))) play('final');
@@ -72,7 +72,7 @@ const ONE = [{ left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], brake
 const TWO = [{ left: ['KeyA'], right: ['KeyD'], brake: ['KeyS'], go: ['KeyW'], spur: ['Space', 'ShiftLeft'], item: ['KeyE'], jab: ['KeyQ', 'KeyR'], label: { steer: ['A', 'D'], spur: 'Space', item: 'E', go: 'W', jab: ['Q', 'R'] } }, { left: ['ArrowLeft'], right: ['ArrowRight'], brake: ['ArrowDown'], go: ['ArrowUp'], spur: ['Slash', 'ShiftRight'], item: ['Period', 'Enter'], jab: ['Comma', 'KeyM'].reverse(), label: { steer: ['←', '→'], spur: '/', item: '.', go: '↑', jab: ['M', ','] } }];
 const keysFor = () => (locals().length > 1 ? TWO : ONE), any = (l) => l.some((c) => down.has(c));
 function drive(dt) {
-  const sets = keysFor(); locals().forEach((p, n) => { const k = sets[n]; if (!k) return; const want = (any(k.right) ? 1 : 0) - (any(k.left) ? 1 : 0), rate = want === 0 || want * steer[n] < 0 ? 12 : 7; steer[n] += Math.max(-rate * dt, Math.min(rate * dt, want - steer[n])); Object.assign(session.keys[p.slot], { steer: steer[n], drift: any(k.spur), go: any(k.go), brake: any(k.brake), held: any(k.item), assist: false }); });
+  const sets = keysFor(); locals().forEach((p, n) => { const k = sets[n]; if (!k) return; const want = (any(k.right) ? 1 : 0) - (any(k.left) ? 1 : 0), rate = want === 0 || want * steer[n] < 0 ? 22 : Math.abs(steer[n]) < 0.5 ? 13 : 2.8; steer[n] += Math.max(-rate * dt, Math.min(rate * dt, want - steer[n])); Object.assign(session.keys[p.slot], { steer: steer[n], drift: any(k.spur), go: any(k.go), brake: any(k.brake), held: any(k.item), assist: false }); });
 }
 addEventListener('blur', () => down.clear());
 addEventListener('keyup', (e) => down.delete(e.code));
@@ -102,7 +102,8 @@ const trackCards = () => `<div class="tracks" role="radiogroup" aria-label="Trai
 const levelPick = () => `<div class="seg" role="radiogroup" aria-label="Rivals">${LEVELS.map(([n], i) => `<button role="radio" data-level="${i}">${n}</button>`).join('')}</div>`;
 const mark = (sel, on) => $$(sel, ui).forEach((b) => b.setAttribute('aria-checked', on(b)));
 const plan = () => (party ? session.settings : pick);
-function setTrack(id) { pick.track = id; store.set('trail', id); if (party) session.set({ track: id }); preview(id); refresh(); }
+const playTrail = (id) => { song = 'race'; sound.trail = id; sound.music('race'); }; // picking a trail plays its score
+function setTrack(id) { pick.track = id; playTrail(id); store.set('trail', id); if (party) session.set({ track: id }); preview(id); refresh(); }
 function setLevel(l) { pick.level = l; store.set('level', l); if (party) session.set({ level: l }); refresh(); }
 function show(name, html, focus = '[data-main]') { screen = name; body.dataset.screen = name; ui.innerHTML = html; refresh(); if (focus) $(focus, ui)?.focus({ preventScroll: true }); if (!calm.matches) $$('[data-in]', ui).forEach((n, i) => n.animate([{ opacity: 0, transform: n.dataset.in === 'left' ? 'translateX(-7%)' : 'translateY(5%)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: i * 45, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' })); }
 
@@ -163,7 +164,7 @@ const howRows = (k) => `<li><p>${kbd(k.go)}</p><b>Gallop</b><span>Hold to go. Le
 <li><p>${kbd(k.spur)}</p><b>Drift</b><span>Hold it in bends, let go for a burst. Too long and you lose it. Link drifts to charge faster.</span></li>
 <li><p>${kbd(k.spur)}</p><b>Tap</b><span>Spends a kick to go faster. Tap again right after to jump. Tap with none and it sulks. In the air for a trick and more speed. Fast, to climb back on.</span></li>
 <li><p>${kbd('●●●')}</p><b>Earn kicks</b><span>You start with none. Long drifts, ramps, crates and booting rivals fill the bar.</span></li>
-<li><p>${k.jab.map(kbd).join('')}</p><b>Kick a rival</b><span>Left or right. One boot staggers them, a second or a boosted one knocks them off.</span></li>\n<li><p>${kbd(k.item)}</p><b>Use your item</b><span>It aims itself.</span></li>`;
+<li><p>${k.jab.map(kbd).join('')}</p><b>Kick a rival</b><span>Left or right. One boot staggers them, a second or a boosted one knocks them off.</span></li>\n<li><p>${k.jab.map(kbd).join('')}</p><b>Parry</b><span>Kick just before a snowball, bolt, bull or boulder hits and you swat it away unhurt. Not the train.</span></li>\n<li><p>${kbd(k.item)}</p><b>Use your item</b><span>It aims itself.</span></li>`;
 function howto() {
   hold = true; hud.root.hidden = true; const ks = keysFor().slice(0, locals().length);
   show('howto', `<div class="card how" role="dialog" aria-label="How to ride" data-in><h2>How to ride</h2>${ks.map((k, i) => `<ul class="${ks.length > 1 ? 'pair' : ''}">${ks.length > 1 ? `<h3>${esc(locals()[i].name)}</h3>` : ''}${howRows(k.label)}</ul>`).join('')}<p class="tip">Hold ${kbd(ks[0].label.spur)} as the countdown shows 1 for a flying start.</p><button class="btn red big" data-main data-go="saddle">Saddle up</button></div>`);
@@ -188,7 +189,7 @@ async function wipe(text, work) {
 async function enterRace() {
   clearTimeout(endTimer); busy = false; hold = true; paused = false; body.classList.remove('loading');
   await wipe(session.trackDef.name, async () => {
-    busy = true; attract = null; ui.innerHTML = ''; await frames(1); await stage.load(session.trackDef, session.riders); sound.looks = session.riders.map((r) => r.look); racing = true; lastPoses = new Poses(session.world.racers.length); lastPoses.capture(session.world); lastPoses = lastPoses.at(1); setupViews(); screen = 'race'; body.dataset.screen = 'race'; hud.root.hidden = false; last = performance.now(); busy = false; play('race');
+    busy = true; attract = null; ui.innerHTML = ''; await frames(1); await Promise.all([stage.load(session.trackDef, session.riders), Promise.race([sound.loadScore(session.trackDef.id), new Promise((r) => setTimeout(r, 6000))])]); sound.looks = session.riders.map((r) => r.look); racing = true; lastPoses = new Poses(session.world.racers.length); lastPoses.capture(session.world); lastPoses = lastPoses.at(1); setupViews(); screen = 'race'; body.dataset.screen = 'race'; hud.root.hidden = false; last = performance.now(); busy = false; play('race');
   });
   if (locals().length && !store.get('howto2', false)) howto(); else raceScreen();
 }
@@ -204,7 +205,7 @@ function results() {
 // ---------------------------------------------------------------- session events
 session.on('change', () => {
   if (session.phase === 'lobby' && party && racing && screen !== 'lobby') leaveRace(lobby);
-  if (screen === 'lobby') { const s = session.settings; if (s.track !== pick.track) { pick.track = s.track; preview(s.track); } pick.level = s.level; refresh(); }
+  if (screen === 'lobby') { const s = session.settings; if (s.track !== pick.track) { pick.track = s.track; playTrail(s.track); preview(s.track); } pick.level = s.level; refresh(); }
 });
 session.on('race', (d) => { if (!d?.attract) enterRace(); });
 session.on('views', () => { if (racing && screen === 'race') setupViews(); });

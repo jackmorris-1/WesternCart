@@ -18,7 +18,7 @@ export function wheelAngle(up, rot) { const r = axes(rot).right; return -Math.as
 export function uprightness(up, rot) { const u = axes(rot).up; return up[0] * u[0] + up[1] * u[1]; }
 
 // Angle to steering: a small dead spot in the middle, soft around centre, full lock at `range` degrees.
-export function steerCurve(deg, { range = 28, dead = 2.2, curve = 1.25 } = {}) { const a = Math.abs(deg); if (a <= dead) return 0; return Math.sign(deg) * Math.min(1, (a - dead) / (range - dead)) ** curve; }
+export function steerCurve(deg, { range = 28, dead = 2.2, curve = 1.1 } = {}) { const a = Math.abs(deg); if (a <= dead) return 0; return Math.sign(deg) * Math.min(1, (a - dead) / (range - dead)) ** curve; }
 
 // The picture must always be landscape for the player. Given the browser's own rotation and shape, choose the
 // rotation (relative to the phone body) to draw at, staying put unless the phone is clearly upside down.
@@ -33,7 +33,7 @@ export const screenAngle = () => norm(screen.orientation?.angle ?? window.orient
 export const tiltPossible = () => window.isSecureContext && 'DeviceOrientationEvent' in window;
 
 export class Tilt {
-  constructor() { this.up = null; this.live = false; this.offset = 0; this.range = 28; this.last = 0; this.onEvent = (e) => { if (e.beta == null || e.gamma == null) return; this.up = upVector(e.beta, e.gamma); this.live = true; this.last = performance.now(); this.onsample?.(); }; }
+  constructor() { this.up = null; this.live = false; this.offset = 0; this.range = 23; this.last = 0; this.onEvent = (e) => { if (e.beta == null || e.gamma == null) return; this.up = upVector(e.beta, e.gamma); this.live = true; this.last = performance.now(); this.onsample?.(); }; }
   // Must be called straight from a tap: iPhones show a permission prompt.
   async start() {
     if (!tiltPossible()) return 'unavailable';

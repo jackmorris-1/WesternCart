@@ -161,6 +161,7 @@ function compile(name) { // -> sections of { step: [[instrument, midi, velocity,
 // How loud each effect sits. Everything in the bank is peak-normalised first.
 const VOL = { gun: 0.62, dirt: 0.3, dirt2: 0.3, wood: 0.32, scrub: 0.3, stumble: 0.6, hop: 0.2, jump: 0.34, land: 0.55, whoosh: 0.44, gust: 0.24, bump: 0.45, clash: 0.36, barrel: 0.5, crate: 0.45, bell: 0.42, cross: 0.32, ding: 0.32, tick: 0.2, spark: 0.26, ping: 0.4, crunch: 0.4, poof: 0.3, whip: 0.55, lasso: 0.42, rattle: 0.36, fuse: 0.26, boom: 0.85, tornado: 0.5, sheriff: 0.36, whistle: 0.42, chuff: 0.4, crash: 0.6, neigh: 0.4, whinny: 0.38, moo: 0.42, crowd: 0.36 };
 const MIX = { kick: 0.3, snare: 0.5, shaker: 0.2, tom: 0.26, whip: 0.36, toll: 0.2, twang: 0.6, nylon: 0.46, bass: 0.27, muted: 0.36, horn: 0.8, whistle: 0.24 };
+const SCORE_VOL = 0.62; let SCORES = null;
 const MAX_VOICES = 44, HOOF_RIDERS = 3;
 
 export class Sound {
@@ -238,6 +239,7 @@ export class Sound {
       case 'clear': this.play('ding', g * 0.7, 0.75); break;
       case 'boing': P('hop', 1.2, 0.6); P('gust', 0.6, 1.8); break;
       case 'apex': this.play('ding', g, 1); break; case 'grab': this.play('hop', g * 0.6, 1.4); break; case 'mount': P('whip', 0.8); P('neigh', 0.5, 1.2, 0.05); break; case 'kick': P('whip'); break; case 'jab': { const w = this.looks?.[i]; if (w === 3) { P('gun', 1.1, 0.85); P('boom', 0.22, 1.9); } else if (w === 2) { P('gust', 0.9, 2); P('ping', 0.35, 1.9); } else if (w === 5) { P('gust', 1, 0.9); P('ping', 0.3, 0.6); } else if (w === 1 || w === 4) P('whoosh', 0.9, w === 1 ? 0.7 : 1.1); else P('gust', 0.7, 1.5); break; }
+      case 'parry': P('ping', 1.5, 0.62); P('ping', 1.1, 0.93, 0.015); P('clash', 1.2, 1.35); P('boom', 0.4, 1.8); P('whip', 0.8, 0.8); P('gust', 0.9, 1.4, 0.04); if (g > 0.5) this.dip(0.3, 0.35); break;
       case 'jabhit': switch (this.looks?.[i]) { case 1: P('boom', 0.5, 1.4); P('ping', 0.6, 0.55); break; case 2: P('ping', 0.9, 1.7); P('whip', 1, 1.5); break; case 3: P('gun', 0.8, 0.7); break; case 4: this.play('ping', g * 0.9, 0.5); this.play('ping', g * 0.8, 0.75, 0.02); this.play('ping', g * 0.7, 1, 0.04); P('crate', 0.9, 1.1); break; case 5: P('gust', 1.2, 0.5); P('ping', 0.8, 0.8); break; case 6: this.play('ping', g * 1.6, 0.42); this.play('ping', g * 0.9, 0.84); this.play('bell', g * 0.5, 0.9); break; case 7: P('crunch', 1.2, 0.8); P('scrub', 1.2, 1.3); break; default: P('crunch', 0.6, 0.7); }
         P('bump', 1.3, 0.62); P('clash', 1, 0.7); P('gun', e.hard ? 0.85 : 0.6, 0.6); P('whip', 0.9, 1.1); P('boom', 0.28, 1.7, 0.02); if (g > 0.5) this.dip(0.35, 0.3); break; case 'slam': P('clash', 1); P('boom', 0.35, 1.5); P('crowd', 0.6); break; case 'plunge': P('whinny', 1.2, 0.8); break; case 'vent': P('whoosh', 1.2, 0.7); break; case 'barrel': P('barrel'); break;
       case 'buck': P('whinny', 1.1, 0.95); P('stumble', 0.6); break;
@@ -281,8 +283,31 @@ export class Sound {
   ui(k) { if (!this.ctx) return; if (k === 'tap') this.play('tick', 1.3, 0.8); else if (k === 'join') { this.play('whinny', 0.7, 1.1); [64, 71, 76].forEach((m, j) => this.note('twang', m, 0.2, j * 0.07, 0.3)); } else if (k === 'ready') { this.play('whip', 0.5, 1.1); [71, 76].forEach((m, j) => this.note('twang', m, 0.22, j * 0.09, 0.3)); } else if (k === 'back') { [67, 64].forEach((m, j) => this.note('muted', m, 0.3, j * 0.08)); } }
 
   // ---------- music ----------
+  // Trails have a full recorded score (tools/score). It loops for ever; the last lap brings in a second layer in step with the first.
+  fetchScore(id) { // files only; decoding waits until sound is allowed
+    if (!id || typeof fetch === 'undefined') return null; if (this.files?.id === id) return this.files; const get = (n) => fetch(`/assets/music/${n}.m4a`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('no score for ' + n))));
+    const all = Promise.all([SCORES ||= fetch('/assets/music/index.json').then((r) => r.json()), get(id), get(id + '-fury')]); all.catch(() => {}); return (this.files = { id, all });
+  }
+  loadScore(id) {
+    if (!this.ctx || !id) return Promise.resolve(null); if (this.score?.id === id) return this.score.done;
+    const f = this.fetchScore(id); if (!f) return Promise.resolve(null); const s = (this.score = { id });
+    s.done = f.all.then(async ([meta, a, b]) => { const [base, fury] = await Promise.all([this.ctx.decodeAudioData(a.slice(0)), this.ctx.decodeAudioData(b.slice(0))]); Object.assign(s, { base, fury, meta: meta[id], ready: 1 }); return s; }).catch((e) => { console.warn('Score missing, playing the old tune', e.message); if (this.score === s) this.score = null; if (this.files === f) this.files = null; return null; }); return s.done;
+  }
+  startCue(name, from = 0) {
+    const s = this.score, c = this.ctx, t = this.now() + 0.05, g = (v, to) => { const n = c.createGain(); n.gain.value = v; n.connect(to); return n; }, bus = g(SCORE_VOL, this.duck), hot = g(name === 'final' ? 1 : 0, bus), { pad, loop } = s.meta;
+    const nodes = [[s.base, bus], [s.fury, hot]].map(([b, to]) => { const n = c.createBufferSource(); n.buffer = b; n.loop = true; n.loopStart = pad; n.loopEnd = pad + loop; n.connect(to); n.start(t, pad + from); return n; }); this.cue = { id: s.id, bus, hot, nodes, t0: t - from, loop };
+  }
+  stopCue(fast) { const q = this.cue; if (!q) return; const t = this.now(); this.cue = null; q.bus.gain.setTargetAtTime(0, t, fast ? 0.1 : 0.35); for (const n of q.nodes) n.stop(t + 3); }
   music(name) {
-    if (!this.ctx) { this.waiting = name; return; } if (name === this.songName) return; const t = this.now();
+    if (!this.ctx) { this.waiting = name; return; } const t = this.now(), race = name === 'race' || name === 'final'; if (name === this.songName && !(race && this.trail && this.trail !== this.playing)) return; this.playing = race ? this.trail : null;
+    if (race && this.cue && this.cue.id === this.trail && this.songName !== null) { this.songName = name; this.cue.hot.gain.setTargetAtTime(name === 'final' ? 1 : 0, t, 0.25); if (name === 'final') this.play('boom', 0.7, 0.6); return; }
+    if (this.cue) { if (name === null) this.held4 = { id: this.cue.id, at: (t - this.cue.t0) % this.cue.loop }; this.stopCue(name === null); } else if (name && !race) this.held4 = null;
+    if (race && this.trail) {
+      if (this.song) { const b = this.song.bus; b.gain.cancelScheduledValues(t); b.gain.setTargetAtTime(0, t, 0.2); setTimeout(() => b.disconnect(), 2500); this.song = null; }
+      this.songName = name; const from = this.held4?.id === this.trail ? this.held4.at : 0; this.held4 = null;
+      if (this.score?.id === this.trail && this.score.ready) return this.startCue(name, from);
+      const id = this.trail; this.loadScore(id).then((s) => { if (this.trail !== id || (s && this.score !== s) || !['race', 'final'].includes(this.songName) || this.cue) return; if (s) return this.startCue(this.songName, from); const n = this.songName; this.songName = undefined; this.trail = null; this.music(n); }); return;
+    }
     if (this.song) { const b = this.song.bus; b.gain.cancelScheduledValues(t); b.gain.setTargetAtTime(0, t, name === 'final' ? 0.05 : 0.14); setTimeout(() => b.disconnect(), 2500); this.song = null; }
     this.songName = name; const S = SONGS[name]; if (!S) return;
     const bus = this.ctx.createGain(); bus.gain.value = S.vol; bus.connect(this.duck);

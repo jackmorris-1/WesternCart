@@ -1,0 +1,62 @@
+{
+ "dunes": {
+  "name": "It Is Minding You",
+  "loop": 81.05263,
+  "pad": 0.5,
+  "bpm": 228
+ },
+ "sundown": {
+  "name": "Red Horizon",
+  "loop": 80.0,
+  "pad": 0.5,
+  "bpm": 108
+ },
+ "storm": {
+  "name": "Off the Summit",
+  "loop": 71.35135,
+  "pad": 0.5,
+  "bpm": 148
+ },
+ "river": {
+  "name": "White Water Rising",
+  "loop": 61.2766,
+  "pad": 0.5,
+  "bpm": 282
+ },
+ "rodeo": {
+  "name": "Eight Seconds in Hell",
+  "loop": 62.6087,
+  "pad": 0.5,
+  "bpm": 138
+ },
+ "wonders": {
+  "name": "Eight Monuments",
+  "loop": 65.45455,
+  "pad": 0.5,
+  "bpm": 132
+ },
+ "mine": {
+  "name": "Down the Great Shaft",
+  "loop": 77.14286,
+  "pad": 0.5,
+  "bpm": 112
+ },
+ "falls": {
+  "name": "Islands in the Air",
+  "loop": 76.19048,
+  "pad": 0.5,
+  "bpm": 126
+ },
+ "deadman": {
+  "name": "The Long Drop",
+  "loop": 87.09677,
+  "pad": 0.5,
+  "bpm": 124
+ },
+ "ghost": {
+  "name": "The Night Train",
+  "loop": 90.0,
+  "pad": 0.5,
+  "bpm": 96
+ }
+}

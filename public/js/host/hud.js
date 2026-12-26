@@ -117,6 +117,7 @@ ${opt.tag ? `<div class="v-tag">${portrait(rider.look)}<b>${esc(rider.name)}</b>
     if (!me) return;
     switch (e.type) {
       case 'hit': return this.say(e.by >= 0 && e.by !== this.i ? `${HIT[e.k] || 'Ouch!'} ${name(e.by)} did that` : HIT[e.k] || 'Ouch!', 'bad');
+      case 'parry': return this.say('Parried!');
       case 'boing': return this.say('Boing!');
       case 'apex': return this.say('Tight line!');
       case 'barrel': return this.say('Barrel!', 'bad');

@@ -18,7 +18,7 @@ const local = /^(localhost|127\.|\[::1\])/.test(location.hostname);
 const me = {
   code: (/^\/([A-Za-z]{4})$/.exec(location.pathname)?.[1] || Q.get('code') || '').toUpperCase().replace('JOIN', ''),
   name: Q.get('name') || HASH.get('n') || get('name', ''), look: +(Q.get('look') ?? HASH.get('l') ?? get('look', Math.floor(Math.random() * RIDERS.length))) % RIDERS.length,
-  mode: handheld ? HASH.has('t') ? 'tilt' : get('steer', 'thumb') : 'keys', range: get('range', 28), assist: get('help', false), view: get('view', !handheld), sound: get('sound', !handheld), flip: false,
+  mode: handheld ? HASH.has('t') ? 'tilt' : get('steer', 'thumb') : 'keys', range: get('range', 23), assist: get('help', false), view: get('view', !handheld), sound: get('sound', !handheld), flip: false,
 };
 if (Q.has('phone')) { me.mode = Q.get('phone') || 'tilt'; me.view = Q.get('view') === '1'; }
 if (HASH.has('n')) history.replaceState(null, '', location.pathname + location.search);
@@ -183,6 +183,8 @@ function layout() {
 }
 
 const holds = new Map(); // pointerId -> zone
+// A tap on a key is a nudge; hold it and the horse leans all the way in.
+const keyRate = (now, want) => (want * now < 0 || !want ? 20 : Math.abs(now) < 0.5 ? 13 : 2.8);
 let steerFrom = 0, thumbSteer = 0;
 function setZone(z, on) {
   if (!client || !deck) return; const i = client.input;
@@ -213,7 +215,7 @@ function swipe(e) {
   const el = deck.el.querySelector('.act'); el?.animate?.([{ filter: 'brightness(1.6)', translate: up ? '0 -10px' : `${Math.sign(dx) * 14}px 0` }, { filter: 'none', translate: '0 0' }], 220);
 }
 function move(e) { const z = holds.get(e.pointerId); if (z === 'act') return swipe(e); if (z !== 'steer') return; // Long travel for fine control. A thumb that lands near the edge of the phone gets a shorter throw that way, so full lock is always in reach.
-  const full = Math.min(190, deck.w * 0.23), wall = deck.turn >= 180 ? -deck.w : 0, off = along(e) - steerFrom, reach = off < 0 ? Math.max(60, Math.min(full, steerFrom - wall - 14)) : full, q = off / reach; if (Math.abs(q) > 1.12) steerFrom = along(e) - Math.sign(q) * 1.12 * reach; const v = Math.max(-1, Math.min(1, q)); thumbSteer = Math.sign(v) * Math.max(0, Math.abs(v) - 0.04) / 0.96; client.input.steer = Math.sign(thumbSteer) * Math.abs(thumbSteer) ** 1.3; nub(); }
+  const full = Math.min(125, deck.w * 0.16), wall = deck.turn >= 180 ? -deck.w : 0, off = along(e) - steerFrom, reach = off < 0 ? Math.max(50, Math.min(full, steerFrom - wall - 14)) : full, q = off / reach; if (Math.abs(q) > 1.04) steerFrom = along(e) - Math.sign(q) * 1.04 * reach; const v = Math.max(-1, Math.min(1, q)); thumbSteer = Math.sign(v) * Math.max(0, Math.abs(v) - 0.04) / 0.96; client.input.steer = thumbSteer; nub(); }
 function up(e) { const z = holds.get(e.pointerId); if (!z) return; holds.delete(e.pointerId); if (z === 'steer') client.input.steer = 0; setZone(z, false); }
 
 const KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'act', ShiftLeft: 'act', ShiftRight: 'act', KeyW: 'go', ArrowUp: 'go', KeyE: 'item', KeyQ: 'jabL', KeyR: 'jabR', Enter: 'item', KeyX: 'item', ArrowDown: 'brake', KeyS: 'brake' }, keysDown = new Set();
@@ -258,6 +260,7 @@ function coach() {
     else if (!learned.slide) t = hud.level > 1 ? 'Now let go for a burst' : i.drift ? 'Keep holding and steer into the bend' : me.mode === 'keys' ? 'In a bend, hold Space and steer' : 'In a bend, hold your right thumb and steer';
     else if (!learned.kick && !hud.kick) t = 'Long drifts, ramps and crates earn you kicks'; else if (!learned.kick) t = me.mode === 'keys' ? 'You earned a kick. Tap Space to use it' : 'You earned a kick. Tap right to use it';
     else if (!learned.jab) t = me.mode === 'keys' ? 'Q and R kick the rider beside you' : 'Swipe left or right to kick the rider beside you';
+    else if (!learned.parry) t = me.mode === 'keys' ? 'Q or R just before a hazard hits: parry it' : 'Swipe sideways just before a hazard hits to parry it';
     else if (!learned.trick) t = me.mode === 'keys' ? 'Tap Space in the air for a trick' : 'Tap right in the air for a trick';
   }
   if (c.textContent !== t) { c.textContent = t; c.classList.toggle('on', !!t); }
@@ -279,6 +282,7 @@ function onFx(e) {
   if (snd && race?.riders) snd.looks = race.riders.map((r) => r.look);
   if (!deck || deck.finish) return; if (e.i === race?.you) { if (e.type === 'boost' && e.k === 'slide') learn('slide'); if (e.type === 'use') learn('item'); if (e.type === 'boost' && e.k === 'trick') learn('trick'); } if (deck.sound && !deck.stage) snd?.event(e, 1);
   if (e.type === 'hit') { shout(HITS[e.k] || 'Oof!', 'Tap to climb back on', 1.1); deck.el.classList.remove('hit'); void deck.el.offsetWidth; deck.el.classList.add('hit'); buzz([80, 40, 120]); }
+  else if (e.type === 'parry') { if (e.i === race?.you) { learn('parry'); shout('Parried!', null, 0.8); buzz([25, 15, 120]); } }
   else if (e.type === 'jabhit') { learn('jab'); if (e.i === race?.you) { shout(`${did(e.i)}!`, null, 0.6); buzz([70, 20, 110]); } else buzz([140, 30, 90]); } else if (e.type === 'jab') buzz(25);
   else if (e.type === 'spur') { shout('+1 kick', null, 0.6); buzz([15, 25, 35]); } else if (e.type === 'dry') { shout('No kicks!', 'Drift to earn one', 0.7); buzz(8); } else if (e.type === 'shot') { shout('Under fire!', 'Swerve!', 0.6); buzz([25, 15, 25]); }
   else if (e.type === 'kick') { learn('kick'); buzz([30, 20, 50]); }
@@ -288,10 +292,10 @@ function onFx(e) {
 
 // ---------- The race drawn on this device ----------
 let snd = null, StageClass = null;
-async function startSound() { if (!me.sound || snd) return; try { const { Sound } = await import('../audio/sound.js'); snd = new Sound(); snd.unlock?.(); snd.muted = false; if (deck?.stage) snd.music('race'); } catch (e) { console.warn('No sound', e.message); } }
+async function startSound() { if (!me.sound || snd) return; try { const { Sound } = await import('../audio/sound.js'); snd = new Sound(); snd.unlock?.(); snd.muted = false; if (deck?.stage) { snd.trail = race.track; snd.music('race'); } } catch (e) { console.warn('No sound', e.message); } }
 async function openView() {
   const mine = deck; startSound();
-  try { StageClass ||= (await import('../render/stage.js')).Stage; if (mine !== deck) return; const st = new StageClass(mine.el.querySelector('canvas.world'), { quality: handheld ? 'low' : 'high' }); await st.load(trackName(race.track), race.riders); if (mine !== deck) return st.dispose?.(); st.setViews([{ racer: race.you, x: 0, y: 0, w: 1, h: 1 }]); st.resize(); mine.stage = st; mine.sound = true; snd?.music?.('race'); drawMapBase(mine); }
+  try { StageClass ||= (await import('../render/stage.js')).Stage; if (mine !== deck) return; const st = new StageClass(mine.el.querySelector('canvas.world'), { quality: handheld ? 'low' : 'high' }); await st.load(trackName(race.track), race.riders); if (mine !== deck) return st.dispose?.(); st.setViews([{ racer: race.you, x: 0, y: 0, w: 1, h: 1 }]); st.resize(); mine.stage = st; mine.sound = true; snd && (snd.trail = race.track); if (snd) snd.trail = race.track; snd?.music?.('race'); drawMapBase(mine); }
   catch (e) { console.error(e); if (mine !== deck) return; me.view = false; client.setView(false); openDeck(); shout('3D won’t run here', 'Watch the big screen', 2); }
 }
 function drawMapBase(d) {
@@ -323,7 +327,7 @@ function frame(now) {
   if (tilt.live && handheld) layout();
   const bar = screen_ === 'lobby' && app.querySelector('.try u'); if (bar) bar.style.transform = `translateX(${tilt.steer(rot ?? 90) * (bar.parentElement.clientWidth - 52) / 2}px)`;
   if (!deck || deck.finish || !client) return;
-  if (me.mode === 'keys') { const want = (keysDown.has('right') ? 1 : 0) - (keysDown.has('left') ? 1 : 0), i = client.input; i.steer += Math.max(-dt * 9, Math.min(dt * 9, want - i.steer)); }
+  if (me.mode === 'keys') { const want = (keysDown.has('right') ? 1 : 0) - (keysDown.has('left') ? 1 : 0), i = client.input; const r = keyRate(i.steer, want) * dt; i.steer += Math.max(-r, Math.min(r, want - i.steer)); }
   const lv = me.mode === 'tilt' && (deck.lv ||= deck.el.querySelector('.level u')); if (lv) lv.style.transform = `rotate(${Math.max(-50, Math.min(50, tilt.angle(rot)))}deg)`;
   if ((slow += dt) > 0.25) { slow = 0; coach(); const q = client.rtt < 45 ? 3 : client.rtt < 110 ? 2 : 1; deck.el.querySelector('.bars').dataset.q = Number.isFinite(client.rtt) ? q : 3; if (hud.rolling) { deck.itemKey = null; drawHud(hud); } }
   if (deck.stage && client.world) {
