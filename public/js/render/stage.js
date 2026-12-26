@@ -38,7 +38,7 @@ export class Stage {
     const env = same ? this.env : (this.env = buildEnvironment(T, { quality: this.low ? 'low' : 'high' })); S.add(env.group);
     for (const l of [env.sun, env.hemi]) if (l && !l.parent) env.group.add(l);
     if (env.sun?.target && !env.sun.target.parent) env.group.add(env.sun.target);
-    S.fog = env.fog || null; S.background = env.background || null; this.renderer.toneMappingExposure = env.theme?.exposure ?? 1;
+    S.fog = env.fog || null; S.background = env.background || null; this.renderer.toneMappingExposure = env.theme?.exposure ?? 1; this.lens?.air(env.air);
     if (env.sun) this.sunDir = env.sun.position.clone().sub(env.sun.target.position).normalize(); if (this.sunDir && this.sunDir.y < 0.5) { this.sunDir.y = 0; this.sunDir.setLength(0.866); this.sunDir.y = 0.5; } // light a little steeper than the drawn sun, so shadows stay long but readable
     if (env.sun) env.sun.position.copy(this.sunDir).multiplyScalar(150).add(env.sun.target.position);
     this.fx.setTheme(env.theme || { dust: '#d9a066', dust2: '#8a5a34' }, env.sun, env.hemi);
@@ -317,7 +317,7 @@ export class Stage {
     const a = s.yaw + s.swing, sx = Math.sin(a), sz = Math.cos(a), fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), rx = -fz, rz = fx, up = r.trainT > 0 ? 5.6 : 3.3 + s.dip * 0.45 + s.bob;
     s.pos.set(p.x - sx * s.dist, s.y + up, p.z - sz * s.dist); const cg = this.clear(s.pos, r.idx, 1.5, T);
     const g1 = T.surface(r.s + 13, clamp(r.d, -8, 8)), base = lerp(s.y, g1, 0.42); s.pitch = s.init ? base : damp(s.pitch, base, 7, dt);
-    s.at.set(p.x + fx * 8.5 + rx * s.look * 3.4, s.pitch + 1.42 + s.dip * 0.25 + s.bob * 0.6 - s.tipT * 1.7, p.z + fz * 8.5 + rz * s.look * 3.4);
+    s.at.set(p.x + fx * 8.5 + rx * s.look * 3.4, s.pitch + 2.15 + s.dip * 0.25 + s.bob * 0.6 - s.tipT * 1.7, p.z + fz * 8.5 + rz * s.look * 3.4);
     { const e = T.at(r.s + 8.5, loc2), d = (s.at.x - e.x) * -e.tz + (s.at.z - e.z) * e.tx, c = clamp(d, -e.wallL + 3.5, e.wallR - 3.5); s.at.x += -e.tz * (c - d) * 0.7; s.at.z += e.tx * (c - d) * 0.7; } // never stare into a wall
   }
   clear(pos, idx, lift, T = this.track) { // keep a camera inside the walls, above the dirt and below tunnel roofs
@@ -363,7 +363,7 @@ export class Stage {
       this.fx.overlay.visible = s.lines > 0.02 || s.hit > 0.02;
       if (sun?.castShadow) { const c = s.at, f = tmp.subVectors(s.at, s.pos).setY(0).normalize(), tx = Math.round((c.x + f.x * 22) * 4) / 4, tz = Math.round((c.z + f.z * 22) * 4) / 4; sun.target.position.set(tx, c.y, tz); sun.position.copy(this.sunDir).multiplyScalar(150).add(sun.target.position); sun.target.updateMatrixWorld(); sun.updateMatrixWorld(); }
       if (this.lens && this.views.length <= 4) {
-        const pr = R.getPixelRatio(), L = this.lens, u = L.mat.uniforms, rt = L.target(Math.round(w * pr), Math.round(h * pr)); u.amt.value = s.blur || 0; u.asp.value = w / h; u.seed.value = this.time % 7; u.px.value.set(1 / rt.width, 1 / rt.height); u.near.value = v.cam.near; u.far.value = v.cam.far; u.cell.value = Math.max(3.2, rt.height / 190); u.ink.value = Math.max(1, rt.height / 620);
+        const pr = R.getPixelRatio(), L = this.lens, u = L.mat.uniforms, rt = L.target(Math.round(w * pr), Math.round(h * pr)); u.amt.value = s.blur || 0; u.asp.value = w / h; u.seed.value = this.time % 7; u.px.value.set(1 / rt.width, 1 / rt.height); u.near.value = v.cam.near; u.far.value = v.cam.far; u.cell.value = Math.max(3.2, rt.height / 190); u.ink.value = Math.max(1, rt.height / 620); u.t.value = this.time; u.cw.value.copy(v.cam.matrixWorld); u.tn.value.set(1 / v.cam.projectionMatrix.elements[0], 1 / v.cam.projectionMatrix.elements[5]);
         R.setRenderTarget(rt); R.clear(); R.render(this.scene, v.cam); R.setRenderTarget(null); R.setViewport(x, y, w, h); R.setScissor(x, y, w, h); R.render(L.scene, L.cam);
       } else { R.clear(); R.render(this.scene, v.cam); }
       if (this.comic.live) R.render(this.comic.scene, v.cam);

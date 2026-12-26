@@ -45,3 +45,12 @@ House style: short, plain, sentence-case words on screen; uncluttered menus that
 - **A big jump with a trick is the quick way round**, better than a perfect drift, by speed that lasts (`FLIGHT` in world.js) rather than a higher top speed. Little log hops stay as they are.
 - Far behind, one kick slowly grows back (`REFILL`).
 - Not done: picking another trail in the menu still freezes the big screen while the scenery is built (`buildEnvironment`, 0.6 s on an idle laptop).
+
+## Air, giants and grime (how the worlds are made to feel huge and old)
+
+- `render/env/air.js`: one entry per trail in `AIR`: sky, haze, a four-colour `ramp`, clouds, ground mist, light. `washAll` pulls every painted piece of scenery into that ramp when the trail is built, so scenery files can use any colours and still match. Riders, items and dangers are not washed, on purpose: they must stand out. To retune a trail, change its line there. `pull` is how hard, `wear` how dirty, `haze` how soon the distance fades.
+- `render/env/colossus.js`: the giants on each horizon. `sights()` finds spots straight ahead of the straightest stretches and well clear of the road. Each trail picks its builders in the table at the bottom.
+- `render/env/grime.js`: pipes, air-con boxes, shutters, tin, posters, balconies, roof junk and cables for the front of any building. Used by neon, bahia, dragon and the western towns, high quality only. Keep cables 15 m above the road or they hide what is ahead.
+- `render/env/ink.js`: `WEAR` paints streaks, damp and rust on props; the `mega` material does the same at giant scale. `render/env/sky.js` has the cumulus.
+- `Lens` in `render/fx.js`: distance haze, ground mist, drifting cloud shadows and paper grain (high quality only; low quality uses plain fog).
+- Menu card colours at the end of `host.css` are copied from `AIR`. Change both.

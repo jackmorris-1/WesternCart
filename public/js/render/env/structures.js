@@ -4,6 +4,7 @@ import { C, shade, mixc, mat, local } from './geo.js';
 import { uvOf } from './signs.js';
 import { inTown } from './ground.js';
 import { wp } from './scenery.js';
+import { grime } from './grime.js';
 
 const at = (track, land, s, d, lift = 0, turn = 0) => { const o = track.at(s, {}); return mat(o.x - o.tz * d, land.besideY(s, d) + lift, o.z + o.tx * d, o.yaw + turn); };
 const towards = (d) => (d > 0 ? Math.PI / 2 : -Math.PI / 2); // yaw offset that faces the trail
@@ -89,6 +90,7 @@ function building(M, Tx, m, th, r, name, glowBox) {
   const win = (x, y, ww, hh) => { M.box(m, x, y - 0.1, 0.24, ww + 0.3, hh + 0.2, 0.08, trim); const q = [[x - ww / 2, y], [x + ww / 2, y], [x + ww / 2, y + hh], [x - ww / 2, y + hh]].map((p) => M.v(m, p[0], p[1], 0.3)); if (pane) M.quad(...q, pane); else { const c = r() < 0.75 ? C('#ffb648', 0.75 + r() * 0.4) : C('#2a2a44'); glowBox.quad(...q, c); } };
   win(-w * 0.29, 1, 1.5, 1.6); win(w * 0.29, 1, 1.5, 1.6); if (h > 6) for (const x of [-0.3, 0, 0.3]) win(x * w, 4.4, 1.1, 1.5); M.box(m, 0, 0.3, 0.22, 1.5, 2.4, 0.12, shade(dk, 0.7)); if (r() < 0.5) M.box(m, w * 0.3, h, -dp * 0.6, 0.8, 1.8, 0.8, C(th.strata[1]));
   sign(Tx, M, m, name, 0, ff - (h > 6 ? 1.25 : 1.45), 0.28, w * 0.82, 1, trim);
+  { const W8 = grime(M, null, r); W8.pipe(m, w * 0.46, 0, ff, 0.2); W8.tin(m, (r() - 0.5) * w * 0.5, h - 1.5, 0.24, 1.6 + r() * 1.4, 1.1); for (let i = 0; i < 3; i++) W8.poster(m, (i - 1) * w * 0.24 + r() * 0.5, 0.7 + r() * 0.5, 0.3); if (r() < 0.6) W8.roof(m.clone().multiply(mat(0, 0, -dp / 2)), w * 0.8, 6, h + 0.3); }
   if (r() < 0.8) { const x = -w * 0.3 + r() * w * 0.6; if (r() < 0.5) { M.box(m, x, 0.3, 2.2, 0.9, 0.7, 0.7, C('#b98a52')); M.box(m, x + 0.5, 1, 2.1, 0.6, 0.55, 0.6, C('#a87642')); } else M.box(m, x, 0.3, 1.9, 1.8, 0.5, 0.6, shade(dk, 1.4)); }
   return w;
 }

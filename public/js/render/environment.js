@@ -19,6 +19,8 @@ import { peakland, massif } from './env/peak.js';
 import { show } from './env/shows.js';
 import { graffiti } from './env/tags.js';
 import { SPOTS } from './env/spots.js';
+import { airy, washAll, lensAir } from './env/air.js';
+import { giants } from './env/colossus.js';
 import { buildMoons } from './env/moons.js';
 import * as neon from './env/neon.js';
 import * as bahia from './env/bahia.js';
@@ -34,8 +36,8 @@ const BIG = { wonders: { build: wonders, mesas: true, wild: { locals: false, ran
 export { THEMES };
 
 export function buildEnvironment(track, { quality = 'high' } = {}) {
-  const th = THEMES[track.def.theme] || THEMES.sunset, hi = quality !== 'low', group = new THREE.Group(), trash = [], keep = (o) => { trash.push(o); return o; }, r = rng(track.def.seed * 13 + 1); group.name = 'environment';
-  const T = templates(track.def.seed), M = new Mesher(BIG[track.def.id]?.cell || 190), Far = new Mesher(700), Rk = new Mesher(BIG[track.def.id]?.cell || 230), ink = (m, k) => (hi ? inked(m, k, { inkA: new THREE.Color(th.paint), inkB: new THREE.Color(th.accent) }) : m), Sg = new Mesher(Infinity), Gl = new Mesher(Infinity), glow = [], lamps = [], people = [], blades = [], rails = track.hazards.filter((h) => h.type === 'train');
+  const th = airy(THEMES[track.def.theme] || THEMES.sunset, track.def.id), hi = quality !== 'low', group = new THREE.Group(), trash = [], keep = (o) => { trash.push(o); return o; }, r = rng(track.def.seed * 13 + 1); group.name = 'environment';
+  const T = templates(track.def.seed), M = new Mesher(BIG[track.def.id]?.cell || 190), Far = new Mesher(700), Rk = new Mesher(BIG[track.def.id]?.cell || 230), ink = (m, k) => (hi ? inked(m, k, { inkA: new THREE.Color(th.paint), inkB: new THREE.Color(th.accent), wear: th.air?.wear }) : m), Sg = new Mesher(Infinity), Gl = new Mesher(Infinity), glow = [], lamps = [], people = [], blades = [], rails = track.hazards.filter((h) => h.type === 'train');
   const big = BIG[track.def.id], live = [], drops = [], pools = [], land = buildLand(track, th, hi, big?.land?.(track));
 
   const river = track.def.id === 'river'; if (!big || big.mesas) nature.mesas(Rk, Far, track, th, land, hi, river ? (x, z, R) => land.bio(x, z).every((v) => v < 0.2) && land.stream(x, z) > R * 1.8 : null); if (river) wilds(M, Gl, Rk, Far, track, th, land, T, hi); if (big?.wild) wilds(M, Gl, Rk, Far, track, th, land, T, hi, big.wild); nature.canyons(Rk, track, th, land, hi); nature.tunnels(Rk, glow, track, th, land, hi, lamps);
@@ -44,7 +46,7 @@ export function buildEnvironment(track, { quality = 'high' } = {}) {
   for (const t of track.def.tunnels || []) if (!t.style) built.timberArch(M, Sg, track, th, land, t.from - 0.004, glow, 'MINE NO. 9');
   built.fences(M, track, th, land, r, T, hi); built.corners(M, Sg, track, th, land); built.ramps(M, track, th); built.hurdles(M, track, th); built.gate(M, Sg, track, th, land);
   built.town(M, Sg, Gl, track, th, land, r, people); built.bridge(M, track, th, land); built.railroad(M, Sg, Gl, track, th, land, T, lamps); built.landmarks(M, Sg, track, th, land, r, blades, people, !!big); const extra = big?.build({ M, Gl, Rk, Far, track, th, land, T, hi, r, people, glow, lamps, live, drops, pools }) || {};
-  extra.live = [...(extra.live || []), ...show({ track, th, land, T, hi, Gl, Far, M })];
+  const colossi = th.air ? giants({ track, th, land, hi, Gl }) : null; extra.live = [...(extra.live || []), ...show({ track, th, land, T, hi, Gl, Far, M }), ...(colossi?.live || [])];
   if (th.night) built.lanternPosts(M, track, th, land, glow, lamps, r);
   nature.scatter(M, track, th, land, T, hi, rails);
   for (const p of glow) { const m = new THREE.Matrix4().setPosition(...p); Gl.box(m, 0, -0.18, 0, 0.26, 0.36, 0.26, C('#ffd27a'), true); }
@@ -53,6 +55,7 @@ export function buildEnvironment(track, { quality = 'high' } = {}) {
   let tris = M.tris + Rk.tris + Far.tris + Sg.tris + Gl.tris;
   for (const m of M.build(solid, { name: 'props' })) add(m); for (const m of Rk.build(rockMat, { name: 'rock' })) add(m); for (const m of Far.build(rockMat, { cast: false, receive: false, name: 'far' })) add(m);
   const tex = keep(signTexture(track, th)), signMat = keep(new THREE.MeshLambertMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: th.night ? 0.3 : 0.08 })); for (const m of Sg.build(signMat, { cast: false, name: 'signs' })) add(m);
+  if (colossi) { const m = keep(ink(new THREE.MeshLambertMaterial({ vertexColors: true }), 'mega')); for (const o of colossi.mesh.build(m, { cast: false, receive: false, name: 'giants' })) add(o); tris += colossi.mesh.tris; }
   const glowMat = keep(new THREE.MeshBasicMaterial({ vertexColors: true, fog: true })); for (const m of Gl.build(glowMat, { cast: false, receive: false, name: 'glow' })) add(m);
 
   if (SPOTS[track.def.id]) extra.live.push(graffiti(track.def.id, th, hi, group.children.filter((m) => /^(rock|props|far)/.test(m.name)), SPOTS[track.def.id]));
@@ -101,13 +104,14 @@ export function buildEnvironment(track, { quality = 'high' } = {}) {
   // Vultures (bats by night) wheeling overhead
   const birds = new THREE.Group(); if (!th.cave) { const F = new Mesher(Infinity), c = C(th.night ? '#0c1024' : '#2a1a18'); for (let k = 0; k < 7; k++) { const a = (k / 7) * 6.283 + (k % 3) * 0.3, R = 22 + (k % 3) * 9, x = Math.cos(a) * R, y = (k % 4) * 4, z = Math.sin(a) * R, t = [-Math.sin(a), Math.cos(a)], o = [Math.cos(a), Math.sin(a)], s = th.night ? 0.9 : 1.6, P = (f, l, h) => [x + (t[0] * f + o[0] * l) * s, y + h * s, z + (t[1] * f + o[1] * l) * s]; for (const e of [-1, 1]) for (const fl of [0, 1]) { const q = [P(0.4, 0, 0), P(-0.35, 0, 0), P(-0.25, e * 1.2, 0.34), P(0.35, e * 1.1, 0.36)], w = [P(0.35, e * 1.1, 0.36), P(-0.25, e * 1.2, 0.34), P(-0.35, e * 2.3, 0.12)]; if (fl) { F.quad(...q, c); F.tri(...w, c); } else { F.quad(...q.reverse(), c); F.tri(...w.reverse(), c); } } F.tri(P(0.9, 0, 0), P(-0.8, 0.14, 0), P(-0.8, -0.14, 0.02), c); } for (const m of F.build(solid, { cast: false, receive: false })) birds.add(m); const o = track.at(track.length * 0.32, {}); birds.position.set(o.x + 20, o.y + 46, o.z + 10); birds.name = 'birds'; group.add(birds); }
 
+  if (th.air) washAll(group, th.air);
   const ufo = wild ? saucer(track) : null; if (ufo) group.add(ufo.group);
   const sky = add(buildSky(th)), moons = buildMoons(track.def.id, sky), dir = new THREE.Vector3(...th.sunDir).normalize(), sun = new THREE.DirectionalLight(th.light[0], th.light[1]); sun.position.copy(dir).multiplyScalar(160); sun.userData.dir = dir; const hemi = new THREE.HemisphereLight(...th.hemi);
-  if (moons) trash.push(add(moons).material);
+  if (moons) { if (th.air) washAll(moons, th.air); trash.push(add(moons).material); }
   const fog = new THREE.Fog(fogC, th.fog[1], th.fog[2]);
 
   return {
-    group, sun, hemi, fog, background: fogC.clone(), sunDir: dir, heightAt: land.heightAt,
+    group, sun, hemi, fog, air: th.air && lensAir(th.air, dir), sites: colossi?.sites || [], background: fogC.clone(), sunDir: dir, heightAt: land.heightAt,
     theme: { dust: th.dust, dust2: th.dust2, exposure: th.exposure, night: th.night },
     stats: { triangles: Math.round(tris), meshes: () => { let n = 0; group.traverse((o) => { if (o.isMesh || o.isPoints) n++; }); return n; } },
     update(t, dt, cam, world) {
