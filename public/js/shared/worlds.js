@@ -1,14 +1,7 @@
 // The big five. Drawn full size. Every place along these trails is given in control points, so 4.5 is halfway between points 4 and 5
 // and nothing slides about when a bend gets reshaped. byPoint() turns them into the lap fractions the engine wants.
-const cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
-function byPoint(def) {
-  const P = def.points, n = P.length, cum = [0]; let L = 0, last = P[0];
-  for (let i = 0; i < n; i++) for (let k = 1; k <= 60; k++) { const q = [0, 1].map((e) => cr(P[(i + n - 1) % n][e], P[i][e], P[(i + 1) % n][e], P[(i + 2) % n][e], k / 60)); L += Math.hypot(q[0] - last[0], q[1] - last[1]); cum.push(L); last = q; }
-  const u = (p) => { const f = p * 60, i = Math.min(n * 60 - 1, Math.floor(f)); return (cum[i] + (cum[i + 1] - cum[i]) * (f - i)) / L; };
-  const range = (r) => ({ ...r, from: u(r.from), to: u(r.to) }), one = (r) => ({ ...r, u: u(r.u) }), out = { ...def, boxes: def.boxes.map(u), pads: def.pads.map(one), ramps: def.ramps.map(one), hurdles: (def.hurdles || []).map(one), hazards: def.hazards.map((h) => (h.at ? { ...h, at: h.at.map((q) => (Array.isArray(q) ? [u(q[0]), q[1]] : u(q))) } : h.from !== undefined ? range(h) : one(h))) };
-  for (const k of ['biomes', 'river', 'falls', 'ice', 'gaps', 'edges', 'bridges', 'canyons', 'tunnels', 'glide', 'sink', 'wind', 'cuts']) out[k] = (def[k] || []).map(range);
-  out.marks = Object.fromEntries(Object.entries(def.marks || {}).map(([k, v]) => [k, Array.isArray(v) ? v.map(u) : u(v)])); return out;
-}
+import { byPoint } from './bypoint.js';
+import { COURSES } from './courses/index.js';
 const base = { laps: 2, raw: true, nobarrels: true, cuts: [], arches: [], town: null };
 export const WORLDS = [
   { ...base, // Pyramid, Petra, Colosseum, Great Wall, stone heads. In that order, at a gallop.
@@ -83,4 +76,5 @@ export const WORLDS = [
     marks: { river: 4.7, works: 13.1, horn: 19.5, summit: 21.8, village: [31.7, 2.2], walls: [2.4, 5.75, 7.35, 8.3, 10.15, 15.35, 17.45, 24.75, 26.3, 27.6, 31.0, 32.6], sheds: [14.85, 15.7, 24.5, 25.6, 9.2, 9.9, 6.4, 7.2] },
     streams: [{ w: 6, pts: [[172, 100, 27], [160, 66, 22], [164, 22, 17], [186, -30, 12], [226, -88, 8], [272, -140, 6], [310, -170, 5]] }], fall: [174, 28, 47, 106, Math.PI, 5.5],
   },
+  ...COURSES,
 ].map(byPoint);

@@ -12,10 +12,12 @@ const sign = (T, M, m, id, x, y, z, w, h, wood) => { const P = (a, b, c) => T.v(
 
 export function fences(M, track, th, land, r, T, hi) {
   const N = track.N, wood = th.wood.map((h) => C(h)), rock = th.rock.map((h) => C(h)), rails = track.hazards.filter((h) => h.type === 'train');
-  for (const sg of [-1, 1]) {
+  if (track.def.fences === false) return; // the course brings its own
+  const own = track; for (const track of own.ways) for (const sg of [-1, 1]) {
     let prev = null; const step = hi ? 2 : 3;
     for (let i = 0; i < N; i += step) {
-      const s = i * track.ds, k = track.kind[i], W = sg > 0 ? track.wallR[i] : track.wallL[i], o = track.at(s, {}), d = sg * (W + 0.8), p = [o.x - o.tz * d, land.besideY(s, d), o.z + o.tx * d], style = land.nz(i * 0.028 + sg * 31, 8.8);
+      if ((track.id && !track.has(i * track.ds)) || Math.sign(track.open[i]) === sg || own.ways.some((O) => O.id !== track.id && (O.id ? O : track).has(i * track.ds) && Math.sign(-(O.x[i] - track.x[i]) * track.tz[i] + (O.z[i] - track.z[i]) * track.tx[i]) === sg && Math.hypot(O.x[i] - track.x[i], O.z[i] - track.z[i]) < track.hw[i] + O.hw[i] + 9)) { prev = null; continue; }
+      const s = i * track.ds, k = track.kind[i], W = sg > 0 ? track.wallR[i] : track.wallL[i], o = track.at(s, {}), d = sg * (W + 0.8), p = [o.x - o.tz * d, track.id ? o.y + o.bank * d : land.besideY(s, d), o.z + o.tx * d], style = track.id ? 1 : land.nz(i * 0.028 + sg * 31, 8.8);
       const railGap = rails.some((h) => Math.abs(track.delta(h.s, s)) < 5);
       if (k !== 0 || railGap) { prev = null; continue; }
       if (style < 0.36 && !inTown(track, i / N)) { prev = null; const c = rock[i % 3], bd = sg * (W + 3.5), m = mat(p[0] = o.x - o.tz * bd, (p[1] = land.besideY(s, bd)) + 0.1, p[2] = o.z + o.tx * bd, r() * 6.28, 0.95 + r() * 0.8, 0.75 + r() * 0.75, 0.95 + r() * 0.6), t = T.rocks[i % 6]; M.template(t, m, (a) => shade(c, 0.72 + a[1] * 0.35 + 0.15)); M.template(T.rocks[(i + 3) % 6], mat(p[0] + o.tx * 1.5, p[1], p[2] + o.tz * 1.5, r() * 6, 0.6 + r() * 0.5), (a) => shade(c, 0.75 + a[1] * 0.3)); continue; }
@@ -42,7 +44,7 @@ export function corners(M, Tx, track, th, land) {
 
 export function ramps(M, track, th) {
   const wood = th.wood.map((h) => C(h)), paint = C(th.paint), acc = C(th.accent);
-  for (const r of track.ramps) {
+  const main = track; for (const r of main.ramps) { const track = main.on(r);
     const n = 14, row = (q, d, extra = 0) => { const o = track.at(r.s + q, {}); return [o.x - o.tz * d, o.y + o.bank * d + r.h * Math.pow(clamp(q / r.len, 0, 1), 1.35) + extra, o.z + o.tx * d]; }, dn = (p, y) => [p[0], y, p[2]];
     for (let k = 0; k < n; k++) { const a = (k / n) * r.len, b = ((k + 1) / n) * r.len, c = shade(wood[(k * 2) % 3], 0.95 + (k % 2) * 0.22); M.quad(row(a, -r.w, 0.03), row(a, r.w, 0.03), row(b, r.w, 0.03), row(b, -r.w, 0.03), c);
       for (const sg of [-1, 1]) { const e = k % 2 ? acc : paint, w0 = sg * r.w, w1 = sg * (r.w - 0.55); M.quad(...(sg > 0 ? [row(a, w1, 0.05), row(a, w0, 0.05), row(b, w0, 0.05), row(b, w1, 0.05)] : [row(a, w0, 0.05), row(a, w1, 0.05), row(b, w1, 0.05), row(b, w0, 0.05)]), e); const p = row(a, w0, 0.03), q = row(b, w0, 0.03), g = track.surface(r.s + a, w0) - 0.6, g2 = track.surface(r.s + b, w0) - 0.6; if (sg > 0) M.quad(dn(p, g), dn(q, g2), q, p, shade(wood[1], 0.75)); else M.quad(dn(q, g2), dn(p, g), p, q, shade(wood[1], 0.75)); } }
@@ -57,7 +59,7 @@ export function hurdles(M, track, th) {
     const b = c, n = 24, Q = (a, q) => { const s = b.s + Math.cos(a) * q, d = b.d + Math.sin(a) * q, o = track.at(s, {}); return [o.x - o.tz * d, o.y + o.bank * d + 0.055, o.z + o.tx * d]; };
     for (let k = 0; k < n; k++) { if (k % 3 === 2) continue; const a0 = (k / n) * 6.283, a1 = ((k + 1) / n) * 6.283; M.quad(Q(a0, 1.75), Q(a0, 2.15), Q(a1, 2.15), Q(a1, 1.75), paint); }
   }
-  for (const h of track.hurdles) {
+  const main = track; for (const h of main.hurdles) { const track = main.on(h);
     for (const back of [7, 9.5, 12]) for (let k = 0; k < 5; k++) { const A = (s, d) => { const o = track.at(s, {}); return [o.x - o.tz * d, o.y + o.bank * d + 0.055, o.z + o.tx * d]; }, d0 = h.d + lerp(-h.w, h.w, k / 5) + 0.12, d1 = h.d + lerp(-h.w, h.w, (k + 1) / 5) - 0.12; M.quad(A(h.s - back, d0), A(h.s - back, d1), A(h.s - back + 0.75, d1), A(h.s - back + 0.75, d0), k % 2 ? acc : paint); }
     const n = 9, pts = [], rad = [], P = (d, y) => { const o = track.at(h.s, {}); return [o.x - o.tz * d, o.y + o.bank * d + y, o.z + o.tx * d]; };
     for (let k = 0; k <= n; k++) { const d = h.d + lerp(-h.w, h.w, k / n); pts.push(P(d, 0.4)); rad.push(0.36); }

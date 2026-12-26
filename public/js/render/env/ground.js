@@ -5,28 +5,35 @@ import { C, mixc, shade, noise2 } from './geo.js';
 
 export const inTown = (track, u) => track.def.town && track.inRange(u, track.def.town.from, track.def.town.to);
 
+// Every sample of every road, main trail and second routes, in flat lists. i: which main sample it belongs to.
+function everyRoad(track) {
+  const o = { i: [] }, K = ['x', 'z', 'y', 'tx', 'tz', 'wallL', 'wallR', 'kind', 'bank']; for (const k of K) o[k] = [];
+  for (const W of track.ways || [track]) for (let i = 0; i < track.N; i++) { if (W.id && !W.has(i * track.ds)) continue; for (const k of K) o[k].push(W[k][i]); o.i.push(i); if (W.open[i]) { const L = o.wallL, R = o.wallR, e = L.length - 1; if (W.open[i] > 0) R[e] = Math.max(R[e], W.open[i]); else L[e] = Math.max(L[e], -W.open[i]); } }
+  return o;
+}
+
 export function buildLand(track, th, hi, shape = null) { // shape(x, z, y, gap, i) lets a map bend its own land
-  const N = track.N, nz = noise2(track.def.seed), night = th.night;
-  const minX = Math.min(...track.x), maxX = Math.max(...track.x), minZ = Math.min(...track.z), maxZ = Math.max(...track.z);
+  const N = track.N, nz = noise2(track.def.seed), night = th.night, A = everyRoad(track), M = A.x.length;
+  const minX = Math.min(...A.x), maxX = Math.max(...A.x), minZ = Math.min(...A.z), maxZ = Math.max(...A.z);
   const axis = (a, b) => { const step = hi ? 5 : 8, o = []; a -= 70; b += 70; for (let v = a; v <= b; v += step) o.push(v); let l = a, r = o[o.length - 1], w = step; while (r < b + 750) { w *= 1.28; r += w; l -= w; o.push(r); o.unshift(l); } return o; };
   const X = axis(minX, maxX), Z = axis(minZ, maxZ), nx = X.length, nZ = Z.length, H = new Float32Array(nx * nZ), G = new Float32Array(nx * nZ);
   const flat = new Float32Array(N); for (let i = 0; i < N; i++) flat[i] = inTown(track, i / N) ? 27 : 9;
   for (let p = 0; p < 20; p++) { const c = flat.slice(); for (let i = 0; i < N; i++) flat[i] = (c[(i + N - 1) % N] + c[i] + c[(i + 1) % N]) / 3; }
   const rails = track.hazards.filter((h) => h.type === 'train');
   // Signed gap to the fence line of the nearest stretch of road (negative = inside the course).
-  const probe = (x, z) => { let b = 1e9, bi = 0; for (let i = 0; i < N; i++) { const dx = x - track.x[i], dz = z - track.z[i], d = dx * dx + dz * dz; if (d < b) { b = d; bi = i; } } const d = (x - track.x[bi]) * -track.tz[bi] + (z - track.z[bi]) * track.tx[bi]; return { i: bi, dist: Math.sqrt(b), d, gap: Math.sqrt(b) - (d > 0 ? track.wallR[bi] : track.wallL[bi]) }; };
-  const clearance = (x, z, skipBridge = false) => { let g = 1e9; for (let i = 0; i < N; i++) { if (skipBridge && track.kind[i] === 3) continue; const dx = x - track.x[i], dz = z - track.z[i], d = Math.sqrt(dx * dx + dz * dz) - (dx * -track.tz[i] + dz * track.tx[i] > 0 ? track.wallR[i] : track.wallL[i]); if (d < g) g = d; } return g; };
+  const probe = (x, z) => { let b = 1e9, bi = 0; for (let i = 0; i < M; i++) { const dx = x - A.x[i], dz = z - A.z[i], d = dx * dx + dz * dz; if (d < b) { b = d; bi = i; } } const d = (x - A.x[bi]) * -A.tz[bi] + (z - A.z[bi]) * A.tx[bi]; return { i: A.i[bi], dist: Math.sqrt(b), d, gap: Math.sqrt(b) - (d > 0 ? A.wallR[bi] : A.wallL[bi]) }; };
+  const clearance = (x, z, skipBridge = false) => { let g = 1e9; for (let i = 0; i < M; i++) { if (skipBridge && A.kind[i] === 3) continue; const dx = x - A.x[i], dz = z - A.z[i], d = Math.sqrt(dx * dx + dz * dz) - (dx * -A.tz[i] + dz * A.tx[i] > 0 ? A.wallR[i] : A.wallL[i]); if (d < g) g = d; } return g; };
   // Side streams: a smooth line each, carved into the land. stream() = metres from the nearest bank.
   const streams = track.def.streams || []; for (const st of streams) { const q = st.pts, o = st.line = []; for (let i = 0; i < q.length - 1; i++) { const a = q[Math.max(0, i - 1)], b = q[i], c = q[i + 1], d = q[Math.min(q.length - 1, i + 2)], n = Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 6); for (let k = 0; k < n; k++) { const t = k / n; o.push([0, 1, 2].map((e) => 0.5 * (2 * b[e] + (c[e] - a[e]) * t + (2 * a[e] - 5 * b[e] + 4 * c[e] - d[e]) * t * t + (3 * b[e] - a[e] - 3 * c[e] + d[e]) * t * t * t))); } } o.push(q[q.length - 1]); }
   const near = (x, z) => { let b = 1e9, y = 0, w = 0, deep = 0; for (const st of streams) for (const p of st.line) { const d = Math.hypot(p[0] - x, p[1] - z) - st.w; if (d < b) { b = d; y = p[2]; w = st.w; deep = st.deep; } } return { d: b, y, deep }; }, stream = (x, z) => near(x, z).d;
   const bio = (x, z) => { let g = 0, w = 0, t = 0; for (let k = 0; k < N; k += 5) { const dx = x - track.x[k], dz = z - track.z[k], q = 1 / ((dx * dx + dz * dz + 300) ** 2); g += track.bio.green[k] * q; w += track.bio.snow[k] * q; t += q; } return [g / t, w / t]; };
   for (let j = 0; j < nZ; j++) for (let i = 0; i < nx; i++) {
     const x = X[i], z = Z[j]; let best = 1e9, bi = 0, bd = 0, cap = 1e9, wy = 0, ws = 0;
-    for (let k = 0; k < N; k++) {
-      const dx = x - track.x[k], dz = z - track.z[k], d2 = dx * dx + dz * dz; if (k % 4 === 0 && track.kind[k] !== 3) { const w = 1 / (d2 * d2 + 4e5); wy += track.y[k] * w; ws += w; }
-      if (d2 > 9000) continue; const d = Math.sqrt(d2), lat = -dx * track.tz[k] + dz * track.tx[k], W = lat > 0 ? track.wallR[k] : track.wallL[k];
-      if (track.kind[k] === 3) { if (d < W + 7) cap = Math.min(cap, track.y[k] - 1.3); continue; }
-      const g = d - W, yb = track.y[k] + track.bank[k] * clamp(lat, -W, W); cap = Math.min(cap, yb - 1 + Math.max(0, g - 9) * 0.85); if (g < best) { best = g; bi = k; bd = yb; }
+    for (let k = 0; k < M; k++) {
+      const dx = x - A.x[k], dz = z - A.z[k], d2 = dx * dx + dz * dz; if (k % 4 === 0 && A.kind[k] !== 3) { const w = 1 / (d2 * d2 + 4e5); wy += A.y[k] * w; ws += w; }
+      if (d2 > 9000) continue; const d = Math.sqrt(d2), lat = -dx * A.tz[k] + dz * A.tx[k], W = lat > 0 ? A.wallR[k] : A.wallL[k];
+      if (A.kind[k] === 3) { if (d < W + 7) cap = Math.min(cap, A.y[k] - 1.3); continue; }
+      const g = d - W, yb = A.y[k] + A.bank[k] * clamp(lat, -W, W); cap = Math.min(cap, yb - 1 + Math.max(0, g - 9) * 0.85); if (g < best) { best = g; bi = A.i[k]; bd = yb; }
     }
     const base = ws ? wy / ws : 0, far = Math.max(0, (best > 1e8 ? 120 : best) - 30);
     let y = base - 1.5 + (nz.fbm(x * 0.011, z * 0.011, 4) - 0.42) * th.amp * 2.6 + Math.pow(Math.min(1, far / 260), 1.5) * (nz.fbm(x * 0.004 + 9, z * 0.004, 3) - 0.3) * 38;
@@ -58,24 +65,28 @@ export function buildLand(track, th, hi, shape = null) { // shape(x, z, y, gap, 
   // Road ribbon
   const road = [], cR0 = C(th.road), cR20 = C(th.road2), SEG = hi ? 8 : 6, step = hi ? 1 : 2, vs = track.length / Math.round(track.length / 12);
   const lit = (night ? track.lanterns || [] : []);
+  const ribbon = (track, from, to, SEG) => {
+  const beside = (i, sg) => { if (track.open[i] && Math.sign(track.open[i]) === sg) return 2; for (const O of track.ways) { if (O.id === track.id || !(O.id ? O : track).has?.(i * track.ds)) continue; const off = -(O.x[i] - track.x[i]) * track.tz[i] + (O.z[i] - track.z[i]) * track.tx[i], far = Math.hypot(O.x[i] - track.x[i], O.z[i] - track.z[i]); if (Math.sign(off) === sg && far < (sg > 0 ? track.wallR[i] : track.wallL[i]) + O.hw[i] + 14 && Math.abs(O.y[i] - track.y[i]) < 5) return 1; } return 0; }, low = track.id ? 0.05 : 0; // 2 = the roads run into each other here, 1 = the other road is right alongside
   const column = (i) => { // returns [d, y, colour][]
     let cR = cR0, cR2 = cR20, cG = cG0, cS = cS0, cG2 = cG20; if (bC) { const g = track.bio.green[i], w = track.bio.snow[i], f = (a, k) => mixc(mixc(a, bC.green[k], g), bC.snow[k], w); cR = f(cR, 'road'); cR2 = f(cR2, 'road2'); cG = f(cG, 'ground'); cG2 = f(cG2, 'ground2'); cS = f(cS, 'scrub'); if (track.wet[i]) cR = cR2 = cS = cG2 = C('#1f5a5c'); }
     const hw = track.hw[i], wL = track.wallL[i], wR = track.wallR[i], R = 0.9 / Math.max(1e-4, Math.abs(track.curv[i])), inner = track.curv[i] < 0 ? 1 : -1, y = track.y[i], b = track.bank[i], tun = track.kind[i] === 2 ? 0.34 : 1, o = [];
-    const at = (d, drop, c, k = 1) => { const lim = Math.sign(d) === inner ? Math.min(Math.abs(d), Math.max(R, hw + 0.5)) * Math.sign(d) : d; o.push([lim, y + b * lim - drop, shade(c, k * tun)]); };
+    const at = (d, drop, c, k = 1) => { const lim = Math.sign(d) === inner ? Math.min(Math.abs(d), Math.max(R, hw + 0.5)) * Math.sign(d) : d; o.push([lim, y + b * lim - drop - (track.id && track.has(i * track.ds) && (track.open[i] || track.split.some((q) => q[0] === i)) ? low : 0), shade(c, k * tun)]); };
     const x = track.x[i], z = track.z[i], n1 = nz.fbm(x * 0.09, z * 0.09, 3), rough = (d) => shade(mixc(cS, cG2, nz(i * 0.35 + d, d * 3.1) * 0.75), 0.82 + nz(i * 0.8, d * 7) * 0.3);
-    const cutAt = (sg) => { const c = track.cuts.find((q) => q.side === sg && track.inRange(i / N, q.from, q.to)); return c ? smooth((((sg > 0 ? wR : wL) - hw - 5) / 5)) : 0; }; // shortcuts show a beaten path through the scrub
-    const side = (sg, W) => [[W + 8, 2.4, cG], [W + 3, 0, mixc(cG, cS, 0.4)], [W, 0, rough(sg * 1)], [(hw + W) / 2 + 0.4, 0, mixc(rough(sg * 2), cR, cutAt(sg) * 0.8)], [hw + 0.9 + n1 * 0.7, 0, rough(sg * 3)]].map((q) => [sg * q[0], q[1], q[2]]);
-    for (const q of side(-1, wL)) at(...q);
+    const cutAt = (sg) => { const c = (track.cuts || []).find((q) => q.side === sg && track.inRange(i / N, q.from, q.to)); return c ? smooth((((sg > 0 ? wR : wL) - hw - 5) / 5)) : 0; }; // shortcuts show a beaten path through the scrub
+    const side = (sg, W) => { const by = beside(i, sg); W = Math.max(W, hw + 1.4); return by === 2 ? [[hw + 1.3, 0.5, cR], [hw + 1, 0.3, cR], [hw + 0.7, 0.1, cR], [hw + 0.4, 0, cR], [hw + 0.2, 0, cR]] : by ? [[W + 3, 2.4, cG], [W + 1.5, 0.8, mixc(cG, cS, 0.4)], [W, 0.1, rough(sg * 1)], [(hw + W) / 2 + 0.4, 0, rough(sg * 2)], [hw + 0.9, 0, rough(sg * 3)]] : [[W + 8, 2.4, cG], [W + 3, 0, mixc(cG, cS, 0.4)], [W, 0, rough(sg * 1)], [(hw + W) / 2 + 0.4, 0, mixc(rough(sg * 2), cR, cutAt(sg) * 0.8)], [hw + 0.9 + n1 * 0.7, 0, rough(sg * 3)]]; }, flank = (sg, W) => side(sg, W).map((q) => [sg * q[0], q[1], q[2]]);
+    for (const q of flank(-1, wL)) at(...q);
     for (const f of [-1, -0.74, -0.46, -0.16, 0.16, 0.46, 0.74, 1]) { const worn = Math.abs(Math.abs(f) - 0.46) < 0.01 ? 0.45 : Math.abs(f) === 1 ? 0.3 : 0.12; at(f * hw, 0, mixc(cR, cR2, clamp(worn + (nz(i * 0.12, f * 6) - 0.45) * 0.7, 0, 1)), 0.95 + n1 * 0.12); }
-    for (const q of side(1, wR).reverse()) at(...q);
+    for (const q of flank(1, wR).reverse()) at(...q);
     return o;
   };
   for (let g0 = 0; g0 < SEG; g0++) {
-    const a = Math.floor((g0 * N) / SEG / step) * step, b = g0 === SEG - 1 ? N : Math.floor(((g0 + 1) * N) / SEG / step) * step, P = [], Co = [], U = [], ix = []; let w = 0, row = 0; const rows = [];
+    const n = to - from, a = from + Math.floor((g0 * n) / SEG / step) * step, b = g0 === SEG - 1 ? to : from + Math.floor(((g0 + 1) * n) / SEG / step) * step, P = [], Co = [], U = [], ix = []; let w = 0, row = 0; const rows = [];
     for (let i = a; ; i = Math.min(b, i + step)) { const k = i % N, cs = column(k); w = cs.length; for (const [d, y, c] of cs) { P.push(track.x[k] - track.tz[k] * d, y, track.z[k] + track.tx[k] * d); Co.push(...c); U.push(d / 12, (i * track.ds) / vs); } rows.push(k); row++; if (i >= b) break; }
     for (let r = 0; r < row - 1; r++) { if (track.kind[rows[r]] === 3 && track.kind[rows[r + 1]] === 3) continue; for (let q = 0; q < w - 1; q++) { const k = r * w + q; ix.push(k, k + 1, k + w, k + 1, k + w + 1, k + w); } }
     if (!ix.length) continue; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(Co, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(ix); g.computeVertexNormals(); road.push(g);
   }
+  };
+  ribbon(track, 0, N, SEG); for (const W of track.ways.slice(1)) { const i0 = Math.round(W.s0 / track.ds); ribbon(W, i0, i0 + Math.round(W.span * N), 2); }
   // Smooth the lighting seam between ribbon pieces by leaning on the road's own slope.
   for (const g of road) { const n = g.attributes.normal; for (let i = 0; i < n.count; i++) if (n.getY(i) < 0) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i)); }
   return { terrain: parts, road, heightAt, besideY, probe, clearance, nz, bio, stream };

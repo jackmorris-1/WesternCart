@@ -65,6 +65,8 @@ export class Track {
         if (run && sg !== run.side) { if (run.n * this.ds > 18) { const ap = (run.best + N) % N; this.corners.push({ side: run.side, s0: run.i0 * this.ds, s1: i * this.ds, apex: ap * this.ds, radius: 1 / Math.abs(this.curv[ap]) }); } run = null; }
         if (sg && !run) run = { side: sg, i0: i, n: 0, best: i }; if (run) { run.n++; if (Math.abs(c) > Math.abs(this.curv[run.best])) run.best = i; } } }
 
+    this.ways = [this]; this.id = 0; this.open = mk(); (def.ways || []).forEach((w, n) => this.ways.push(makeWay(this, w, n + 1)));
+
     this.boxes = []; // {s, d, x, y, z}
     for (const u of def.boxes) { const hw = this.hw[Math.floor(u * N) % N]; const k = 5; for (let q = 0; q < k; q++) this.boxes.push(this.place(u * L, (q / (k - 1) * 2 - 1) * (hw - 2.2))); }
     this.pads = def.pads.map((p) => { const i = Math.floor(p.u * N) % N; return { ...this.place(p.u * L, p.d * (this.hw[i] - 3)), len: 9, w: 2.6 }; });
@@ -79,8 +81,18 @@ export class Track {
       }
       spots.sort((a, b) => b.q - a.q); const got = []; for (const p of spots) if (got.length < 3 && got.every((g) => Math.abs(this.delta(g.s, p.s)) > L * 0.16)) got.push(p);
       got.sort((a, b) => a.s - b.s).forEach((p, n) => { const hw = this.at(p.s, {}).hw, side = n % 2 ? -1 : 1; for (const d of [0.32, 0.56]) this.barrels.push(this.place(p.s, side * d * hw)); }); }
-    this.hazards = (def.hazards || []).map((h) => (h.at ? { ...h } : h.from !== undefined ? { ...h, s0: h.from * L, s1: h.to * L } : { ...h, ...this.place(h.u * L, 0), hw: this.hw[Math.floor(h.u * N) % N] }));
+    const hazard = (T) => (h) => (h.at ? { ...h } : h.from !== undefined ? { ...h, s0: h.from * L, s1: h.to * L } : { ...h, ...T.place(h.u * L, 0), hw: T.hw[Math.floor(h.u * N) % N] });
+    this.hazards = (def.hazards || []).map(hazard(this));
+    // What stands on a second route sits in the same lists, marked with whose it is. `way` 0 is the main trail.
+    for (const W of this.ways.slice(1)) { const w = W.spec, u = (q) => (w.from + q * W.span) % 1, mark = (o) => ({ ...o, way: W.id });
+      for (const q of w.boxes || []) { const hw = W.hw[Math.floor(u(q) * N) % N]; for (const e of [-1, 0, 1]) this.boxes.push(mark(W.place(u(q) * L, e * (hw - 2.2)))); }
+      for (const p of w.pads || []) this.pads.push(mark({ ...W.place(u(p.u) * L, p.d * (W.hw[Math.floor(u(p.u) * N) % N] - 3)), len: 9, w: 2.6 }));
+      for (const r of w.ramps || []) this.ramps.push(mark({ ...W.place(u(r.u) * L, 0), len: 10, w: W.hw[Math.floor(u(r.u) * N) % N] * (r.w || 0.62), h: r.h }));
+      for (const h of w.hurdles || []) { const hw = W.hw[Math.floor(u(h.u) * N) % N]; this.hurdles.push(mark({ ...W.place(u(h.u) * L, h.d * hw), w: h.w * hw })); }
+      for (const h of w.hazards || []) this.hazards.push(mark(hazard(W)({ ...h, ...(h.at ? { at: h.at.map((q) => (Array.isArray(q) ? [u(q[0]), q[1]] : u(q))) } : h.from !== undefined ? { from: u(h.from), to: u(h.to) } : { u: u(h.u) }) }))); }
   }
+  on(o) { return this.ways[o.way | 0] || this.main || this; } // the path a rider, crate or hazard is on
+
   flow(s) { const i = Math.floor(((s % this.length) + this.length) % this.length / this.ds) % this.N; return (Math.sin(s * 0.036) * 0.42 + Math.sin(s * 0.0171 + 1.7) * 0.26) * this.hw[i]; }
   icy(s, d) { for (const c of this.ice) if (s > c.s0 && s < c.s1 && Math.abs(d - c.d) < c.w * Math.min(1, (s - c.s0) / 9, (c.s1 - s) / 9)) return true; return false; }
   sunk(s, d) { for (const c of this.sink) if (s > c.s0 && s < c.s1) { const m = (c.s0 + c.s1) / 2, h = (c.s1 - c.s0) / 2, q = (s - m) / h; if (Math.abs(d - c.d) < c.w * Math.sqrt(1 - q * q)) return c.k; } return ''; }
@@ -101,7 +113,7 @@ export class Track {
     const N = this.N; let best = 1e9, bi = 0;
     if (hint < 0) { hint = 0; win = N >> 1; }
     for (let q = -win; q <= win; q++) { const i = (((hint + q) % N) + N) % N, dx = x - this.x[i], dz = z - this.z[i], d = dx * dx + dz * dz; if (d < best) { best = d; bi = i; } }
-    const along = (x - this.x[bi]) * this.tx[bi] + (z - this.z[bi]) * this.tz[bi];
+    let along = (x - this.x[bi]) * this.tx[bi] + (z - this.z[bi]) * this.tz[bi]; if (this.rate) along /= this.rate[bi];
     this.at(bi * this.ds + along, o); o.near = bi;
     o.d = (x - o.x) * -o.tz + (z - o.z) * o.tx;
     return o;
@@ -111,6 +123,7 @@ export class Track {
   ground(o) {
     let y = o.y + o.bank * o.d; const i = o.i ?? 0; if (this.gap[i] || (this.edge[i] && Math.abs(o.d) > o.hw + 0.7)) return HOLE;
     for (const r of this.ramps) {
+      if ((r.way | 0) !== this.id) continue;
       let q = o.s - r.s; if (q > this.length / 2) q -= this.length; else if (q < -this.length / 2) q += this.length;
       if (q >= 0 && q <= r.len && Math.abs(o.d) < r.w) y += r.h * (q / r.len) ** 1.35;
     }
@@ -121,6 +134,7 @@ export class Track {
   // Moving hazards are pure functions of race time, so every screen agrees without any network traffic.
   // Returns [{ type, i, s, d, x, y, z, yaw, r, ... }]. Trains add { front, back, warn } (d range covered, seconds until arrival).
   hazardParts(h, t) {
+    if ((h.way | 0) !== this.id) { const list = this.ways[h.way | 0].hazardParts(h, t); for (const p of list) p.way = h.way; return list; }
     const out = [];
     if (h.type === 'cows') for (let i = 0; i < h.n; i++) { const ph = t * (0.3 + i * 0.045) + i * 1.9, d = Math.sin(ph) * h.hw * 0.86, p = this.place(h.s + (i - (h.n - 1) / 2) * 7, d); out.push({ type: 'cow', i, ...p, yaw: p.yaw + (Math.cos(ph) > 0 ? -Math.PI / 2 : Math.PI / 2), r: 1.7, walk: ph }); }
     else if (h.type === 'carts') { const len = h.s1 - h.s0; for (let i = 0; i < h.n; i++) { const q = (t * 13 + (i * len) / h.n) % len, edge = Math.min(1, q / 8, (len - q) / 8), s = h.s1 - q, o = this.at(s, {}), p = this.place(s, (i % 2 ? 0.45 : -0.45) * o.hw); out.push({ type: 'cart', i, ...p, yaw: p.yaw + Math.PI, r: edge < 0.3 ? 0 : 1.7, scale: edge }); } }
@@ -142,4 +156,48 @@ export class Track {
     if (h.look) for (const p of out) p.look = h.look;
     return out;
   }
+}
+
+// A SECOND ROUTE between two places on the main trail. It has its own shape but keeps the main trail's distances: at() on either gives you
+// the same moment of the lap, so places, laps and catch-up never need to know which one you took. Outside its own stretch it is the main trail.
+//   { name, from, to, points: [[x, z, height, halfWidth]...], bot: how often bots fancy it, and boxes, pads, ramps, hurdles, gaps, edges, bridges, tunnels, canyons, ice, hazards placed 0..1 along it }
+function makeWay(T, w, id) {
+  const N = T.N, L = T.length, span = (w.to - w.from + 1) % 1, i0 = Math.round(w.from * N) % N, n = Math.round(span * N), W = Object.create(T), M = n * T.ds, C = (i) => [T.x[i], T.z[i], T.y[i], T.hw[i]];
+  Object.assign(W, { id, main: T, spec: w, span, s0: i0 * T.ds, s1: ((i0 + n) % N) * T.ds, name: w.name });
+  for (const k of ['x', 'z', 'y', 'hw', 'tx', 'tz', 'yaw', 'curv', 'wallL', 'wallR', 'bank', 'slope']) W[k] = T[k].slice();
+  for (const k of ['kind', 'gap', 'edge', 'hang', 'wet', 'glide', 'gusty']) W[k] = T[k].slice(); W.rate = new Float32Array(N).fill(1); W.open = new Float32Array(N); W.cuts = []; W.sink = []; W.ice = [];
+  const a = i0, b = (i0 + n) % N, ix = (k) => (i0 + k + N) % N, P = [C(a), ...w.points, C(b)], end = (i, q, sg) => { const l = Math.hypot(q[0] - T.x[i], q[1] - T.z[i]) * 2 * sg; return [q[0] - T.tx[i] * l, q[1] - T.tz[i] * l, q[2] - T.slope[i] * l, q[3]]; };
+  P.unshift(end(a, P[1], 1)); P.push(end(b, P[P.length - 2], -1)); // leaves and joins in line with the trail
+  const fine = [], cum = [0]; for (let i = 1; i < P.length - 2; i++) for (let k = 0; k < 60; k++) fine.push([0, 1, 2, 3].map((c) => cr(P[i - 1][c], P[i][c], P[i + 1][c], P[i + 2][c], k / 60))); fine.push(P[P.length - 2]);
+  for (let i = 1; i < fine.length; i++) cum.push(cum[i - 1] + Math.hypot(fine[i][0] - fine[i - 1][0], fine[i][1] - fine[i - 1][1])); const real = (W.real = cum[cum.length - 1]);
+  // Near both ends the two roads are lined up by what's beside what, so riders side by side at the fork stay side by side. The difference in length is made up in between.
+  const wide = (i, q) => T.hw[i] + q[3] + 3, line = (from, by, i, end) => { const out = [[0, 0]]; let hint = i, o = {}; for (let f = from + by * 4; f > 0 && f < fine.length - 1; f += by * 4) { T.locate(fine[f][0], fine[f][1], hint, o, 6); hint = o.near; const s = T.delta(end, o.s) * by, c = Math.abs(cum[f] - cum[from]); const p = out[out.length - 1], k = (c - p[1]) / (s - p[0]); if (!(k > 0.6 && k < 1.5) || s > M * 0.4) break; out.push([s, c]); if (Math.abs(o.d) > wide(o.i, fine[f])) break; } return out; };
+  const A = line(0, 1, a, i0 * T.ds), Z = line(fine.length - 1, -1, b, b * T.ds), look = (Q, m) => { let k = 1; while (k < Q.length - 1 && Q[k][0] < m) k++; const p = Q[k - 1], q = Q[k]; return lerp(p[1], q[1], clamp((m - p[0]) / (q[0] - p[0] || 1), 0, 1)); };
+  const lastA = A[A.length - 1], lastZ = Z[Z.length - 1], ka = Math.floor(lastA[0] / T.ds), kb = n - Math.floor(lastZ[0] / T.ds), dist = new Float32Array(n + 1); for (let k = 0; k <= ka; k++) dist[k] = look(A, k * T.ds); for (let k = kb; k <= n; k++) dist[k] = real - look(Z, (n - k) * T.ds);
+  { const mid = (kb - ka) * T.ds, m = kb - ka, need = (dist[kb] - dist[ka]) / mid, e = 0.15, ra = ka > 1 ? clamp((dist[ka] - dist[ka - 1]) / T.ds, 0.6, 1.5) : 1, rb = kb < n - 1 ? clamp((dist[kb + 1] - dist[kb]) / T.ds, 0.6, 1.5) : 1, p = (need - (ra + rb) * e / 2) / (1 - e);
+    if (!(p > 0.4 && p < 2.1) || m < 10) throw new Error(`${T.def.id}: ${w.name} is ${Math.round(real)} m against ${Math.round(M)} m. Too far apart to run side by side`);
+    let c = dist[ka]; for (let k = ka + 1; k < kb; k++) { const t = (k - ka - 0.5) / m; c += T.ds * (t < e ? lerp(ra, p, smooth(t / e)) : t > 1 - e ? lerp(rb, p, smooth((1 - t) / e)) : p); dist[k] = c; } }
+  let j = 0; for (let k = 0; k < n; k++) { const i = ix(k), m = dist[k]; if (k) { while (j < cum.length - 2 && cum[j + 1] < m) j++; const t = clamp((m - cum[j]) / (cum[j + 1] - cum[j]), 0, 1); for (const [c, key] of ['x', 'z', 'y', 'hw'].entries()) W[key][i] = lerp(fine[j][c], fine[j + 1][c], t); } W.rate[i] = Math.max(0.25, (dist[k + 1] - dist[k]) / T.ds); }
+  const inside = (f) => { for (let k = 1; k < n; k++) f(ix(k), k); };
+  const dir = (i) => { const p = (i + N - 1) % N, q = (i + 1) % N, dx = W.x[q] - W.x[p], dz = W.z[q] - W.z[p], l = Math.hypot(dx, dz); W.tx[i] = dx / l; W.tz[i] = dz / l; W.yaw[i] = Math.atan2(dx, dz); return l; };
+  inside(dir);
+  const split = []; // still side by side but no longer in step: a divider runs down the middle
+  // THE MOUTHS, where both roads are one wide place. open[i]: how far over the other road's far side is, + to the right. That side has no wall.
+  const lined = (k) => k <= ka + 1 || k >= kb - 1, mouth = (from, by) => { let k = from, last = 0; for (; k > 0 && k < n && Math.abs(k - from) < n * 0.45; k += by) { const i = ix(k), off = -(W.x[i] - T.x[i]) * T.tz[i] + (W.z[i] - T.z[i]) * T.tx[i], sg = Math.sign(off) || 1; if (Math.abs(off) > T.hw[i] + W.hw[i] + 7) break; if (!lined(k)) { split.push([i, off]); last = k; W.y[i] = T.y[i] + T.bank[i] * off; continue; } T.open[i] = off + sg * (W.hw[i] + 4); W.open[i] = -off - sg * (T.hw[i] + 4); W.y[i] = T.y[i] + T.bank[i] * off; last = k; } return last; };
+  const kA = mouth(1, 1), kB = mouth(n - 1, -1); W.in = kA; W.out = kB;
+  for (let p = 0; p < 24; p++) { const c = W.y.slice(); for (let k = kA + 1; k < kB; k++) W.y[ix(k)] = (c[ix(k - 1)] + c[ix(k)] * 2 + c[ix(k + 1)]) / 4; }
+  inside((i) => { const p = (i + N - 1) % N, q = (i + 1) % N, l = Math.hypot(W.x[q] - W.x[p], W.z[q] - W.z[p]); W.slope[i] = (W.y[q] - W.y[p]) / l; });
+  inside((i) => { const p = (i + N - 3) % N, q = (i + 3) % N; W.curv[i] = wrapAngle(W.yaw[q] - W.yaw[p]) / (6 * T.ds * W.rate[i]); });
+  const flag = (list, A, v) => { inside((i) => { A[i] = 0; }); for (const r of list || []) for (let k = 1; k < n; k++) if (k / n >= r.from && k / n <= r.to) A[ix(k)] = v; };
+  flag([], W.kind, 0); for (const [key, v] of [['canyons', 1], ['tunnels', 2], ['bridges', 3]]) for (const r of w[key] || []) for (let k = 1; k < n; k++) if (k / n >= r.from && k / n <= r.to) W.kind[ix(k)] = v;
+  flag(w.gaps, W.gap, 1); flag(w.edges, W.edge, 1); flag(w.river, W.wet, 1); flag(w.wind, W.gusty, 1); flag(w.glide, W.glide, 1); flag([], W.hang, 0);
+  inside((i, k) => { if (W.gap[i]) for (let q = 0; q <= Math.ceil(30 / T.ds) && k - q > 0; q++) W.hang[ix(k - q)] = 1; });
+  const at = (q) => ((w.from + q * span) % 1) * L; W.gaps = (w.gaps || []).map((g) => ({ s0: at(g.from), s1: at(g.to) })); W.ice = (w.ice || []).map((c) => ({ ...c, s0: at(c.from), s1: at(c.to) })); W.sink = (w.sink || []).map((c) => ({ ...c, s0: at(c.from), s1: at(c.to) }));
+  inside((i, k) => { W.wallL[i] = W.wallR[i] = W.hw[i] + (W.edge[i] ? 7 : W.kind[i] === 3 ? 0.4 : W.kind[i] === 2 ? 1 : 2.5); W.bank[i] = k <= kA || k >= kB ? T.bank[i] : W.kind[i] >= 2 || (w.ramps || []).some((r) => Math.abs(r.u * n - k) * T.ds < 26) ? 0 : clamp(W.curv[i] * 10, -0.17, 0.17); });
+  for (const [i, off] of split) { const f = Math.abs(off) / (T.hw[i] + W.hw[i]), A = off > 0 ? T.wallR : T.wallL, B = off > 0 ? W.wallL : W.wallR; A[i] = Math.min(A[i], T.hw[i] * f); B[i] = Math.min(B[i], W.hw[i] * f); } W.split = split;
+  for (let p = 0; p < 14; p++) { const c = W.bank.slice(); for (let k = kA + 1; k < kB; k++) W.bank[ix(k)] = (c[ix(k - 1)] + c[ix(k)] * 2 + c[ix(k + 1)]) / 4; }
+  W.corners = T.corners.filter((c) => { const q = ((c.apex - W.s0 + L) % L); return q > M; });
+  W.has = (s) => { const q = (s - W.s0 + L) % L; return q > 0 && q < M; }; // is this place on the second route at all
+  W.till = (s) => (W.s0 - s + L) % L; // metres of main trail until it leaves
+  return W;
 }
