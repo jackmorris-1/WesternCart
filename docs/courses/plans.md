@@ -1,29 +1,33 @@
-# Six new trails for Dust Devil Derby
+# New trails for Dust Devil Derby
 
-The same content as `plans.html`, as text, plus the tested layouts for whoever builds them. The owner picks which ones get built.
+The same content as `plans.html`, as text, plus the tested layouts for whoever builds them.
 
-| Trail | Feeling | What keeps the pack together | Build risk |
-|---|---|---|---|
-| Neon Gallows (my pick) | Loud, wet, fast | A wave of green light starts behind last place and carries riders up to the leader | medium |
-| Bahía Tres Lunas | Warm, proud, reckless | The leader rings a bell, the tide goes out, and everyone behind gets a shorter road | medium |
-| Deadwax | Sweaty, noisy, silly | The closer together you ride on the record, the faster everyone goes | low |
-| The Last Herd | Huge, strange, tipping | The whole trail tips and slides everybody into the same few metres | high |
-| Splash Page (my pick) | Bright, cheeky, quick | The rider in front leaves wet ink, and riding in somebody else's ink is faster | medium |
-| Scrap Heaven | Hot, rusty, rude | A giant magnet drags leaders back and stragglers forward | low |
+| Trail | Where it is | Status |
+|---|---|---|
+| Devil’s Mirror | A flooded salt lake that mirrors the sky | **Needs a yes or no** |
+| Paper Dragon | A mountain town in autumn, on lantern night | **Needs a yes or no** |
+| Neon Gallows | A neon city in the rain | Approved, being built |
+| Bahía Tres Lunas | A white harbour town at sunset | Approved, being built |
+| The Last Herd | On the backs of walking giants | Approved, being built |
+| Scrap Heaven | A valley of dead spaceships | Approved, being built |
 
-## Work all six share
+Deadwax and Splash Page are gone. Paper Dragon and Devil’s Mirror take their places.
 
-- **Real forks.** The branch these pitches were checked against can widen one side of a trail but cannot split it in two. An older version of the game on the main branch has working forks to borrow from. All six pitches need them.
+**To answer:** say "yes" or "no" to Devil’s Mirror and to Paper Dragon, by name.
+
+## Work they share
+
+- **Real forks.** The branch these pitches were checked against can widen one side of a trail but cannot split it in two. An older version of the game on the main branch has working forks to borrow from. Every trail here needs them; the two new ones need one each, for the slow road round the jump.
 - **More moons.** The sky draws one sun or moon, plus one spare. It needs a short list, each with its own size, colour and cracks.
 - **A graffiti sheet.** One shared picture that holds every tag, poster and stencil, stuck on walls the way signs are now. Built once, used on every new map.
 - **One catch-up system, not two.** Catch-up help for riders left behind is already being added to the whole game. Each trail rule here has to be tuned together with it, or the back of the pack gets helped twice.
-- **Teaching the bots.** They need to pick a fork, chase the green wave, sit in wet ink and hop the magnet.
+- **Teaching the bots.** They need to pick a fork, chase the green wave and hop the magnet.
 
 ## What has been tested
 
-The main loop of every trail was run through this branch's `Track` and `World` with 8 medium bots, 2 seeds, 3 laps, twice over: once on commit 48a9b6c, and once on a copy of the unfinished jump and pack changes in the folder on 26 December. Every race finished. Bots clear the gaps: 1 fall in 480 on the commit (Splash Page), 4 in 480 on the unfinished version (3 at Bahía's big jump, 1 at Scrap Heaven's). Lap times are the winner's average, shown as unfinished version to commit. The Last Herd comes out at 37 s on the unfinished version, so it may need about 100 m more trail. Hazards were stood in for by the existing types named below.
+The two new trails were tested on their own, on the current jump rules; their numbers are in their sections. The rest of this part is about the four approved ones, tested earlier. The main loop of every trail was run through this branch's `Track` and `World` with 8 medium bots, 2 seeds, 3 laps, twice over: once on commit 48a9b6c, and once on a copy of the unfinished jump and pack changes in the folder on 26 December. Every race finished. Bots clear the gaps: no falls on the commit, 4 on the unfinished version (3 at Bahía's big jump, 1 at Scrap Heaven's). Lap times are the winner's average, shown as unfinished version to commit. The Last Herd comes out at 37 s on the unfinished version, so it may need about 100 m more trail. Hazards were stood in for by the existing types named below.
 
-Not tested: second routes, shortcuts, the six new rules, trail-only items, edges without rails, and anything to do with how it looks at speed. Every number given for a rule is a first guess.
+Not tested: second routes, shortcuts, the new rules, trail-only items, edges without rails, and anything to do with how it looks at speed. Every number given for a rule is a first guess.
 
 How to read a layout:
 - `points` are `[x, z, height, halfWidth]`, drawn full size, so use `raw: true`. They can be pasted into `worlds.js`.
@@ -35,7 +39,96 @@ How to read a layout:
 
 ---
 
+## Devil’s Mirror
+
+**Waiting for a yes or no.** Instead of Splash Page.
+
+**A salt lake after rain, flat as glass, at dusk.**
+
+2.3 km round, about 56 s a lap, 3 laps. The jump saves about 5 s. 22 m drop, 30 m across. Lowest 3 m, highest 36 m. Build risk: **medium**.
+
+- **The sight.** The whole sky is under your hooves. Stars, a huge ringed moon and every rider, upside down in the water.
+- **The big jump: Devil’s Tongue.** Climb the pink cactus island and leap off its tip. A 22 m drop on to open water, then a wide bend to use the speed. The slow road winds down the back of the island.
+- **Only here: thin crust.** The salt cracks where the pack rides. Next lap those cracks are open blue pools. The busy line turns into the bad line.
+- **Its item: Mirror Twin.** A copy of you rides alongside. The next hit lands on the copy, not on you.
+- **Grunge and swag.** Stranded party buses with speakers on the roof. LOOK DOWN is painted upside down on the rock, so it only reads right in the water.
+- **Why it rides differently.** Sandworm Sea is all humps and worms. This is flat, wide and fast, one long drift into the next. Riders leave bright wakes, and a rival’s fresh wake is the quick water.
+- **Colours.** `#2a1266` `#e0347c` `#ff4f8b` `#ffb06a` `#ffe6a8` `#38e0d0`
+
+### Building it
+
+- Pools that open where riders have been. Keep a count of riders for each patch of road; the numbers go in the snapshot so phones agree.
+- Wakes: check whether a rider is on the last couple of seconds of a rival’s path, and use the boost phones already know about.
+- The mirror. Do not draw the whole scene twice. Flip cheap copies of the sky, moon, island and riders, and measure it in split screen.
+- Mirror Twin item.
+
+Tested in the game code with 8 bots, 4 races each way: 2337 m, 56.2 s a lap (winner, average). Slow road 205 m longer and 5.3 s slower. 1 fall in 96 jumps. `trees` stand in for the pools. The real thing is new.
+
+```js
+id: 'mirror', laps: 3, raw: true
+points: [
+  [0, -150, 3, 16], [0, -75, 3, 16], [0, 0, 3, 16], [6, 75, 3, 16], [50, 140, 3, 15], [122, 160, 4, 14], [185, 120, 6, 13],
+  [205, 55, 9, 13], [250, -5, 13, 13], [315, -10, 18, 13], [362, 38, 24, 13], [368, 105, 29, 13], [350, 165, 33, 13], [338, 198, 34, 13],
+  [322, 240, 6, 16], [298, 305, 4, 17], [238, 352, 3, 17], [160, 350, 3, 17], [95, 300, 3, 16], [20, 285, 3, 15], [-40, 330, 3, 15],
+  [-115, 325, 3, 15], [-160, 262, 3, 15], [-130, 190, 3, 15], [-170, 120, 3, 15], [-150, 45, 3, 15], [-185, -30, 3, 15], [-150, -110, 3, 15],
+  [-175, -185, 3, 15], [-125, -245, 3, 15], [-50, -250, 3, 15], [-8, -210, 3, 16],
+]
+gaps:  [[13.16, 13.84]]
+ramps: [{"u": 12.66, "h": 2.8, "w": 1.06}]
+boxes: [1.6, 7.5, 15.4, 24.5]
+wide:  [[0, 4], [14, 18]]
+hazard stand-ins: [{"type": "trees", "look": "crust", "at": [19.6, 21.6, 25, 27]}]
+slow road: leaves 12, rejoins 17, via [[402, 212, 28, 10], [432, 280, 20, 10], [405, 355, 12, 10], [325, 405, 6, 11], [235, 408, 3, 12]]
+```
+
+---
+
+## Paper Dragon
+
+**Waiting for a yes or no.** Instead of Deadwax.
+
+**A mountain town of red towers and red maple trees, on lantern night.**
+
+1.9 km round, about 45 s a lap, 3 laps. The jump saves about 5 s. 16 m drop, 27 m across. Lowest 6 m, highest 44 m. Build risk: **medium**.
+
+- **The sight.** Thousands of paper lanterns lift off at once and light the whole valley. It happens on the last lap.
+- **The big jump: Top Roof.** Climb through the town, ride out along the highest roof and leap the gorge. A 16 m drop, with a long road to use the speed. The slow road goes round by the old red bridge.
+- **Only here: the dragon.** A paper dragon a hundred metres long winds down the road ahead of the pack. Weave through its loops. The gaps keep moving.
+- **Its item: Dragon Head.** Put it on and charge for three seconds. Anyone in front gets shoved out of your way.
+- **Grunge and swag.** The dragon is stitched from old tarps, flags and road signs. NO SLEEP TILL SUNRISE across the tower. Every rider’s tag is on a lantern. Big drums through broken speakers.
+- **Why it rides differently.** Bulls and carts elsewhere are past you in a moment. The dragon stays in the race, and you ride through it. The first half is all climbing bends through town. The second half is downhill, weaving in and out of the dragon.
+- **Colours.** `#141a5e` `#1fa3a8` `#e5382e` `#ff7a1a` `#ffd84a` `#19c08a`
+
+### Building it
+
+- The dragon: one long bendy body that follows the road and sways side to side. Its place comes from the clock, so nothing extra goes to phones.
+- Teaching bots to pick a gap in the loops.
+- Lanterns drawn as one instanced batch.
+- Tower, roof and bridge shapes; Dragon Head item.
+
+Tested in the game code with 8 bots, 4 races each way: 1946 m, 44.7 s a lap (winner, average). Slow road 164 m longer and 5.0 s slower. 4 falls in 96 jumps, so the lip may want a little more ramp. `bulls` stand in for the dragon. The real one moves forward and is much longer.
+
+```js
+id: 'dragon', laps: 3, raw: true
+points: [
+  [0, -150, 6, 15], [0, -75, 6, 15], [0, 0, 7, 15], [-6, 70, 9, 14], [-50, 120, 12, 13], [-118, 112, 15, 13], [-172, 165, 19, 13],
+  [-125, 224, 23, 13], [-55, 224, 26, 13], [5, 274, 30, 13], [-45, 336, 34, 13], [-125, 340, 38, 13], [-195, 328, 41, 13], [-235, 300, 42, 13],
+  [-262, 272, 43, 13], [-300, 232, 17, 15], [-352, 178, 14, 15], [-380, 110, 13, 14], [-350, 45, 12, 14], [-285, 20, 11, 14], [-245, -40, 10, 14],
+  [-285, -105, 9, 14], [-255, -180, 8, 14], [-190, -200, 7, 14], [-135, -172, 7, 14], [-88, -212, 6, 14], [-40, -250, 6, 14], [-8, -215, 6, 15],
+]
+gaps:  [[14.2, 14.7]]
+ramps: [{"u": 13.75, "h": 2.8, "w": 1.06}]
+boxes: [1.6, 7.5, 16.3, 24.5]
+wide:  [[0, 3], [15, 23]]
+hazard stand-ins: [{"type": "bulls", "look": "dragon", "from": 18.4, "to": 22.4}]
+slow road: leaves 12, rejoins 17, via [[-262, 350, 38, 11], [-335, 358, 32, 11], [-402, 322, 26, 11], [-436, 252, 20, 11], [-422, 172, 15, 12]]
+```
+
+---
+
 ## Neon Gallows
+
+**Approved, being built.**
 
 **A city stacked ten streets high, and the only law is the traffic light.** Loud, wet and fast. Like being chased through an arcade in the rain.
 
@@ -109,6 +202,8 @@ beats: [1.2,4.6,9.2,20.4,23.5,26.6,30.6,34.2]
 
 ## Bahía Tres Lunas
 
+**Approved, being built.**
+
 **A white harbour town under three moons, and the sea keeps leaving.** Warm evening, music in the street, then a cliff. A holiday that turns into a fight.
 
 1802 m round, 42 to 47 s a lap, 3 laps. Lowest 3 m, highest 43 m. Build risk: **medium**.
@@ -177,77 +272,9 @@ beats: [1,4.5,8,11.9,14.5,18.8,21,26]
 
 ---
 
-## Deadwax
-
-**You are ten centimetres tall and the record is already spinning.** A punk gig seen from the floor. Sweat, noise and elbows.
-
-1677 m round, 40 to 43 s a lap, 3 laps. Lowest 5 m, highest 36 m. Build risk: **low**.
-
-### One lap
-
-1. **The Fretboard.** The start, up the neck of a guitar 30 m wide. The strings hum when you ride over them.
-2. **The Headstock.** Right, round the tuning pegs. The road splits here: up the amps, or behind them.
-3. **Amp Mountain.** A staircase of speaker stacks climbing to 36 m. Flame jets go off on the beat.
-4. **Stage Dive.** The big jump. Off the top amp, 20 m down, on to a record the size of a stadium.
-5. **The Mosh Pit.** Half a lap of the record, 34 m wide. This is where the race happens. Loose cymbals roll the wrong way round the groove.
-6. **The Needle.** Off the edge of the record, past the tone arm. The road shuts down from 34 m to 25 m, so whoever wins the last shove gets the corner.
-7. **Drum Alley.** Four drumsticks come down across half the road, left then right. Once they are down you can jump them.
-8. **The Lead.** A fast run along the guitar cable, back on to the neck.
-
-- **Second route, Behind the Amps.** Skip the climb and the jump. A flat back alley of cables and hot valves, about 68 m shorter. Narrow, and you miss the boost for a clean landing.
-- **Shortcut, Across the Label.** Straight across the label at beat 5. Saves about 70 m, but you leave the pack, you lose the pit speed, and the needle comes round.
-- **Up and down.** Stage at 6 m, top amp at 36 m, record at 8 m.
-
-### The rule only this trail has: The Mosh Pit
-
-On the record, every other rider within 14 m of you adds 1.5 m/s, up to 6. Ride alone and you get nothing. The groove under you glows brighter with every rider in the bunch.
-
-It pays you to be in the fight. A lone leader is slowly eaten by the pack behind. Shove somebody out of the bunch and they lose the speed, so the elbows never stop. Hold a clean line on the inside and you still come out first.
-
-Build: count the riders near you, add a number. Nothing new to send to phones. The record turns as a picture only. The road under you does not move.
-
-### Dangers and item
-
-- **Rolling cymbals.** Three of them, on edge, coming at you round the record. Swat one for a very good noise. Uses the boulder code.
-- **Drumsticks.** They lift, they wait, they slam. Uses the falling tree code.
-- **Flame jets.** Stage fire on Amp Mountain, on the beat, one side at a time. Uses the steam vent code.
-- **Item only on this trail: Power Chord.** One strum. A ring of sound shoves everybody within 12 m sideways and flattens any hazard it touches.
-
-### Look and sound
-
-- **Colours.** `#17101a` `#8f1230` `#ff5a1f` `#ffd21f` `#fbe9c6` `#7a3cff`
-- **Sky and light.** Black and dark red, like a cellar with no roof. The main moon is a mirror ball that throws moving spots over everything. A small sore pink moon sits behind it. Stage lights sweep the pack.
-- **New things to model.** Guitar neck with humming strings; Speaker stack cliffs; Spinning record with a label; Tone arm like a crane; Drum kit; Mixing desk with moving sliders; Crowd of black hands; Mirror ball moon.
-- **On the walls.** Gig posters pasted ten deep, band stickers, a set list taped to the floor that is really the lap order. SIDE B, NO ENCORES. Someone has scratched the riders' names into the record.
-- **Music.** Three-chord punk at full tilt. On the record it drops to bass and crowd noise, then slams back in.
-
-### Building it
-
-Everything here is a circle, a box or a cylinder, the land is flat, and the main idea is a few lines. The cheapest of the six and the quickest to try.
-
-New work: The Mosh Pit speed rule; A crowd that jumps in time, drawn as one cheap strip; Spinning record picture.
-
-```js
-id: 'deadwax', laps: 3, raw: true
-points: [
-  [0, -150, 6, 15], [0, -80, 6, 15], [0, -10, 6, 15], [0, 60, 7, 14], [-18, 124, 9, 12.5], [-70, 160, 12, 12.5], [-126, 136, 16, 12.5],
-  [-180, 150, 20, 12.5], [-236, 176, 24, 12.5], [-290, 146, 28, 12.5], [-292, 84, 32, 12.5], [-284, 34, 34, 13], [-282, 8, 34, 13], [-284, -30, 10, 16],
-  [-314, -84, 8, 17], [-374, -94, 8, 17], [-426, -128, 8, 17], [-446, -188, 8, 17], [-422, -248, 8, 17], [-366, -280, 8, 17], [-304, -270, 8, 16],
-  [-244, -234, 7, 13], [-184, -244, 6, 12.5], [-140, -296, 5, 12.5], [-76, -310, 5, 12.5], [-20, -280, 5, 13], [0, -216, 6, 14.5],
-]
-gaps:  [[12.16,12.84]]   // measured: 26 m across, drop 20 m
-ramps: [{"u":11.7,"h":2.8,"w":1.06}]
-boxes: [1.6,7.4,14.6,22]
-wide:  [[0,3],[13,20.4]]
-hazard stand-ins: [{"type":"trees","look":"stick","at":[22.4,23.2,24,24.8]},{"type":"boulders","look":"cymbal","from":15,"to":19.6},{"type":"vents","look":"pyro","u":9.3}]
-second route: leaves 5, rejoins 14, via [[-92, 96, 9, 9], [-140, 50, 8, 9], [-200, 66, 8, 9], [-222, 10, 8, 9], [-232, -52, 8, 9]]   // 458 m against 526 m on the main trail
-shortcut: leaves 15, rejoins 19, via [[-370,-186]]   // 186 m against 258 m
-beats: [1.2,5,8,12.5,15.6,20.6,23.6,26]
-```
-
----
-
 ## The Last Herd
+
+**Approved, being built.**
 
 **The trail is on the backs of giants, and the giants are walking.** Huge, calm and wrong. Then everything leans.
 
@@ -317,78 +344,9 @@ beats: [0.9,2.9,5.6,9.4,12.5,16.4,20.6,24.6]
 
 ---
 
-## Splash Page
-
-**You are racing across the comic while somebody is still drawing it.** Bright, cheeky and quick. Every few seconds the rules of the picture change.
-
-1688 m round, 39 to 42 s a lap, 3 laps. Lowest 8 m, highest 40 m. Build risk: **medium**.
-
-### One lap
-
-1. **Panel One.** The start, on clean white paper 30 m wide. The colour floods in as the pack goes over it.
-2. **Blue Night.** Big dots, big moon, a bend round a flat blue mesa. The Margin leaves the page here.
-3. **First Gutter.** The white gap between two panels. Jump it. The picture changes in mid-air.
-4. **The Red Panel.** An explosion that never ends. A rubber stamp the size of a barn bangs down: WANTED, WANTED, WANTED.
-5. **The Woodcut.** Second gutter, then black ink and one colour, up to 40 m at the top corner of the page.
-6. **The Page Turn.** The big jump. The page lifts and you ride off the edge, 23 m down on to the next one.
-7. **The Pencil Page.** Landing on rough pencil lines, 30 m wide. An eraser rolls through, rubbing things out. Good place to fight.
-8. **Last Panel.** Over the last gutter. Giant letters fall across the road, KRAK, BOOM, NEIGH, on the way to the line.
-
-- **Second route, The Margin.** Out of the panels and up the edge of the page, past the artist's notes. About 36 m longer, with no gutters to jump and nobody in your way. Has a crate row to itself.
-- **Shortcut, Under the Fold.** Under the Fold at beat 5, a narrow dark crease where the page bends. Saves about 30 m.
-- **Up and down.** The page is propped up at one corner: 8 m at the bottom, 40 m at the top.
-
-### The rule only this trail has: Wet Ink
-
-Every rider paints a stripe of their own colour behind them. It stays wet for two and a half seconds. Ride in someone else's wet stripe and you go 5 m/s faster. Your own does nothing.
-
-The leader is on dry paper. Everybody within about 95 m has a fast line drawn for them, and it leads right up to the leader's tail. The leader can weave to spoil it. The more riders ahead, the more stripes, so the back of the pack always has something to use. And it is painted on the road, so anyone can read it.
-
-Build: keep the last 2.5 seconds of each rider's path and check whether you are on one. It is a longer, visible version of the slipstream already in the game. The speed goes through the boost phones already know about.
-
-### Dangers and item
-
-- **The WANTED stamp.** A shadow shows where it will land. Dodge or swat. Leaves your poster on the road. Uses the lightning strike code.
-- **The eraser.** A pink rubber the size of a truck, tumbling at you. Uses the boulder code.
-- **Falling letters.** Sound effects that come true. Down across half the road, then jumpable. Uses the falling tree code.
-- **Item only on this trail: White-Out.** Flick it and a strip of road up ahead goes blank. Wet ink on it is gone, and it is as slippery as ice until it dries.
-
-### Look and sound
-
-- **Colours.** `#fff8e6` `#14101c` `#00a6e0` `#f0287a` `#ffd800` `#ff4a2a`
-- **Sky and light.** Each panel has its own. Blue dots with a badly printed yellow moon, a red blast, a black and pink woodcut with two moons, bare pencil. The edge of the page is always in view, with a desk lamp for a sun.
-- **New things to model.** Panel frames you ride through; Flat cut-out mesas and clouds; Giant pen that inks the road ahead; Rubber stamp; Page edge that curls; Letters as buildings; Coffee ring and paper clip; Speech bubbles for the crowd.
-- **On the walls.** The artist's own notes in red pencil, and somebody answering back in spray paint. FIX THE LEGS?? NO. TOO MANY MOONS. KEEP. Riders' tags get bigger each lap until they fill the margin.
-- **Music.** A small, tight garage band. Each panel swaps one instrument, so the tune is redrawn as you ride.
-
-### Building it
-
-Very little to model, because most of it is flat. The risk is the look: changing the paint style from panel to panel, in split screen, without the road getting lost.
-
-New work: Wet Ink stripes; A paint style per panel; Paper page as the ground, with real edges; Lettering as solid objects.
-
-```js
-id: 'splash', laps: 3, raw: true
-points: [
-  [0, -150, 10, 15], [0, -85, 10, 15], [0, -20, 10, 15], [4, 46, 12, 14], [34, 104, 15, 13], [10, 164, 18, 13], [-48, 180, 21, 13],
-  [-78, 186, 22, 13], [-118, 180, 22, 13], [-164, 142, 25, 13], [-222, 146, 28, 13], [-258, 194, 31, 13], [-288, 210, 32, 13], [-330, 214, 32, 13],
-  [-392, 196, 35, 13], [-424, 142, 37, 13], [-420, 90, 38, 13.5], [-415, 58, 38, 13.5], [-408, 19, 12, 15], [-398, -48, 11, 15], [-420, -114, 10, 13],
-  [-394, -168, 9, 13], [-334, -178, 8, 13], [-300, -184, 8, 13], [-258, -184, 8, 13], [-206, -154, 8, 13], [-152, -178, 8, 13], [-122, -232, 9, 13],
-  [-62, -252, 10, 13], [-14, -216, 10, 14.5],
-]
-gaps:  [[7.32,7.74],[12.34,12.76],[17.16,17.86],[23.28,23.74]]   // measured: 17 m across, drop 0 m; 18 m across, drop 0 m; 27 m across, drop 23 m; 19 m across, drop 0 m
-ramps: [{"u":7.02,"h":2.6,"w":1.06},{"u":12.08,"h":2.6,"w":1.06},{"u":16.7,"h":2.8,"w":1.06},{"u":23,"h":2.6,"w":1.06}]
-boxes: [1.6,9.4,14.4,21.4]
-wide:  [[0,3],[18,19.6]]
-hazard stand-ins: [{"type":"strikes","look":"stamp","from":8.6,"to":11.2},{"type":"boulders","look":"eraser","from":19.6,"to":21.8},{"type":"trees","look":"letters","at":[24.7,25.6,26.5,27.4]}]
-second route: leaves 4, rejoins 14, via [[44, 172, 18, 9], [0, 226, 21, 9], [-66, 238, 23, 9], [-132, 232, 26, 9], [-198, 244, 29, 9], [-262, 252, 32, 9], [-322, 252, 34, 9]]   // 601 m against 565 m on the main trail
-shortcut: leaves 13, rejoins 16, via [[-372,150]]   // 153 m against 182 m
-beats: [1.2,4.6,7.5,10.2,14.8,17.5,19.4,25.6]
-```
-
----
-
 ## Scrap Heaven
+
+**Approved, being built.**
 
 **Where spaceships come to die, and every horse is wearing iron shoes.** Hot, rusty and rude. A junkyard with a grudge.
 
