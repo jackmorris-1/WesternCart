@@ -1,6 +1,6 @@
 # Handover: start here
 
-Dust Devil Derby, comic-ink version. **Work on branch `handling`.** Never the realistic scenery on `main`. Five more branches hold unfinished pieces; each started from `48a9b6c` and needs merging into `handling`.
+Dust Devil Derby, comic-ink version. **Work on branch `handling`.** Never the realistic scenery on `main`. Everything finished so far is joined here.
 
 Run: `npm install`, then `PORT=3001 TLS_PORT=3444 node server/index.js`, open http://localhost:3001. Tests: `node test/sim.test.js`, `node test/net.test.js` (fixed ports, one at a time), `node --test test/*.test.js`. Measuring: `test/air.js` (jumps), `test/pack.js` (pack closeness), `test/lasso.js`. Pictures: `test/shot.js` exports `launch()`; dev pages in `public/dev/`.
 
@@ -12,22 +12,17 @@ Run: `npm install`, then `PORT=3001 TLS_PORT=3444 node server/index.js`, open ht
 - An item for each trail (`LOCAL`, `ROLLERS` in `items.js`). Rules tested; each was fired once in a real race. Sounds not heard; icons, balance, and the bull, wave, cart and herd models not looked at up close. `avalanche` is ready for the mountain but not assigned: add the mountain's id to `LOCAL`.
 - Hit graphics (`render/comic.js`, `Lens` and the `om` overlay in `render/fx.js`). **The owner wants these redone, see below.**
 
-## Where the big build stands (Dec 26, afternoon)
-`handling` is still the newest version that is good to play. `swarm-base` has the riders, Grand Prix, drift and pitches joined on top; not yet looked at in a browser as one game.
-Still to join into `swarm-base`: `swarm/trails`, `swarm/mountain`, `swarm/hits`, then `swarm/courses` and one branch per course (`swarm/neon`, `swarm/bahia`, `swarm/herd`, `swarm/scrap`). `swarm/courses` holds split trails (`ways`), course rules (`shared/courses/README.md`) and first layouts for all six. Expect clashes in `env/ground.js`, `env/structures.js` and `environment.js`.
-Mirror and Dragon are first layouts only: no rule, no real item, no scenery. Neon once drew fully black apart from the HUD; not explained. `backup/*` are snapshots of unfinished work and can go once their `swarm/*` branch is joined.
-Known: changing trails freezes 0.6 s or more (`buildEnvironment`); the bull's nose dips on a boost; nothing here has been tried on a real phone. Run the Wi-Fi test alone, it fails on a busy machine.
+## Where it stands (Dec 26, evening)
+`handling` has it all: 16 riders, Grand Prix, drift, hits, the mountain, and 17 trails including the six new courses. The `swarm/*` branches and `art-riders`, `grand-prix`, `mountain`, `worlds`, `drift-anim` are joined or out of date.
 
-## Unfinished branches (stopped mid-work, not reviewed, not tested)
-| Branch | What | State |
-|---|---|---|
-| `art-riders` | Riders and animals: drawn line work, patterns, coats, faces | New painting, cloth and people files; being wired into `horse.js`. Fur coats and gear may not be started |
-| `grand-prix` | Cup of 3, 5 or every trail, standings, stats, replay recap, awards | Furthest along; has `test/tour.test.js`. Last seen fixing the replay camera's look-at point |
-| `mountain` | Up-and-over mountain trail, moons, rays, graffiti helpers, music | Graffiti sheet drawn. `env/peak.js` has a syntax error at line 121, so the branch may not load |
-| `worlds` | Graffiti, moons, far scenery, weather, light rays for the ten trails | New files only, not connected to any trail |
-| `drift-anim` | New drift pose with planted feet, hoof dust (`slide.js`, `skid.js`, `dev/slide.html`) | Foot placement just started working; looks not judged |
+The six new courses (Neon Gallows, Bahia Tres Lunas, The Last Herd, Scrap Heaven, Devil's Mirror, Paper Dragon) each have a path, a second way round, a rule, an item, dangers, scenery, sounds and music. Where to look:
+- Path, rule and item: `public/js/shared/courses/<id>.js`. `guard` lets an item soak up a hit, `steer` tells bots what to keep out of.
+- Scenery and what the rule looks like: `public/js/render/env/<id>.js`, built from `env/courseKit.js` (plots clear of the road, houses, signs, water, lots-of-one-shape movers).
+- Dangers and dropped items: `MAKE` and `OWNS` in `render/perils.js`. Music: `tools/score/scores.py`, then `python tools/score/render.py <id>` (needs numpy and scipy).
+- To look at a trail: `/dev/env.html?t=dragon&us=0.1,0.5,0.9&cols=3&rows=1&h=4.2`; to watch bots race it: `/dev/stage.html?track=dragon`.
 
-Expect merge clashes in `horse.js` (`art-riders` and `drift-anim`), `stage.js` (`drift-anim` and `handling`), `host/ui.js`, `play/ui.js`, `host/session.js`, and graffiti/moon helpers written twice (`mountain` and `worlds`).
+Not checked: real phones on the new courses, the new sounds and music by ear, and balance with people (bots win in 1:55 to 2:15).
+Known: changing trails freezes 0.6 s or more; the camera behind the title screen can sit against a rider. Run the Wi-Fi test alone, it fails on a busy machine.
 
 ## What the owner asked for and still wants
 1. **Hits: grungier.** "Too comic booky and not grungy and abrasive enough." Drop the neat stars, balloons, Rye lettering and tidy dots. Use scratchy ink, spray paint and drips, torn paper, dirty photocopy grain, scratched film, harsher glitches. Keep words clear of the message line.

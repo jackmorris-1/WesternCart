@@ -4,12 +4,12 @@ The same content as `plans.html`, as text, plus the tested layouts for whoever b
 
 | Trail | Where it is | Status |
 |---|---|---|
-| Devil’s Mirror | A flooded salt lake that mirrors the sky | **Needs a yes or no** |
-| Paper Dragon | A mountain town in autumn, on lantern night | **Needs a yes or no** |
-| Neon Gallows | A neon city in the rain | Approved, being built |
-| Bahía Tres Lunas | A white harbour town at sunset | Approved, being built |
-| The Last Herd | On the backs of walking giants | Approved, being built |
-| Scrap Heaven | A valley of dead spaceships | Approved, being built |
+| Devil’s Mirror | A flooded salt lake that mirrors the sky | In the game |
+| Paper Dragon | A mountain town in autumn, on lantern night | In the game |
+| Neon Gallows | A neon city in the rain | In the game |
+| Bahía Tres Lunas | A white harbour town at sunset | In the game |
+| The Last Herd | On the backs of walking giants | In the game |
+| Scrap Heaven | A valley of dead spaceships | In the game |
 
 Deadwax and Splash Page are gone. Paper Dragon and Devil’s Mirror take their places.
 
@@ -41,7 +41,7 @@ How to read a layout:
 
 ## Devil’s Mirror
 
-**Approved, being built.** Instead of Splash Page.
+**In the game.** Instead of Splash Page.
 
 **A salt lake after rain, flat as glass, at dusk.**
 
@@ -85,7 +85,7 @@ slow road: leaves 12, rejoins 17, via [[402, 212, 28, 10], [432, 280, 20, 10], [
 
 ## Paper Dragon
 
-**Approved, being built.** Instead of Deadwax.
+**In the game.** Instead of Deadwax.
 
 **A mountain town of red towers and red maple trees, on lantern night.**
 
@@ -128,7 +128,7 @@ slow road: leaves 12, rejoins 17, via [[-262, 350, 38, 11], [-335, 358, 32, 11],
 
 ## Neon Gallows
 
-**Approved, being built.**
+**In the game.**
 
 **A city stacked ten streets high, and the only law is the traffic light.** Loud, wet and fast. Like being chased through an arcade in the rain.
 
@@ -202,7 +202,7 @@ beats: [1.2,4.6,9.2,20.4,23.5,26.6,30.6,34.2]
 
 ## Bahía Tres Lunas
 
-**Approved, being built.**
+**In the game.**
 
 **A white harbour town under three moons, and the sea keeps leaving.** Warm evening, music in the street, then a cliff. A holiday that turns into a fight.
 
@@ -274,7 +274,7 @@ beats: [1,4.5,8,11.9,14.5,18.8,21,26]
 
 ## The Last Herd
 
-**Approved, being built.**
+**In the game.**
 
 **The trail is on the backs of giants, and the giants are walking.** Huge, calm and wrong. Then everything leans.
 
@@ -346,7 +346,7 @@ beats: [0.9,2.9,5.6,9.4,12.5,16.4,20.6,24.6]
 
 ## Scrap Heaven
 
-**Approved, being built.**
+**In the game.**
 
 **Where spaceships come to die, and every horse is wearing iron shoes.** Hot, rusty and rude. A junkyard with a grudge.
 

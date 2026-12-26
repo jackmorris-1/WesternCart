@@ -251,4 +251,4 @@ kbd { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75
 .poster > .bits { position: absolute; inset: 0; z-index: 0; overflow: hidden; } .bits i { position: absolute; top: calc(var(--u)*-3); width: calc(var(--u)*var(--w)); height: calc(var(--u)*1.7); animation: bitfall var(--t) linear var(--d) infinite both; } @keyframes bitfall { to { transform: translateY(calc(var(--u)*70)) rotate(var(--r)); } }
 @media (prefers-reduced-motion: reduce) { .stand > div, .stand img, .poster > .banner, .names p { animation: none !important; } .bits { display: none; } }
 .sheet td .pic { width: calc(var(--u)*4.6); height: calc(var(--u)*3.6); }
-.narrow { gap: calc(var(--u)*.6); } .narrow .tn { padding-inline: calc(var(--u)*.55); } .narrow .tn b { font-size: calc(var(--u)*1.06); }
+.narrow { gap: calc(var(--u)*.6); } .narrow .tn { padding-inline: calc(var(--u)*.55); } .narrow .tn b { font-size: calc(var(--u)*.88); letter-spacing: -.01em; } .narrow .tn { padding-inline: calc(var(--u)*.4); } .narrow .tm { max-width: 100%; min-width: 0; } .narrow .tm svg { max-width: 100%; }
