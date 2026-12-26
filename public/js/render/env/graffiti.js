@@ -1,26 +1,22 @@
-// Street art for any trail. Everything is drawn by hand on one canvas (bubble letters built from strokes, no fonts), so every mural in a world is one draw call.
+// Street art for flat walls, and the mountain's own pieces. Same alphabet (glyphs.js) and same weathered paint (tags.js) as every other trail. One canvas, so every mural in a world is one draw call.
 //   const G = graffiti(['goat', 'nobrakes']); G.quad('goat', bl, br, tr, tl); G.strip('nobrakes', (u, v) => [x, y, z], 12, 2); scene.add(G.build());
 // u runs left to right as you look at the wall, v runs bottom to top. To add a piece: one entry in ART, [width, height, draw(g, w, h, r)].
 import * as THREE from 'three';
 import { rng } from '../../shared/track.js';
+import { lay, run, drip as runDown } from './glyphs.js';
+import { paintMat } from './tags.js';
 
 const INK = '#140b1e', BONE = '#fff3d8', HOT = '#ff3d6e', TANG = '#ff8a1f', SUN = '#ffd72e', MINT = '#2ef2c0', SKY = '#39b6ff', VIO = '#8a4dff', BLOOD = '#d81e2c';
-// Letters as pen strokes in a 1 x 1 box, y down.
-const A = { A: '0,1 .5,0 1,1|.2,.64 .8,.64', B: '0,0 0,1 .7,1 1,.78 .7,.5 0,.5|0,0 .65,0 .9,.24 .65,.5', C: '1,.14 .7,0 .25,0 0,.3 0,.7 .25,1 .7,1 1,.86', D: '0,0 0,1 .6,1 1,.68 1,.32 .6,0 0,0', E: '1,0 0,0 0,1 1,1|0,.5 .75,.5', F: '1,0 0,0 0,1|0,.5 .75,.5', G: '1,.12 .7,0 .25,0 0,.3 0,.7 .25,1 .75,1 1,.8 1,.55 .6,.55', H: '0,0 0,1|1,0 1,1|0,.5 1,.5', I: '.5,0 .5,1', J: '.9,0 .9,.72 .65,1 .3,1 .05,.76', K: '0,0 0,1|.95,0 0,.55|.35,.4 1,1', L: '0,0 0,1 .95,1', M: '0,1 .08,0 .5,.6 .92,0 1,1', N: '0,1 0,0 1,1 1,0', O: '.3,0 0,.3 0,.7 .3,1 .7,1 1,.7 1,.3 .7,0 .3,0', P: '0,1 0,0 .7,0 1,.27 .7,.55 0,.55', Q: '.3,0 0,.3 0,.7 .3,1 .7,1 1,.7 1,.3 .7,0 .3,0|.62,.7 1.05,1.1', R: '0,1 0,0 .7,0 1,.26 .7,.52 0,.52|.45,.52 1,1', S: '.98,.14 .7,0 .25,0 .02,.24 .25,.46 .75,.54 .98,.76 .75,1 .25,1 0,.86', T: '0,0 1,0|.5,0 .5,1', U: '0,0 0,.7 .28,1 .72,1 1,.7 1,0', V: '0,0 .5,1 1,0', W: '0,0 .24,1 .5,.35 .76,1 1,0', X: '0,0 1,1|1,0 0,1', Y: '0,0 .5,.5 1,0|.5,.5 .5,1', Z: '0,0 1,0 0,1 1,1', '!': '.5,0 .5,.66|.5,.97 .5,1', '?': '.05,.2 .3,0 .75,0 .95,.24 .5,.55 .5,.68|.5,.97 .5,1', '.': '.5,.96 .5,1', '-': '.15,.52 .85,.52', "'": '.5,0 .42,.2', '^': '0,.42 .5,0 1,.42|.5,0 .5,1', 0: '.3,0 0,.3 0,.7 .3,1 .7,1 1,.7 1,.3 .7,0 .3,0', 1: '.2,.2 .55,0 .55,1', 3: '.05,.08 .7,0 .95,.24 .5,.47 .98,.74 .7,1 .02,.92', 7: '0,0 1,0 .4,1', 8: '.5,.47 .1,.24 .5,0 .9,.24 .5,.47 .02,.74 .5,1 .98,.74 .5,.47' };
-const THIN = { I: 0.45, '!': 0.45, '.': 0.4, "'": 0.4, 1: 0.7, ' ': 0.6 };
 const path = (g, pts, close) => { g.beginPath(); pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x, y)); if (close) g.closePath(); };
 const shape = (g, pts, fill, w = 0, line = INK) => { path(g, pts, true); if (w) { g.lineWidth = w * 2; g.strokeStyle = line; g.stroke(); } g.fillStyle = fill; g.fill(); };
 const disc = (g, x, y, r, fill, w = 0, sy = 1, line = INK) => { g.beginPath(); g.ellipse(x, y, r, r * sy, 0, 0, 7); if (w) { g.lineWidth = w * 2; g.strokeStyle = line; g.stroke(); } g.fillStyle = fill; g.fill(); };
 // A line of fat throw-up letters: halo, ink, a two-colour fill, a wet highlight, and paint running down off it.
-function throwup(g, text, x, y, w, h, [c1, c2], r, { halo = BONE, fat = 0.3, tilt = 0.09, drip = 1 } = {}) {
-  const n = [...text], adv = n.map((c) => THIN[c] || 1), gap = 0.36, sum = adv.reduce((a, b) => a + b + gap, -gap), cw = w / (sum + fat * 1.4), ch = h, L = []; let q = x + cw * fat * 0.7;
-  n.forEach((c, i) => { if (A[c]) L.push({ s: A[c].split('|').map((p) => p.split(' ').map((v) => v.split(',').map(Number))), x: q, y: y + (r() - 0.5) * ch * 0.1, a: (r() - 0.5) * tilt * 2, w: cw * adv[i], k: 0.94 + r() * 0.14 }); q += cw * (adv[i] + gap); });
-  const lw = Math.min(cw, ch * 0.8) * fat, each = (f) => L.forEach((l) => { g.save(); g.translate(l.x + l.w / 2, l.y + ch / 2); g.rotate(l.a); g.scale(l.k, l.k); f(l); g.restore(); }), draw = (l, ox = 0, oy = 0) => { for (const p of l.s) { g.beginPath(); p.forEach(([a, b], i) => g[i ? 'lineTo' : 'moveTo']((a - 0.5) * l.w + ox, (b - 0.5) * ch + oy)); g.stroke(); } };
-  g.lineCap = g.lineJoin = 'round'; if (halo) { g.strokeStyle = halo; g.lineWidth = lw * 2.35; each((l) => draw(l)); }
-  g.strokeStyle = INK; g.lineWidth = lw * 1.75; each((l) => { draw(l); draw(l, lw * 0.3, lw * 0.34); });
-  const G = g.createLinearGradient(0, -ch / 2, 0, ch / 2); G.addColorStop(0, c1); G.addColorStop(0.46, c1); G.addColorStop(0.54, c2); G.addColorStop(1, c2); g.strokeStyle = G; g.lineWidth = lw * 1.12; each((l) => draw(l));
-  g.strokeStyle = '#ffffff'; g.lineWidth = lw * 0.16; g.globalAlpha = 0.9; each((l) => { const p = l.s[0], a = p[0], b = p[1], X = (v) => (v[0] - 0.5) * l.w - lw * 0.24, Y = (v) => (v[1] - 0.5) * ch - lw * 0.24; g.beginPath(); g.moveTo(X(a), Y(a)); g.lineTo(X(a) + (X(b) - X(a)) * 0.55, Y(a) + (Y(b) - Y(a)) * 0.55); g.stroke(); }); g.globalAlpha = 1;
-  if (drip) for (const l of L) if (r() < 0.6) { const X = l.x + l.w * (0.15 + r() * 0.7), len = ch * (0.12 + r() * 0.26), Y = l.y + ch * 0.98; g.strokeStyle = c2; g.lineWidth = lw * 0.22; g.beginPath(); g.moveTo(X, Y); g.lineTo(X, Y + len); g.stroke(); disc(g, X, Y + len, lw * 0.17, c2); }
+function throwup(g, text, x, y, w, h, [c1, c2], r, { halo = BONE, fat = 2.3 } = {}) {
+  const L = lay(text, x + w * 0.02, y, w * 0.96, h, r, { gap: 2.7, bounce: 0.7, tilt: 0.09, tall: 2 }), k = L.k, st = L.st; g.save(); g.lineCap = g.lineJoin = 'round';
+  if (halo) { g.strokeStyle = halo; run(g, L, fat + 2.3); } g.strokeStyle = INK; for (let e = 4; e >= 0; e--) run(g, L, fat + 1.2, e * k * 0.18, e * k * 0.2);
+  const G = g.createLinearGradient(0, 0, 0, 10); G.addColorStop(0.46, c1); G.addColorStop(0.54, c2); g.strokeStyle = G; run(g, L, fat);
+  g.strokeStyle = '#ffffff'; g.setLineDash([2.6, 1, 0.5, 40]); run(g, L, 0.34, -k * 0.5, -k * 0.5); g.restore();
+  for (const l of L) if (r() < 0.6) { const q = l.m.transformPoint(new DOMPoint(l.wd * (0.15 + r() * 0.7), 10)); runDown(g, q.x, q.y, k * 10 * st * (0.12 + r() * 0.26), k * 0.5, c2); }
 }
 const splat = (g, x, y, R, c, r, n = 26) => { g.fillStyle = c; for (let i = 0; i < n; i++) { const a = r() * 6.28, d = R * r() ** 0.6, s = R * 0.09 * (1 - d / R / 1.2) * (0.4 + r()); g.beginPath(); g.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, Math.max(1, s), 0, 7); g.fill(); } };
 const cloud = (g, x, y, w, h, c, r) => { for (let i = 0; i < 26; i++) { const a = r() * 6.28, q = r() ** 0.5; g.globalAlpha = 0.85; disc(g, x + Math.cos(a) * w * q * 0.42, y + Math.sin(a) * h * q * 0.36, h * (0.13 + r() * 0.13), c); } g.globalAlpha = 1; };
@@ -55,7 +51,7 @@ export const ART = {
   yeehaw: [512, 256, (g, w, h, r) => { splat(g, w * 0.5, h * 0.5, w * 0.44, SKY, r); throwup(g, 'YEEHAW!', w * 0.05, h * 0.22, w * 0.9, h * 0.46, [HOT, VIO], r); }],
   regret: [512, 256, (g, w, h, r) => { throwup(g, '^ REGRETS ^', w * 0.04, h * 0.28, w * 0.92, h * 0.38, [BONE, SKY], r, { halo: BLOOD }); }],
   toolate: [512, 256, (g, w, h, r) => { throwup(g, 'BRAKE NOW', w * 0.05, h * 0.1, w * 0.9, h * 0.28, [SUN, TANG], r); throwup(g, 'TOO LATE', w * 0.12, h * 0.56, w * 0.8, h * 0.26, [HOT, BLOOD], r); }],
-  hat: [512, 256, (g, w, h, r) => { throwup(g, 'R.I.P.', w * 0.04, h * 0.1, w * 0.42, h * 0.3, [BONE, SKY], r); throwup(g, 'MY HAT', w * 0.05, h * 0.56, w * 0.58, h * 0.26, [MINT, SKY], r); const X = w * 0.76, Y = h * 0.44; shape(g, [[X - 76, Y + 24], [X + 76, Y + 24], [X + 50, Y + 42], [X - 50, Y + 42]], TANG, 7); shape(g, [[X - 36, Y + 26], [X - 28, Y - 44], [X, Y - 32], [X + 28, Y - 44], [X + 36, Y + 26]], TANG, 7); }],
+  hat: [512, 256, (g, w, h, r) => { throwup(g, 'R.I.P.', w * 0.04, h * 0.1, w * 0.42, h * 0.3, [BONE, SKY], r); throwup(g, 'MY HAT', w * 0.05, h * 0.56, w * 0.5, h * 0.26, [MINT, SKY], r); const X = w * 0.76, Y = h * 0.44; shape(g, [[X - 76, Y + 24], [X + 76, Y + 24], [X + 50, Y + 42], [X - 50, Y + 42]], TANG, 7); shape(g, [[X - 36, Y + 26], [X - 28, Y - 44], [X, Y - 32], [X + 28, Y - 44], [X + 36, Y + 26]], TANG, 7); }],
   bolt: [256, 256, (g, w, h, r) => { splat(g, w / 2, h / 2, w * 0.46, HOT, r); bolt(g, w / 2, h / 2, h * 0.4, SUN); }],
   skull: [256, 256, (g, w, h, r) => { splat(g, w / 2, h / 2, w * 0.48, MINT, r); skull(g, w / 2, h * 0.62, h * 0.3, r); }],
   moon: [256, 256, (g, w, h, r) => { splat(g, w / 2, h / 2, w * 0.48, VIO, r); moonface(g, w / 2, h / 2, h * 0.34, SUN, 1); }],
@@ -74,10 +70,8 @@ export function graffiti(ids = Object.keys(ART), { seed = 5, scale = 1 } = {}) {
     build() {
       const cv = document.createElement('canvas'); cv.width = W * scale; cv.height = H * scale; const g = cv.getContext('2d'), r = rng(seed); g.scale(scale, scale);
       for (const id in at) { const [ax, ay, aw, ah] = at[id]; g.save(); g.beginPath(); g.rect(ax, ay, aw, ah); g.clip(); g.translate(ax, ay); ART[id][2](g, aw, ah, r); g.restore(); }
-      g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 1500; i++) { g.globalAlpha = 0.25 + r() * 0.5; g.beginPath(); g.arc(r() * W, r() * H, 0.6 + r() * r() * 3.4, 0, 7); g.fill(); } // chipped by the weather
-      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); geo.setIndex(I); geo.computeVertexNormals();
-      const m = new THREE.MeshLambertMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.22, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), me = new THREE.Mesh(geo, m); me.name = 'graffiti'; me.receiveShadow = true; me.userData.dispose = () => { t.dispose(); m.dispose(); }; return me;
+      const m = paintMat(cv, 0.22), me = new THREE.Mesh(geo, m); me.name = 'graffiti'; me.receiveShadow = true; me.userData.dispose = () => { m.map.dispose(); m.dispose(); }; return me;
     },
   };
   return api;

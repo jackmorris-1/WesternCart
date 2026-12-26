@@ -1,4 +1,5 @@
-// Street art for every trail. One painted sheet per trail, cut into pieces and wrapped tight over whatever rock, wall or wagon it lands on.
+// Street art for the ten trails. One painted sheet per trail, cut into pieces and wrapped tight over whatever rock, wall or wagon it lands on (where: spots.js).
+// Letters come from glyphs.js and the weathered paint from paintMat, both shared with graffiti.js, which does flat walls and the mountain's own pieces.
 import * as THREE from 'three';
 import { rng } from '../../shared/track.js';
 import { piece, tag, plain, drip, fuzz, star, dropScratch } from './glyphs.js';
@@ -27,17 +28,18 @@ export const ART = {
 const S = 2048, CELL = {}; for (let i = 0; i < 4; i++) { CELL[`w${i}`] = [(i % 2) * 1024, (i >> 1) * 512, 1024, 512]; CELL[`f${i}`] = [i * 512, 1024, 512, 512]; CELL[`t${i}`] = [768 + (i % 2) * 640, 1536 + (i >> 1) * 256, 640, 256]; } for (let i = 0; i < 2; i++) CELL[`p${i}`] = [i * 384, 1536, 384, 512];
 export const ratio = (id) => CELL[id][2] / CELL[id][3];
 
-export function paintSheet(id, hi) {
-  const A = ART[id], cv = document.createElement('canvas'), k = hi ? 1 : 0.5; cv.width = cv.height = S * k; const g = cv.getContext('2d'), r = rng(id.length * 977 + id.charCodeAt(0) * 31); g.scale(k, k);
-  A.w.forEach(([words, pal, o], i) => { const [x, y, w, h] = CELL[`w${i}`], q = o.fig ? h * 0.74 : 0, left = o.flip ? 0 : q; piece(g, words, x + 6 + left, y + 6, w - 12 - q, h - 12, P[pal], r, { ...o, block: !!o.block }); if (o.fig) { const X = o.flip ? x + w - h * 0.95 : x + h * 0.06; fuzz(g, X + h * 0.44, y + h * 0.5, h * 0.42, P[pal].glow, r, 40, 0.7); figure(g, o.fig[0], X, y + h * 0.07, h * 0.86, f[o.fig[1]]); } });
-  A.f.forEach(([kind, pal], i) => { const [x, y, w, h] = CELL[`f${i}`], c = f[pal]; fuzz(g, x + w * 0.42, y + h * 0.5, w * 0.4, c[2], r, 60, 0.85); fuzz(g, x + w * 0.62, y + h * 0.42, w * 0.36, c[0], r, 60, 0.75); star(g, x + w / 2, y + h / 2, w * 0.47, '#fff8e4', 11, 0.62); star(g, x + w / 2, y + h / 2, w * 0.44, i % 2 ? c[2] : c[0], 11, 0.62); g.save(); g.globalAlpha = 0.5; g.fillStyle = '#160a14'; for (let a = 0; a < 17; a++) for (let b = 0; b < 17; b++) { const px = (a + (b % 2) / 2 - 8.2) * 24, py = (b - 8) * 24, d = Math.hypot(px, py) / (w * 0.4); if (d < 0.95 && d > 0.35) { g.beginPath(); g.arc(x + w / 2 + px, y + h / 2 + py, 8 * d * d, 0, 7); g.fill(); } } g.restore(); figure(g, kind, x + w * 0.12, y + h * 0.13, w * 0.76, c); for (let q = 0; q < 5; q++) drip(g, x + w * (0.25 + r() * 0.5), y + h * 0.84, h * (0.03 + r() * 0.1), 5 + r() * 4, r() < 0.5 ? '#160a14' : c[0]); });
-  A.p.forEach(([head, kind, foot, pal], i) => { // three sheets of the same poster, slapped on crooked with the edges torn
+// Paints one piece each time it is asked, so nobody waits for the lot.
+export function* paintSheet(id, hi, cv = document.createElement('canvas')) {
+  const A = ART[id], k = hi ? 1 : 0.5; cv.width = cv.height = S * k; const g = cv.getContext('2d'), r = rng(id.length * 977 + id.charCodeAt(0) * 31); g.scale(k, k);
+  for (const [i, [words, pal, o]] of A.w.entries()) { yield; const [x, y, w, h] = CELL[`w${i}`], q = o.fig ? h * 0.74 : 0, left = o.flip ? 0 : q; piece(g, words, x + 6 + left, y + 6, w - 12 - q, h - 12, P[pal], r, { ...o, block: !!o.block }); if (o.fig) { const X = o.flip ? x + w - h * 0.95 : x + h * 0.06; fuzz(g, X + h * 0.44, y + h * 0.5, h * 0.42, P[pal].glow, r, 40, 0.7); figure(g, o.fig[0], X, y + h * 0.07, h * 0.86, f[o.fig[1]]); } }
+  for (const [i, [kind, pal]] of A.f.entries()) { yield; const [x, y, w, h] = CELL[`f${i}`], c = f[pal]; fuzz(g, x + w * 0.42, y + h * 0.5, w * 0.4, c[2], r, 60, 0.85); fuzz(g, x + w * 0.62, y + h * 0.42, w * 0.36, c[0], r, 60, 0.75); star(g, x + w / 2, y + h / 2, w * 0.47, '#fff8e4', 11, 0.62); star(g, x + w / 2, y + h / 2, w * 0.44, i % 2 ? c[2] : c[0], 11, 0.62); g.save(); g.globalAlpha = 0.5; g.fillStyle = '#160a14'; for (let a = 0; a < 17; a++) for (let b = 0; b < 17; b++) { const px = (a + (b % 2) / 2 - 8.2) * 24, py = (b - 8) * 24, d = Math.hypot(px, py) / (w * 0.4); if (d < 0.95 && d > 0.35) { g.beginPath(); g.arc(x + w / 2 + px, y + h / 2 + py, 8 * d * d, 0, 7); g.fill(); } } g.restore(); figure(g, kind, x + w * 0.12, y + h * 0.13, w * 0.76, c); for (let q = 0; q < 5; q++) drip(g, x + w * (0.25 + r() * 0.5), y + h * 0.84, h * (0.03 + r() * 0.1), 5 + r() * 4, r() < 0.5 ? '#160a14' : c[0]); }
+  for (const [i, [head, kind, foot, pal]] of A.p.entries()) { yield; // three sheets of the same poster, slapped on crooked with the edges torn
     const [x, y, w, h] = CELL[`p${i}`], c = f[pal], W = w * 0.8, H = h * 0.86; for (const [dx, dy, a] of [[-0.03, 0.02, -0.07], [0.04, -0.015, 0.05], [0, 0, i ? 0.02 : -0.02]]) { g.save(); g.translate(x + w / 2 + dx * w, y + h / 2 + dy * h); g.rotate(a); g.fillStyle = 'rgba(20,8,16,.45)'; g.fillRect(-W / 2 + 6, -H / 2 + 7, W, H); g.beginPath(); for (let q = 0; q < 44; q++) { const t = q / 11, e = Math.floor(t), v = t - e, j = (r() - 0.5) * 9 - (r() < 0.12 ? 12 : 0), X = [v - 0.5, 0.5, 0.5 - v, -0.5][e] * W, Y = [-0.5, v - 0.5, 0.5, 0.5 - v][e] * H; g.lineTo(X * (1 + j / W), Y * (1 + j / H)); } g.closePath(); g.fillStyle = '#f4e4c0'; g.fill(); g.clip(); g.fillStyle = c[i ? 2 : 0]; g.fillRect(-W / 2, -H * 0.27, W, H * 0.56);
       if (a > 0.03 || a < -0.04) { g.restore(); continue; } g.fillStyle = '#fff4d8'; g.globalAlpha = 0.55; g.beginPath(); for (let q = 0; q < 18; q++) { const t = (q / 18) * 6.283; g.moveTo(0, 0); g.lineTo(Math.cos(t) * W, Math.sin(t) * W); g.lineTo(Math.cos(t + 0.17) * W, Math.sin(t + 0.17) * W); } g.save(); g.clip(); g.fillRect(-W / 2, -H * 0.27, W, H * 0.56); g.restore(); g.globalAlpha = 1; figure(g, kind, -W * 0.36, -H * 0.27, W * 0.72, c); plain(g, head, -W * 0.44, -H * 0.47, W * 0.88, H * 0.17, '#1c0d14', r, { t: 2.3 }); plain(g, foot, -W * 0.43, H * 0.34, W * 0.86, H * 0.11, '#1c0d14', r, { t: 2 });
-      g.strokeStyle = 'rgba(60,30,30,.28)'; g.lineWidth = 2; for (let q = 0; q < 5; q++) { g.beginPath(); g.moveTo(-W / 2, (r() - 0.5) * H); g.lineTo(W / 2, (r() - 0.5) * H); g.stroke(); } g.restore(); } });
-  A.t.forEach((word, i) => { const [x, y, w, h] = CELL[`t${i}`], cols = ['#fff6e0', '#ffd23a', '#1cc8b8', '#ff3f7a'], c = cols[(i + id.length) % 4]; if (word[0] !== '#') return tag(g, word, x, y, w, h, c, r, i % 2 === 0);
-    for (let q = 0; q < 6; q++) fuzz(g, x + w * (0.16 + q * 0.136), y + h * (0.36 + r() * 0.28), h * 0.33, c, r, 30, 0.5); g.save(); g.globalCompositeOperation = 'destination-out'; const L = plain(g, word.slice(1), x + w * 0.1, y + h * 0.28, w * 0.8, h * 0.46, '#000', r, { t: 2.2 }); g.restore(); plain(g, word.slice(1), x + w * 0.1, y + h * 0.28, w * 0.8, h * 0.46, '#1c0d18', r, { t: 2.1 }); g.save(); g.globalCompositeOperation = 'destination-out'; for (const l of L) { const o = l.m.transformPoint(new DOMPoint(l.wd * 0.5, 0)); g.fillRect(o.x - L.k * 0.28, o.y - L.k * 2, L.k * 0.56, L.k * 14); } g.restore(); });
-  dropScratch(); return cv;
+      g.strokeStyle = 'rgba(60,30,30,.28)'; g.lineWidth = 2; for (let q = 0; q < 5; q++) { g.beginPath(); g.moveTo(-W / 2, (r() - 0.5) * H); g.lineTo(W / 2, (r() - 0.5) * H); g.stroke(); } g.restore(); } }
+  for (const [i, word] of A.t.entries()) { yield; const [x, y, w, h] = CELL[`t${i}`], cols = ['#fff6e0', '#ffd23a', '#1cc8b8', '#ff3f7a'], c = cols[(i + id.length) % 4]; if (word[0] !== '#') { tag(g, word, x, y, w, h, c, r, i % 2 === 0); continue; }
+    for (let q = 0; q < 6; q++) fuzz(g, x + w * (0.16 + q * 0.136), y + h * (0.36 + r() * 0.28), h * 0.33, c, r, 30, 0.5); g.save(); g.globalCompositeOperation = 'destination-out'; const L = plain(g, word.slice(1), x + w * 0.1, y + h * 0.28, w * 0.8, h * 0.46, '#000', r, { t: 2.2 }); g.restore(); plain(g, word.slice(1), x + w * 0.1, y + h * 0.28, w * 0.8, h * 0.46, '#1c0d18', r, { t: 2.1 }); g.save(); g.globalCompositeOperation = 'destination-out'; for (const l of L) { const o = l.m.transformPoint(new DOMPoint(l.wd * 0.5, 0)); g.fillRect(o.x - L.k * 0.28, o.y - L.k * 2, L.k * 0.56, L.k * 14); } g.restore(); }
+  dropScratch();
 }
 
 // ---------- Finding a wall and wrapping paint round it ----------
@@ -66,17 +68,23 @@ export function wrap(out, W, hit, eye, id, w, { lean = 0, n: fixed = null, depth
   for (const [T, n] of keep) for (const q of T) { for (let i = 0; i < 3; i++) out.p.push(hit[i] + X[i] * q[0] + Y[i] * q[1] + N[i] * q[2] + n[i] * 0.07); out.n.push(...n); out.u.push(u0 + (q[0] / w + 0.5) * du, v0 + (q[1] / h + 0.5) * dv); }
   return cover;
 }
-// spots: [u, angle off the trail (degrees, + = right), height, picture, width, options]. faces: walls we built ourselves, whose place we already know.
-export function graffiti(track, th, hi, W, spots, faces) {
-  const out = { p: [], n: [], u: [] }, o = {}, miss = [];
-  for (const [u, a, y, id, w, op = {}] of spots) { track.at(u * track.length, o); const t = o.yaw - (a * Math.PI) / 180, d = norm([Math.sin(t), op.pitch || 0, Math.cos(t)]), s = op.d || 0, eye = [o.x - o.tz * s, o.y + y, o.z + o.tx * s], hit = W.ray(eye, d, op.max || 260), c = hit ? wrap(out, W, hit.p, eye, id, w, op) : -1; if (c < 0.62) miss.push([u, a, y, id, w, +c.toFixed(2), hit && Math.round(hit.t)]); }
-  for (const q of faces) { const c = wrap(out, W, q.p, [q.p[0] + q.n[0], q.p[1], q.p[2] + q.n[2]], q.id, q.w, { n: q.n, depth: 1.2, lean: q.lean }); if (c < 0.62) miss.push(['face', q.id, +c.toFixed(2)]); }
-  if (!out.p.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(out.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(out.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(out.u, 2));
-  const t = new THREE.CanvasTexture(paintSheet(track.def.id, hi)); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = hi ? 8 : 4;
-  const m = new THREE.MeshLambertMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: th.cave ? 0.42 : th.night ? 0.34 : 0.14 });
-  m.onBeforeCompile = (s) => { // weather it: paint is thin on the cracks and scuffed near the edges, like the rock underneath
+// Paint that has been out in the weather: thin on the cracks, scuffed near the edges, like the rock underneath.
+export function paintMat(canvas, glow, aniso = 8) {
+  const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso;
+  const m = new THREE.MeshLambertMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: glow });
+  m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTP = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vTP; float th1(vec3 p){ p = fract(p * vec3(.1031, .11369, .13787)); p += dot(p, p.yzx + 19.19); return fract((p.x + p.y) * p.z); }\nfloat tn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(th1(i), th1(i + vec3(1, 0, 0)), f.x), mix(th1(i + vec3(0, 1, 0)), th1(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(th1(i + vec3(0, 0, 1)), th1(i + vec3(1, 0, 1)), f.x), mix(th1(i + vec3(0, 1, 1)), th1(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`)
       .replace('#include <map_fragment>', '#include <map_fragment>\n{ float w = tn(vTP * .55) * .6 + tn(vTP * 2.6) * .4; diffuseColor.a *= .97 * smoothstep(.2, .32, w); diffuseColor.rgb *= .86 + .22 * step(.5, tn(vTP * vec3(1.6, .3, 1.6))); if (diffuseColor.a < .02) discard; }'); };
-  const me = new THREE.Mesh(g, m); me.name = 'tags'; me.renderOrder = 1; me.receiveShadow = true; me.matrixAutoUpdate = false; me.userData.miss = miss; me.userData.tex = t; return me;
+  return m;
+}
+// spots: [picture, width, x, y, z, normal x, normal z, lean]. One wall is wrapped or one piece painted each frame, then the lot appears together, so a trail never waits for its paint.
+export function graffiti(id, th, hi, meshes, spots) {
+  const cv = document.createElement('canvas'), m = paintMat(cv, th.cave ? 0.42 : th.night ? 0.34 : 0.14, hi ? 8 : 4), me = new THREE.Mesh(new THREE.BufferGeometry(), m), out = { p: [], n: [], u: [] }, miss = []; me.name = 'tags'; me.renderOrder = 1; me.receiveShadow = true; me.matrixAutoUpdate = false; me.visible = false; me.userData.miss = miss; cv.width = cv.height = 2;
+  const work = (function* () {
+    const W = walls(meshes); for (const [pic, w, x, y, z, nx, nz, lean = 0] of spots) { yield; const c = wrap(out, W, [x, y, z], [x + nx, y, z + nz], pic, w, { n: norm([nx, 0, nz]), lean }); if (c < 0.62) miss.push([pic, x, z, +c.toFixed(2)]); }
+    yield* paintSheet(id, hi, cv); yield; if (!out.p.length) return;
+    const g = me.geometry; g.setAttribute('position', new THREE.Float32BufferAttribute(out.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(out.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(out.u, 2)); g.computeBoundingSphere(); m.map.needsUpdate = true; me.visible = true;
+  })(); let done = false;
+  return { object: me, update() { if (!done) done = work.next().done; }, dispose() { done = true; m.map.dispose(); } };
 }
