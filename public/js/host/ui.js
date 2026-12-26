@@ -1,8 +1,8 @@
 // The big screen: menus, party lobby, the main loop, keyboard riders, split-screen layout, results.
-import { Session } from './session.js';
+import { Session, drawTour } from './session.js';
 import { Stage } from '../render/stage.js';
 import { Sound } from '../audio/sound.js';
-import { Hud, portrait, trackMap, clock, suffix, esc } from './hud.js';
+import { Hud, portrait, tint, trackMap, clock, suffix, esc } from './hud.js';
 import { icon } from '../shared/icons.js';
 import { TRACKS, trackById } from '../shared/tracks.js';
 import { Track } from '../shared/track.js';
@@ -17,25 +17,40 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('ddd.' 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 const session = new Session({ attract: false }), stage = new Stage($('#stage'), { quality: 'high' }), sound = new Sound(), hud = new Hud($('#hud'));
-const pick = { look: store.get('look', 0), track: store.get('track', TRACKS[0].id), level: store.get('level', 1) };
-const LEVELS = [['Easy', 'They amble'], ['Medium', 'They race'], ['Hard', 'They bite']];
+const pick = { look: store.get('look', 0), track: trackById(store.get('track', TRACKS[0].id)).id, level: store.get('level', 1), song: store.get('song', 'own'), mode: 'single', tour: null };
+const LEVELS = ['Easy', 'Medium', 'Hard'], ROUGH = ['Easy going', 'Fair', 'Rough'];
 const tracks = new Map(), trackOf = (id) => { if (!tracks.has(id)) tracks.set(id, new Track(trackById(id))); return tracks.get(id); };
 
 const locals = () => session.players.filter((p) => p.kind === 'keys').sort((a, b) => a.slot - b.slot);
 let screen = 'boot', party = false, attract = null, racing = false, hold = false, paused = false, busy = false, views = [], endTimer = 0;
 
 // ---------------------------------------------------------------- picture behind the menus
+// Choosing a trail must feel instant, but building one takes a moment. So a still of it goes up at once, and the living
+// scene takes over when you rest on it. Stills: css/trails/<id>.png, shot from /?still=<id>.
+const still = $('#still'), stills = new Map();
+function cover(id) {
+  still.dataset.id = id; still.className = 'on'; still.style.backgroundImage = '';
+  if (!stills.has(id)) stills.set(id, new Promise((ok) => { const i = new Image(), u = `/css/trails/${id}.png`; i.onload = () => ok(u); i.onerror = () => ok(''); i.src = u; }));
+  stills.get(id).then((u) => { if (u && still.dataset.id === id) still.style.backgroundImage = `url(${u})`; });
+}
+const uncover = () => { still.className = ''; };
 async function showAttract(id) {
-  if (attract?.id === id && !attract.stale) return; const my = attract = { id }; const def = trackById(id);
+  if (attract?.id === id && !attract.stale) { if (attract.world) uncover(); return; } const my = attract = { id }; const def = trackById(id); cover(id); await frames(3); if (attract !== my || racing) return;
   const riders = RIDERS.map((r, look) => ({ name: r.name, look }));
   const world = new World(def, riders.map(() => ({ bot: true })), { level: 1, laps: 99, seed: (Math.random() * 1e6) | 0, count: 0.01 });
   for (let i = 0; i < 60 * 9; i++) { world.step([]); world.events.length = 0; }
-  body.classList.add('loading'); await frames(2); if (attract !== my || racing) return;
+  await frames(2); if (attract !== my || racing) return;
   await stage.load(def, riders); if (attract !== my) return;
   for (const h of stage.horses || []) h.tag.material.visible = false; // name labels would show through the logo
-  stage.setViews([{ director: true, x: 0, y: 0, w: 1, h: 1 }]); Object.assign(my, { world, poses: new Poses(8), acc: 0 }); my.poses.capture(world); body.classList.remove('loading');
+  stage.setViews([{ director: true, x: 0, y: 0, w: 1, h: 1 }]); Object.assign(my, { world, poses: new Poses(8), acc: 0 }); my.poses.capture(world); await frames(4); if (attract === my) uncover();
 }
-let previewTimer; const preview = (id) => { clearTimeout(previewTimer); previewTimer = setTimeout(() => { if (!racing) showAttract(id); }, 220); };
+let previewTimer; const preview = (id) => { clearTimeout(previewTimer); if (attract?.id === id && attract.world) return uncover(); if (attract) attract = { id: '', stale: true }; cover(id); previewTimer = setTimeout(() => { if (!racing) showAttract(id); }, 650); };
+
+// ---------------------------------------------------------------- songs. Each trail has its own; you may overrule it.
+const songs = () => { const l = sound.songs; return (Array.isArray(l) ? l : l instanceof Map ? [...l].map(([id, v]) => ({ id, ...(typeof v === 'string' ? { name: v } : v) })) : l ? Object.entries(l).map(([id, v]) => ({ id, ...(typeof v === 'string' ? { name: v } : v) })) : []).map((s) => (typeof s === 'string' ? { id: s, name: s } : { ...s, name: s.name || s.title || s.id })); };
+const songId = (track, want) => (want && want !== 'own' && songs().some((s) => s.id === want) ? want : track), songName = (id) => songs().find((s) => s.id === id)?.name || '';
+let songTimer; function hearTrail() { clearTimeout(songTimer); if (!sound.preview || screen !== 'trails') return; songTimer = setTimeout(() => { const p = plan(); if (screen === 'trails' && !racing) { if (p.mode === 'single' || p.song !== 'own') sound.preview(songId(p.track, p.song)); } }, 700); }
+const best = () => store.get('best', {});
 
 // ---------------------------------------------------------------- main loop
 let last = performance.now();
@@ -52,7 +67,7 @@ function loop(now) {
   }
 }
 let lastPoses = null, song = '';
-const play = (name) => { song = name; sound.music(name); };
+const play = (name) => { song = name; clearTimeout(songTimer); sound.music(name, racing || name === 'race' || name === 'final' ? songId(session.trackDef?.id, session.settings.song) : undefined); };
 const frameArg = { riders: [], hazards: [] };
 function hear(w, poses, events) {
   if (song === 'race' && events.some((e) => e.type === 'lap' && e.last && (!views[0]?.director ? views.some((v) => v.racer === e.i) : true))) play('final');
@@ -60,7 +75,7 @@ function hear(w, poses, events) {
   const near = (x, z) => { let d = 1e9; for (const i of listen) { const p = poses[i]; d = Math.min(d, Math.hypot(p.x - x, p.z - z)); } return d; }, fall = (d) => Math.max(0, 1 - d / 70) ** 2;
   for (const e of events) sound.event(e, e.i === undefined || e.i < 0 ? (e.x === undefined ? 1 : fall(near(e.x, e.z))) : listen.includes(e.i) || listen.includes(e.to) ? own : 0.45 * fall(near(poses[e.i].x, poses[e.i].z)));
   if (paused || hold) return;
-  frameArg.riders = w.racers.map((r, i) => { const o = w.track, k = o.kind[r.idx % o.N]; return { speed: r.speed, gain: listen.includes(i) ? own / Math.sqrt(listen.length) : 0.45 * fall(near(poses[i].x, poses[i].z)), surface: k >= 2 ? 'wood' : Math.abs(r.d) > o.hw[r.idx % o.N] + 0.3 ? 'scrub' : 'dirt', drift: r.drift, level: r.charge >= 2 ? 3 : r.charge >= 1.15 ? 2 : r.charge >= 0.5 ? 1 : 0, boost: r.boostT > 0, star: r.starT > 0, train: r.trainT > 0, air: r.air > 0 }; });
+  frameArg.riders = w.racers.map((r, i) => { const o = w.track.paths?.[r.path || 0] || w.track, i0 = (r.idx || 0) % o.N, k = o.kind[i0], sf = o.surf?.[i0]; return { surf: sf, speed: r.speed, gain: listen.includes(i) ? own / Math.sqrt(listen.length) : 0.45 * fall(near(poses[i].x, poses[i].z)), surface: k >= 2 || sf === 4 ? 'wood' : Math.abs(r.d) > o.hw[i0] + 0.3 ? 'scrub' : 'dirt', drift: r.drift, level: r.charge >= 2 ? 3 : r.charge >= 1.15 ? 2 : r.charge >= 0.5 ? 1 : 0, boost: r.boostT > 0, star: r.starT > 0, train: r.trainT > 0, air: r.air > 0 }; });
   frameArg.hazards = []; for (const h of w.track.hazards) for (const p of w.track.hazardParts(h, w.time)) frameArg.hazards.push({ type: h.type, gain: fall(near(p.x, p.z) * 0.6), warn: p.warn, running: p.running });
   sound.frame(frameArg);
 }
@@ -85,6 +100,7 @@ addEventListener('keydown', (e) => {
   if (e.target.matches?.('input')) { if (e.code === 'Enter') { e.preventDefault(); $('[data-main]:not(:disabled)', ui)?.focus(); } return; }
   if (e.code === 'Escape') { const b = $('[data-back]', ui); if (b) { e.preventDefault(); b.click(); } return; }
   if (e.code === 'KeyM') return toggleMute();
+  if (screen === 'howto') { const id = howKey(e.code); if (id) { e.preventDefault(); $$(`[data-try="${id}"]`, ui).forEach((n) => n.classList.add('ok')); return; } }
   if (e.code === 'Enter' && !ui.contains(document.activeElement)) { const m = $('[data-main]:not(:disabled)', ui); if (m) { e.preventDefault(); m.click(); } return; }
   if (e.code.startsWith('Arrow')) { e.preventDefault(); move(e.code.slice(5)); }
 });
@@ -92,42 +108,71 @@ function move(dir) { // arrow keys go to the nearest thing in that direction
   const all = $$('button:not(:disabled),a[href],input', ui).filter((b) => b.offsetParent), cur = document.activeElement; if (!all.includes(cur)) return ($('[data-main]:not(:disabled)', ui) || all[0])?.focus();
   const a = cur.getBoundingClientRect(), cx = a.left + a.width / 2, cy = a.top + a.height / 2; let best = null, bs = 1e9;
   for (const b of all) { if (b === cur) continue; const r = b.getBoundingClientRect(), dx = r.left + r.width / 2 - cx, dy = r.top + r.height / 2 - cy, along = { Left: -dx, Right: dx, Up: -dy, Down: dy }[dir], off = Math.abs(dir === 'Left' || dir === 'Right' ? dy : dx); if (along < 8) continue; const s = along + off * 2.2; if (s < bs) { bs = s; best = b; } }
-  if (best) { best.focus(); if (best.getAttribute('role') === 'radio' && best.parentNode === cur.parentNode) best.click(); }
+  if (best) { best.focus({ preventScroll: false }); if (best.getAttribute('role') === 'radio' && best.parentNode === cur.parentNode) best.click(); }
 }
 
 // ---------------------------------------------------------------- shared bits of markup
 const kbd = (k) => `<kbd>${esc(k)}</kbd>`;
-const trackCards = () => `<div class="tracks" role="radiogroup" aria-label="Trail">${TRACKS.map((t) => { const m = trackMap(trackOf(t.id)); return `<button role="radio" class="track t-${t.theme}" data-track="${t.id}"><span class="tm" style="aspect-ratio:${m.w}/${m.h}">${m.svg}</span><span class="tn"><b>${esc(t.name)}</b><small>${esc(t.blurb)}</small></span></button>`; }).join('')}</div>`;
-const levelPick = () => `<div class="seg" role="radiogroup" aria-label="Rivals">${LEVELS.map(([n], i) => `<button role="radio" data-level="${i}">${n}</button>`).join('')}</div>`;
+const levelPick = () => `<div class="seg" role="radiogroup" aria-label="Rivals">${LEVELS.map((n, i) => `<button role="radio" data-level="${i}">${n}</button>`).join('')}</div>`;
 const mark = (sel, on) => $$(sel, ui).forEach((b) => b.setAttribute('aria-checked', on(b)));
 const plan = () => (party ? session.settings : pick);
-function setTrack(id) { pick.track = id; store.set('track', id); if (party) session.set({ track: id }); preview(id); refresh(); }
+function choose(o) { // { track } or { mode }
+  if (o.track) { pick.track = o.track; pick.mode = 'single'; store.set('track', o.track); preview(o.track); } if (o.mode) { pick.mode = o.mode; if (o.mode === 'tour') pick.tour = o.tour || drawTour(); }
+  if (party) session.set(o.track ? { track: o.track } : { mode: o.mode, tour: pick.tour }); refresh(); hearTrail();
+}
 function setLevel(l) { pick.level = l; store.set('level', l); if (party) session.set({ level: l }); refresh(); }
-function show(name, html, focus = '[data-main]') { screen = name; body.dataset.screen = name; ui.innerHTML = html; refresh(); if (focus) $(focus, ui)?.focus({ preventScroll: true }); if (!calm.matches) $$('[data-in]', ui).forEach((n, i) => n.animate([{ opacity: 0, transform: n.dataset.in === 'left' ? 'translateX(-7%)' : 'translateY(5%)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: i * 45, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' })); }
+function setSong(step) { const ids = ['own', ...songs().map((s) => s.id)], i = Math.max(0, ids.indexOf(plan().song)); pick.song = ids[(i + step + ids.length) % ids.length]; store.set('song', pick.song); if (party) session.set({ song: pick.song }); refresh(); hearTrail(); }
+function show(name, html, focus = '[data-main]') { screen = name; body.dataset.screen = name; ui.innerHTML = html; refresh(); if (focus) $(focus, ui)?.focus({ preventScroll: true }); if (!calm.matches) $$('[data-in]', ui).forEach((n, i) => n.animate([{ opacity: 0, transform: n.dataset.in === 'left' ? 'translateX(-28px)' : 'translateY(18px)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: i * 40, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' })); }
+const back = (to, label = 'Back') => `<button class="back" data-back="${to}">${icon('back')}<span>${label}</span></button>`;
+
+// How hard a trail rides: WORLD's own rating if the trail has one, else how much of it is tight bends and hazards.
+const rough = new Map(); function roughness(id) {
+  if (rough.has(id)) return rough.get(id); const d = trackById(id).difficulty; let v = 1;
+  if (typeof d === 'number') v = Math.max(0, Math.min(2, Math.round(d) - 1)); else if (typeof d === 'string') v = /easy|gentle/i.test(d) ? 0 : /hard|rough|expert/i.test(d) ? 2 : 1;
+  else { const T = trackOf(id); let n = 0; for (let i = 0; i < T.N; i++) if (Math.abs(T.curv[i]) > 0.0125) n++; const q = n / T.N + (T.hazards?.length || 0) * 0.05; v = q > 0.275 ? 2 : q > 0.15 ? 1 : 0; }
+  rough.set(id, v); return v;
+}
 
 // ---------------------------------------------------------------- screens
 function title() {
-  party = false; racing = false; hold = paused = false; hud.clear(); views = []; play('menu'); if (session.phase !== 'title') session.quit(); if (attract) attract.stale = attract.stale || !attract.world; showAttract(pick.track);
-  show('title', `<div class="title"><h1 data-in="left"><span>Dust Devil</span><strong>Derby</strong></h1><nav data-in>
-<button class="btn red big" data-main data-go="solo">Ride solo</button><button class="btn gold big" data-go="party">Host a party</button><a class="btn line" href="/join">Join on this device</a></nav></div>`);
+  party = false; racing = false; hold = paused = false; hud.clear(); views = []; play('menu'); if (session.phase !== 'title') session.quit(); clearTimeout(previewTimer); if (attract) attract.stale = attract.stale || !attract.world; showAttract(pick.track);
+  show('title', `<div class="title"><h1 data-in="left"><span>Dust Devil</span><strong>Derby</strong></h1><nav class="menu" data-in>
+<button data-main data-go="solo"><b>Ride solo</b><small>On this keyboard, against seven rivals</small></button><button data-go="party"><b>Host a party</b><small>Everyone’s phone becomes their reins</small></button><a href="/join"><b>Join a party</b><small>Ride from this device</small></a><button data-go="help"><b>How to ride</b><small>Ten seconds, four things</small></button></nav></div>`);
 }
-function solo() {
-  party = false; show('solo', `<div class="solo"><section class="hero" data-in="left"><button class="back" data-back>${icon('back')} Back</button><div class="bust"></div><h2></h2></section>
-<section class="setup" data-in><h3>Rider</h3><div class="looks" role="radiogroup" aria-label="Rider">${RIDERS.map((r, i) => `<button role="radio" data-look="${i}" aria-label="${esc(r.name)}" style="--c:${r.color}">${portrait(i)}</button>`).join('')}</div>
-<h3>Trail</h3>${trackCards()}<h3>Rivals</h3><div class="row">${levelPick()}<button class="btn red big" data-main data-go="ride">Ride out</button></div></section></div>`);
+function rider() {
+  party = false; pick.mode = 'single'; show('rider', `<div class="pickrider"><section class="hero" data-in="left"><div class="bust"></div><h2></h2></section>
+<section class="setup" data-in>${back('title')}<h2>Who’s riding?</h2><div class="looks" role="radiogroup" aria-label="Rider">${RIDERS.map((r, i) => `<button role="radio" data-look="${i}" aria-label="${esc(r.name)}" style="--c:${tint(i)}">${portrait(i)}</button>`).join('')}</div>
+<button class="btn blood big" data-main data-go="trails">Pick a trail</button></section></div>`, `[data-look="${pick.look}"]`);
+}
+function trails() {
+  if (!racing) preview(plan().track);
+  show('trails', `<div class="trails"><section class="list" data-in="left">${back(party ? 'lobby' : 'rider')}<h2>Pick a trail</h2>
+<div class="names" role="radiogroup" aria-label="Trail">${TRACKS.map((t) => `<button role="radio" data-track="${esc(t.id)}">${esc(t.name)}</button>`).join('')}<button role="radio" class="odd" data-mode="random">Random trail</button><button role="radio" class="odd" data-mode="tour">Tour of four</button></div></section>
+<section class="about" data-in><div class="sheetmap"></div><div class="words"><h1></h1><p class="blurb"></p><dl></dl></div>
+<div class="bar"><div class="field"><h3>Rivals</h3>${levelPick()}</div><div class="field songs"><h3>Song</h3><div class="step"><button data-song="-1" aria-label="Previous song">${icon('back')}</button><b></b><button data-song="1" aria-label="Next song">${icon('back')}</button></div></div><button class="btn blood big" data-main data-go="${party ? 'picked' : 'ride'}">${party ? 'Take this trail' : 'Ride out'}</button></div></section></div>`, '.names [aria-checked=true]'); hearTrail();
+}
+function drawTrail() {
+  const p = plan(), box = $('.about', ui); if (!box) return; const key = [p.mode, p.track, p.song, (p.tour || []).join(), songs().length].join('|'); if (box.dataset.v === key) return; box.dataset.v = key;
+  const t = trackById(p.track), one = p.mode === 'single', b = best()[t.id], m = one && trackMap(trackOf(t.id)), own = songName(t.id);
+  $('h1', box).textContent = one ? t.name : p.mode === 'random' ? 'Random trail' : 'Tour of four'; $('.blurb', box).textContent = one ? t.blurb || '' : p.mode === 'random' ? 'You’ll know it when you see it.' : 'Four trails, one after another. Points add up, and the most points wins.';
+  $('dl', box).innerHTML = one ? `<div><dt>Going</dt><dd class="r${roughness(t.id)}"><i></i><i></i><i></i>${ROUGH[roughness(t.id)]}</dd></div><div><dt>Best time</dt><dd>${b ? `${clock(b.t)}, ${esc(b.name)}` : 'Nobody yet'}</dd></div>${own ? `<div><dt>Song</dt><dd>${esc(own)}</dd></div>` : ''}` : '';
+  const map = $('.sheetmap', box); map.hidden = p.mode === 'random'; map.className = `sheetmap${one ? '' : ' tour'}`;
+  map.innerHTML = one ? `<div class="m" style="aspect-ratio:${m.w}/${m.h}">${m.svg}</div>${m.routes.length || m.cuts.length ? `<ul>${m.routes.length ? '<li class="way">Other way round</li>' : ''}${m.cuts.length ? '<li class="cut">Shortcut</li>' : ''}</ul>` : ''}` : p.mode === 'tour' ? `<ol>${(p.tour || []).map((id) => `<li>${esc(trackById(id).name)}</li>`).join('')}</ol><button data-mode="tour" data-deal>Deal four more</button>` : '';
+  $('.songs', box).hidden = !songs().length; $('.songs b', box).textContent = p.song === 'own' || !songName(p.song) ? 'Trail’s own song' : songName(p.song);
+  const on = $('.names [aria-checked=true]', ui); if (on) { const l = on.parentNode, a = on.offsetTop, h = on.offsetHeight; if (a < l.scrollTop + h) l.scrollTop = a - h; else if (a + h * 2 > l.scrollTop + l.clientHeight) l.scrollTop = a + h * 2 - l.clientHeight; }
 }
 function lobby() {
-  party = true; screen = 'lobby'; show('lobby', `<div class="lobby"><section class="join" data-in="left"><button class="back" data-back>${icon('back')} Leave</button>
-<h2>Scan to ride</h2><div class="qr" role="img" aria-label="QR code to join"></div><p class="or">or open <b class="url"></b> and enter</p><div class="code"></div><p class="wifi">${icon('wifi')}<span></span></p></section>
-<section class="crew" data-in><div class="riders"></div><div class="opts"><div><h3>Trail</h3>${trackCards()}</div>
-<div class="row"><div><h3>Rivals</h3>${levelPick()}</div><div><h3>Horses in the race</h3><div class="step"><button data-step="-1" aria-label="Fewer horses">−</button><b></b><button data-step="1" aria-label="More horses">+</button></div></div>
-<button class="btn red big start" data-main data-go="start"><span>Start race</span><small></small></button></div></div></section></div>`); drawCode();
+  party = true; screen = 'lobby'; preview(session.settings.track); show('lobby', `<div class="lobby"><section class="join" data-in="left">${back('title', 'Close the room')}
+<div class="poster"><h2>Scan to ride</h2><div class="qr" role="img" aria-label="QR code to join"></div><p class="or">or open <b class="url"></b><br>and type</p><div class="code"></div></div><p class="wifi">${icon('wifi')}<span></span></p></section>
+<section class="crew" data-in><div class="riders"></div>
+<div class="bar"><button class="trailcard" data-go="trails"><span class="m"></span><span><b></b><small>Change trail</small></span></button><div class="field"><h3>Rivals</h3>${levelPick()}</div><div class="field"><h3>Horses</h3><div class="step"><button data-step="-1" aria-label="Fewer horses">−</button><b></b><button data-step="1" aria-label="More horses">+</button></div></div>
+<button class="btn blood big start" data-main data-go="start"><span>Start the race</span><small></small></button></div></section></div>`); drawCode();
 }
 let qrFor = ''; function drawCode() {
   const box = $('.qr', ui); if (!box) return; const j = session.join || {}, code = session.code || '';
   const c = $('.code', ui); if (c.dataset.v !== code) { c.dataset.v = code; c.innerHTML = [...(code || '····')].map((l) => `<b>${esc(l)}</b>`).join(''); }
-  if (j.url && (box.dataset.v !== j.url)) { box.dataset.v = j.url; const q = qrcode(0, 'M'); q.addData(j.url); q.make(); const n = q.getModuleCount(); let d = ''; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`; box.innerHTML = `<svg viewBox="-2 -2 ${n + 4} ${n + 4}" shape-rendering="crispEdges"><path d="${d}" fill="#1c0f22"/></svg>`; }
-  const text = (j.text || j.url || '').replace(/^https?:\/\//, ''); $('.url', ui).textContent = text; $('.wifi span', ui).textContent = /^(\d+\.){3}\d+/.test(text) ? 'Phones need to be on the same Wi-Fi as this screen' : 'Works from any network';
+  if (j.url && (box.dataset.v !== j.url)) { box.dataset.v = j.url; const q = qrcode(0, 'M'); q.addData(j.url); q.make(); const n = q.getModuleCount(); let d = ''; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`; box.innerHTML = `<svg viewBox="-3 -3 ${n + 6} ${n + 6}" shape-rendering="crispEdges"><path d="${d}" fill="#0f0a07"/></svg>`; }
+  const text = (j.text || j.url || '').replace(/^https?:\/\//, ''); $('.url', ui).textContent = text; $('.wifi span', ui).textContent = /^(\d+\.){3}\d+/.test(text) ? 'Phones need the same Wi-Fi as this screen' : 'Works from any network';
 }
 const bars = (p) => { const n = !p.connected ? 0 : !p.rtt ? 2 : p.rtt < 35 ? 3 : p.rtt < 90 ? 2 : 1; return `<i class="bars b${n}"><u></u><u></u><u></u></i>`; };
 const cards = new Map();
@@ -139,35 +184,34 @@ function drawRiders() {
   want.forEach((w, n) => {
     seen.add(w.key); let c = cards.get(w.key); if (!c) { c = document.createElement('div'); cards.set(w.key, c); if (w.p) { c.dataset.fresh = 1; } }
     let html, cls;
-    if (w.p) { const p = w.p, r = RIDERS[p.look] || RIDERS[0]; cls = `rider${p.connected === false ? ' away' : ''}${p.ready ? ' ready' : ''}`; c.style.setProperty('--c', r.color);
-      const sub = p.kind === 'keys' ? `${icon('keyboard')}${keysN > 1 && p === locals()[1] ? 'Arrow keys, / and .' : keysN > 1 ? 'WASD, Space and E' : 'Keyboard'}` : p.connected === false ? 'Phone dropped, hang on' : `${bars(p)}${p.rtt ? `${Math.round(p.rtt)} ms` : 'Connecting'}${p.view ? ', on their phone' : ''}`;
-      html = `<div class="face">${portrait(p.look)}</div><div class="who"><b>${esc(p.name)}</b><span>${sub}</span></div>${p.kind === 'keys' ? `<div class="acts"><button data-next="${esc(p.id)}">Change rider</button><button data-drop="${n}" data-id="${esc(p.id)}">Remove</button></div>` : `<div class="acts">${p.ready ? '<em>Ready</em>' : p.connected === false ? '<i></i>' : '<span>Getting ready</span>'}<button data-kick="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">Remove</button></div>`}`; }
+    if (w.p) { const p = w.p; cls = `rider${p.connected === false ? ' away' : ''}${p.ready ? ' ready' : ''}`; c.style.setProperty('--c', tint(p.look));
+      const sub = p.kind === 'keys' ? `${icon('keyboard')} ${keysN > 1 && p === locals()[1] ? 'Arrows, / and .' : keysN > 1 ? 'A D W, Space, E' : 'This keyboard'}` : p.connected === false ? 'Phone dropped, hang on' : p.rtt ? `${bars(p)}${p.rtt < 35 ? 'Strong signal' : p.rtt < 90 ? 'Fair signal' : 'Weak signal'}` : `${bars(p)}Connecting`;
+      html = `<div class="face">${portrait(p.look)}</div><div class="who"><b>${esc(p.name)}</b><span>${sub}</span></div>${p.kind === 'keys' ? `<div class="acts"><button data-next="${esc(p.id)}">Change</button><button data-drop="${n}" data-id="${esc(p.id)}">Remove</button></div>` : `<div class="acts">${p.ready ? '<em>Ready</em>' : p.connected === false ? '<i></i>' : '<span>Not ready</span>'}<button data-kick="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">Remove</button></div>`}`; }
     else if (w.add) { cls = 'rider add'; html = `<button data-add>${icon('keyboard')}<b>Ride on this keyboard</b></button>`; }
-    else { cls = `rider empty${w.bot ? '' : ' off'}`; html = `<span>${w.bot ? 'Bot rides here' : 'Empty'}</span>`; }
+    else { cls = `rider empty${w.bot ? '' : ' off'}`; html = `<span>${w.bot ? 'Rival' : 'Empty'}</span>`; }
     if (c.className !== cls) c.className = cls; if (c._h !== html) { c._h = html; const f = c.contains(document.activeElement); c.innerHTML = html; if (f) $('button', c)?.focus(); } if (box.children[n] !== c) box.insertBefore(c, box.children[n] || null);
-    if (c.dataset.fresh) { delete c.dataset.fresh; if (screen === 'lobby') { if (!calm.matches) c.animate([{ transform: 'scale(.7) rotate(-5deg)', opacity: 0 }, { transform: 'scale(1.05) rotate(1deg)', opacity: 1, offset: 0.55 }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.16,1,.3,1)' }); } }
+    if (c.dataset.fresh) { delete c.dataset.fresh; if (screen === 'lobby') { if (!calm.matches) c.animate([{ transform: 'translateY(-14px) rotate(-2deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(.16,1,.3,1)' }); } }
   });
   for (const [k, c] of cards) if (!seen.has(k)) { c.remove(); cards.delete(k); }
-  const phones = ps.filter((p) => p.kind === 'phone' && p.connected !== false), slow = phones.filter((p) => !p.ready).length, s = $('.start', ui); s.disabled = !ps.length; $('span', s).textContent = ps.length ? 'Start race' : 'Waiting for riders'; $('small', s).textContent = slow ? `${slow} still getting ready` : ''; $('small', s).hidden = !slow;
-  $('.step b', ui).textContent = total; $('[data-step="-1"]', ui).disabled = total <= Math.max(2, ps.length); $('[data-step="1"]', ui).disabled = total >= 8;
+  const phones = ps.filter((p) => p.kind === 'phone' && p.connected !== false), slow = phones.filter((p) => !p.ready).length, s = $('.start', ui); s.disabled = !ps.length; $('span', s).textContent = ps.length ? 'Start the race' : 'Waiting for riders'; $('small', s).textContent = slow ? `${slow} not ready yet` : ''; $('small', s).hidden = !slow;
+  $('.field .step b', ui).textContent = total; $('[data-step="-1"]', ui).disabled = total <= Math.max(2, ps.length); $('[data-step="1"]', ui).disabled = total >= 8;
+  const g = session.settings, tc = $('.trailcard', ui), key = `${g.mode}|${g.track}`; if (tc.dataset.v !== key) { tc.dataset.v = key; const one = g.mode === 'single', m = one && trackMap(trackOf(g.track)); $('.m', tc).innerHTML = one ? m.svg : icon('horse'); $('b', tc).textContent = one ? trackById(g.track).name : g.mode === 'random' ? 'Random trail' : 'Tour of four'; }
 }
 function refresh() {
-  const s = plan(); mark('[data-track]', (b) => b.dataset.track === s.track); mark('[data-level]', (b) => +b.dataset.level === s.level); mark('[data-look]', (b) => +b.dataset.look === pick.look);
-  const h = $('.hero', ui); if (h) { h.style.setProperty('--c', RIDERS[pick.look].color); if (h.dataset.v !== String(pick.look)) { h.dataset.v = pick.look; const b = $('.bust', h); b.innerHTML = portrait(pick.look); $('h2', h).textContent = RIDERS[pick.look].name; if (!calm.matches) b.animate([{ transform: 'translateY(8%) rotate(-3deg)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.16,1,.3,1)' }); } }
-  if (screen === 'lobby') { drawCode(); drawRiders(); }
+  const s = plan(); mark('[data-track]', (b) => s.mode === 'single' && b.dataset.track === s.track); mark('[data-mode]', (b) => b.dataset.mode === s.mode); mark('[data-level]', (b) => +b.dataset.level === s.level); mark('[data-look]', (b) => +b.dataset.look === pick.look);
+  const h = $('.hero', ui); if (h) { h.style.setProperty('--c', tint(pick.look)); if (h.dataset.v !== String(pick.look)) { h.dataset.v = pick.look; const b = $('.bust', h); b.innerHTML = portrait(pick.look); $('h2', h).textContent = RIDERS[pick.look].name; if (!calm.matches) b.animate([{ transform: 'translateY(5%)' }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.16,1,.3,1)' }); } }
+  if (screen === 'lobby') { drawCode(); drawRiders(); } if (screen === 'trails') drawTrail();
 }
-const howRows = (k) => `<li><p>${k.steer.map(kbd).join('')}</p><b>Steer</b><span>Your horse gallops by itself.</span></li>
-<li><p>${kbd(k.spur)}</p><b>Slide</b><span>Hold it through a corner, then let go for a burst. Hug the inside to charge faster.</span></li>
-<li><p>${kbd(k.spur)}</p><b>Jump</b><span>Tap it before barrels and logs for a burst. Tap again in the air for a trick.</span></li>
-<li><p>${kbd(k.kick)}</p><b>Kick</b><span>Heels in for a surge. You have three, and they come back.</span></li>
-<li><p>${kbd(k.item)}</p><b>Use your item</b><span>Tap to throw. Hold to keep it behind you as a shield.</span></li>`;
-function howto() {
-  hold = true; hud.root.hidden = true; const ks = keysFor().slice(0, locals().length);
-  show('howto', `<div class="card how" role="dialog" aria-label="How to ride" data-in><h2>How to ride</h2>${ks.map((k, i) => `<ul class="${ks.length > 1 ? 'pair' : ''}">${ks.length > 1 ? `<h3>${esc(locals()[i].name)}</h3>` : ''}${howRows(k.label)}</ul>`).join('')}<p class="tip">Hold ${kbd(ks[0].label.spur)} as the countdown shows 1 for a flying start.</p><button class="btn red big" data-main data-go="saddle">Saddle up</button></div>`);
+// Four pictures, four keys, a handful of words. Pressing a key marks it off, so nobody leaves unsure.
+const howCard = (k) => [['steer', k.steer, 'tilt', 'Steer', 'Your horse runs by itself'], ['kick', [k.kick], 'spur', 'Kick', 'Go faster. You have three, and they come back'], ['spur', [k.spur], 'hop', 'Jump and slide', 'Tap to jump logs and barrels. Hold in a bend to slide, then let go for a burst'], ['item', [k.item], 'dynamite', 'Use your item', 'Ride through a crate to get one']].map(([id, keys, pic, name, text]) => `<li data-try="${id}"><i>${id === 'steer' ? icon('horse') : icon(pic)}</i><p>${keys.map(kbd).join('')}</p><b>${name}</b><span>${text}</span></li>`).join('');
+const howKey = (code) => { const sets = locals().length > 1 ? TWO : ONE; for (const k of sets) { if (code === 'Enter') return ''; if (k.left.includes(code) || k.right.includes(code)) return 'steer'; for (const z of ['kick', 'spur', 'item']) if (k[z].includes(code)) return z; } return ''; };
+function howto(from) {
+  const ks = keysFor().slice(0, Math.max(1, locals().length)); if (from !== 'title') { hold = true; hud.root.hidden = true; }
+  show('howto', `<div class="how${ks.length > 1 ? ' two' : ''}" role="dialog" aria-label="How to ride" data-in><h2>How to ride</h2>${ks.map((k, i) => `${ks.length > 1 ? `<h3>${esc(locals()[i].name)}</h3>` : ''}<ul>${howCard(k.label)}</ul>`).join('')}<div class="foot"><p>Try the keys now. They light up.</p><button class="btn blood big" data-main ${from === 'title' ? 'data-back="title"' : 'data-go="saddle"'}>${from === 'title' ? 'Got it' : 'Saddle up'} ${kbd('Enter')}</button></div></div>`);
 }
 function pause(on) {
-  if (!racing || paused === on || screen === 'results') return; paused = on; down.clear(); session.pause(on); if (!on) { sound.music(song); return raceScreen(); } sound.ui('back'); sound.music(null);
-  show('paused', `<div class="card pausebox" role="dialog" aria-label="Paused" data-in><h2>Whoa there</h2><button class="btn red big" data-main data-back data-go="resume">Keep riding</button><button class="btn gold" data-go="restart">Restart race</button><button class="btn dark" data-go="setup">${party ? 'Back to the lobby' : 'Change rider or trail'}</button><button class="btn line" data-go="quit">Quit to title</button></div>`);
+  if (!racing || paused === on || screen === 'results') return; paused = on; down.clear(); session.pause(on); if (!on) { play(song); return raceScreen(); } sound.ui('back'); sound.music(null);
+  show('paused', `<div class="pausebox" role="dialog" aria-label="Paused" data-in="left"><h2>Paused</h2><nav class="menu"><button data-main data-back data-go="resume"><b>Keep riding</b></button><button data-go="restart"><b>Restart the race</b></button><button data-go="setup"><b>${party ? 'Back to the lobby' : 'Change trail'}</b></button><button data-go="quit"><b>Quit to title</b></button></nav></div>`);
 }
 function raceScreen() { hold = false; hud.root.hidden = false; screen = 'race'; body.dataset.screen = 'race'; ui.innerHTML = ''; document.activeElement?.blur(); }
 
@@ -182,32 +226,35 @@ const rect = ([x, y, w, h]) => ({ x, y, w, h });
 function setupViews() {
   const mine = session.riders.map((r, i) => ({ r, i })).filter(({ r }) => r.kind === 'keys' || (r.kind === 'phone' && !r.view));
   const L = layout(mine.length); views = mine.length ? mine.map(({ i }, n) => ({ racer: i, ...rect(L.cells[n]) })) : [{ director: true, x: 0, y: 0, w: 1, h: 1 }];
-  const keys = {}; locals().forEach((p, n) => { keys[p.id] = keysFor()[n]?.label; });
-  stage.setViews(views); hud.setup({ world: session.world, riders: session.riders, views, spare: L.spare && mine.length ? rect(L.spare) : null, keys });
+  const keys = {}, lessons = {}; locals().forEach((p, n) => { const k = n ? 'taught2' : 'taught'; keys[p.id] = keysFor()[n]?.label; lessons[p.id] = { known: store.get(k, {}), save: (v) => store.set(k, v) }; });
+  stage.setViews(views); hud.setup({ world: session.world, riders: session.riders, views, spare: L.spare && mine.length ? rect(L.spare) : null, keys, lessons });
 }
-async function wipe(text, work) {
-  const w = $('#wipe'); $('p', w).textContent = text; w.className = 'in'; await wait(calm.matches ? 60 : 340); try { await work(); } catch (e) { console.error(e); } await frames(3); w.className = 'out'; await wait(calm.matches ? 60 : 380); w.className = '';
+async function wipe(text, sub, work) {
+  const w = $('#wipe'); $('p', w).textContent = text; $('small', w).textContent = sub || ''; w.className = 'in'; await wait(calm.matches ? 60 : 340); try { await work(); } catch (e) { console.error(e); } await frames(3); w.className = 'out'; await wait(calm.matches ? 60 : 380); w.className = '';
 }
 async function enterRace() {
-  clearTimeout(endTimer); busy = false; hold = true; paused = false; body.classList.remove('loading');
-  await wipe(session.trackDef.name, async () => {
-    busy = true; attract = null; ui.innerHTML = ''; await frames(1); await stage.load(session.trackDef, session.riders); racing = true; lastPoses = new Poses(session.world.racers.length); lastPoses.capture(session.world); lastPoses = lastPoses.at(1); setupViews(); screen = 'race'; body.dataset.screen = 'race'; hud.root.hidden = false; last = performance.now(); busy = false; play('race');
+  clearTimeout(endTimer); clearTimeout(previewTimer); busy = false; hold = true; paused = false; const tour = session.tourInfo();
+  await wipe(session.trackDef.name, tour ? `Trail ${tour.n} of ${tour.of}` : session.trackDef.blurb, async () => {
+    busy = true; attract = null; uncover(); ui.innerHTML = ''; await frames(1); await stage.load(session.trackDef, session.riders); racing = true; lastPoses = new Poses(session.world.racers.length); lastPoses.capture(session.world); lastPoses = lastPoses.at(1); setupViews(); screen = 'race'; body.dataset.screen = 'race'; hud.root.hidden = false; last = performance.now(); busy = false; play('race');
   });
   if (locals().length && !store.get('howto', false)) howto(); else raceScreen();
 }
 function results() {
-  const rows = session.results || [], top = rows.slice(0, 3), order = [top[1], top[0], top[2]].filter(Boolean), nextT = TRACKS[(TRACKS.findIndex((t) => t.id === session.trackDef.id) + 1) % TRACKS.length], many = rows.some((r) => r.total !== r.points);
-  hud.clear(); views = [{ director: true, x: 0, y: 0, w: 1, h: 1 }]; stage.setViews(views); play('results'); const me = rows.find((r) => r.kind === 'keys'), humans = session.riders.filter((r) => r.kind !== 'bot').length;
-  const head = humans === 1 && me ? (me.place === 1 ? 'You win!' : `${me.place}${suffix(me.place)} place`) : `${rows[0]?.name.split(' ')[0]} wins!`;
-  show('results', `<div class="results"><section class="podium" data-in="left" style="--c:${RIDERS[rows[0]?.look ?? 0].color}"><h2>${esc(head)}</h2><div class="steps">${order.map((r) => `<div class="s${r.place}">${portrait(r.look)}<b>${r.place}</b></div>`).join('')}</div></section>
-<section class="sheet" data-in><table><thead><tr><th></th><th></th><th>Rider</th><th>Time</th><th>Points</th>${many ? '<th>Total</th>' : ''}</tr></thead><tbody>${rows.map((r) => `<tr class="${r.kind !== 'bot' ? 'you' : ''}" style="--c:${RIDERS[r.look].color}"><td><b>${r.place}</b></td><td>${portrait(r.look)}</td><td>${esc(r.name)}</td><td>${r.time ? clock(r.time) : ''}</td><td>+${r.points}</td>${many ? `<td><b>${r.total}</b></td>` : ''}</tr>`).join('')}</tbody></table>
-<div class="row"><button class="btn red big" data-main data-next-track="${nextT.id}"><span>Next: ${esc(nextT.name)}</span></button><button class="btn gold" data-go="again">Ride again</button><button class="btn line" data-back data-go="setup">${party ? 'Lobby' : 'Change setup'}</button></div></section></div>`);
+  const tour = session.tourInfo(), raw = session.results || [], rows = tour?.over ? [...raw].sort((a, b) => b.total - a.total).map((r, i) => ({ ...r, place: i + 1 })) : raw, id = session.trackDef.id, nextT = TRACKS[(TRACKS.findIndex((t) => t.id === id) + 1) % TRACKS.length], many = !!tour || raw.some((r) => r.total !== r.points);
+  let record = false; for (const r of raw) if (r.kind !== 'bot' && r.finished) { const all = best(); if (!all[id] || r.time < all[id].t) { all[id] = { t: r.time, name: r.name }; store.set('best', all); record = r; } }
+  hud.clear(); views = [{ director: true, x: 0, y: 0, w: 1, h: 1 }]; stage.setViews(views); play('results'); const me = rows.find((r) => r.kind === 'keys'), humans = session.riders.filter((r) => r.kind !== 'bot').length, win = rows[0], won = tour?.over ? ' the tour' : '';
+  const head = humans === 1 && me ? (me.place === 1 ? `You win${won}` : `You came ${me.place}${suffix(me.place)}`) : `${win?.name.split(' ')[0]} wins${won}`;
+  const main = tour && !tour.over ? ['again', `Next trail: ${trackById(tour.next).name}`] : tour ? ['again', 'Ride a new tour'] : session.settings.mode === 'random' ? ['again', 'Another random trail'] : null;
+  show('results', `<div class="results"><section class="winner" data-in="left" style="--c:${tint(win?.look ?? 0)}"><div class="poster">${portrait(win?.look ?? 0)}<h3>${esc(win?.name)}</h3><p>${tour?.over ? `${win.total} points` : clock(win?.time || 0)}</p></div></section>
+<section class="sheet" data-in><p class="where">${tour ? `Trail ${tour.n} of ${tour.of}, ` : ''}${esc(session.trackDef.name)}</p><h2>${esc(head)}</h2>${record ? `<p class="record">New best time: ${clock(record.time)}, ${esc(record.name)}</p>` : ''}<table><thead><tr><th></th><th></th><th>Rider</th><th>Time</th><th>Points</th>${many ? '<th>Total</th>' : ''}</tr></thead><tbody>${rows.map((r) => `<tr class="${r.kind !== 'bot' ? 'you' : ''}" style="--c:${tint(r.look)}"><td><b>${r.place}</b></td><td>${portrait(r.look)}</td><td>${esc(r.name)}</td><td>${r.time ? clock(r.time) : ''}</td><td>+${r.points}</td>${many ? `<td><b>${r.total}</b></td>` : ''}</tr>`).join('')}</tbody></table>
+<div class="row">${main ? `<button class="btn blood big" data-main data-go="${main[0]}">${esc(main[1])}</button>` : `<button class="btn blood big" data-main data-next-track="${nextT.id}">Next: ${esc(nextT.name)}</button><button class="btn hide" data-go="again">Ride it again</button>`}<button class="btn hide" data-back data-go="setup">${party ? 'Lobby' : 'Pick a trail'}</button></div></section></div>`);
 }
 
 // ---------------------------------------------------------------- session events
 session.on('change', () => {
   if (session.phase === 'lobby' && party && racing && screen !== 'lobby') leaveRace(lobby);
-  if (screen === 'lobby') { const s = session.settings; if (s.track !== pick.track) { pick.track = s.track; preview(s.track); } pick.level = s.level; refresh(); }
+  if (!party || racing) return; const s = session.settings; if ((screen === 'lobby' || screen === 'trails') && s.track !== pick.track) { pick.track = s.track; preview(s.track); hearTrail(); } pick.level = s.level; pick.mode = s.mode; pick.tour = s.tour;
+  if (session.picking && screen === 'lobby') return trails(); if (!session.picking && screen === 'trails') { play('menu'); return lobby(); } if (screen === 'lobby' || screen === 'trails') refresh();
 });
 session.on('race', (d) => { if (!d?.attract) enterRace(); });
 session.on('views', () => { if (racing && screen === 'race') setupViews(); });
@@ -218,39 +265,43 @@ session.on('notice', ({ kind, player: p }) => {
 });
 function leaveRace(to) { clearTimeout(endTimer); racing = false; paused = hold = false; hud.clear(); views = []; lastPoses = null; attract = null; play('menu'); showAttract(pick.track); to(); }
 function startSolo() {
-  pick.look = Math.max(0, pick.look); store.set('look', pick.look); session.openLobby({ party: false }); for (const p of locals().slice(1)) session.removeLocal(p.slot); session.setLook(locals()[0].id, pick.look); session.set({ track: pick.track, level: pick.level, riders: 8 }); session.start();
+  pick.look = Math.max(0, pick.look); store.set('look', pick.look); session.openLobby({ party: false }); for (const p of locals().slice(1)) session.removeLocal(p.slot); session.setLook(locals()[0].id, pick.look); session.set({ track: pick.track, mode: pick.mode, tour: pick.tour, song: pick.song, level: pick.level, riders: 8 }); session.start();
 }
 function toast(text, tone = '') { if (!text) return; const t = document.createElement('p'); t.textContent = text; t.dataset.tone = tone; const box = $('#toasts'); while (box.childElementCount > 2) box.firstChild.remove(); box.append(t); setTimeout(() => { t.classList.add('gone'); setTimeout(() => t.remove(), 250); }, 4200); }
 
 // ---------------------------------------------------------------- clicks
 const GO = {
-  solo: () => solo(), ride: startSolo, start: () => session.start(), again: () => session.again(), resume: () => pause(false), saddle: () => { store.set('howto', true); raceScreen(); },
-  party: () => { party = true; session.openLobby({ party: true }); session.set({ track: pick.track, level: pick.level }); lobby(); },
+  solo: () => rider(), help: () => howto('title'), trails: () => { if (party) return session.setPicking(true); trails(); }, picked: () => session.setPicking(false), ride: startSolo, start: () => session.start(), again: () => session.again(), resume: () => pause(false), saddle: () => { store.set('howto', true); raceScreen(); },
+  party: () => { party = true; session.openLobby({ party: true }); session.set({ track: pick.track, level: pick.level, song: pick.song }); lobby(); },
   restart: () => { paused = false; session.pause(false); session.again(); }, quit: () => { session.pause(false); leaveRace(title); },
-  setup: () => { session.pause(false); if (party) return session.toLobby(); session.toLobby(); leaveRace(solo); },
+  setup: () => { session.pause(false); if (party) return session.toLobby(); session.toLobby(); leaveRace(trails); },
 };
 ui.addEventListener('click', (e) => {
   const b = e.target.closest('button,a'); if (!b) return; sound.unlock(); const d = b.dataset; if (busy && d.go) return;
   if (d.go) { sound.ui(d.go === 'ride' || d.go === 'start' ? 'ready' : 'tap'); return GO[d.go]?.(); }
-  if (d.back !== undefined) { sound.ui('back'); return title(); }
+  if (d.back !== undefined) { sound.ui('back'); if (d.back === 'lobby') return session.setPicking(false); if (d.back === 'rider') { play('menu'); return rider(); } return title(); }
   sound.ui('tap');
+  const go = e.detail === 0 && b.getAttribute('aria-checked') === 'true' && !b.closest('.seg'); // Enter on the line you're already on moves you along
+  if (go) return $('[data-main]:not(:disabled)', ui)?.click();
   if (d.look !== undefined) { pick.look = +d.look; store.set('look', pick.look); refresh(); }
-  else if (d.track) setTrack(d.track); else if (d.level !== undefined) setLevel(+d.level);
+  else if (d.track) choose({ track: d.track }); else if (d.mode) choose({ mode: d.mode }); else if (d.song) setSong(+d.song); else if (d.level !== undefined) setLevel(+d.level);
   else if (d.step) session.set({ riders: Math.max(2, Math.min(8, (session.settings.riders || 8) + +d.step)) });
   else if (d.add !== undefined) { const slot = locals().some((p) => p.slot === 0) ? 1 : 0; session.addLocal(slot); if (!slot) session.setLook('k0', pick.look); }
   else if (d.next) { const taken = session.players.filter((p) => p.kind !== 'bot').map((p) => p.look), p = session.players.find((q) => String(q.id) === d.next); let l = p.look; for (let i = 0; i < 8; i++) { l = (l + 1) % 8; if (!taken.includes(l)) break; } session.setLook(p.id, l); }
   else if (d.drop) session.removeLocal(+d.id.slice(1));
   else if (d.kick) { const p = session.players.find((q) => String(q.id) === d.kick); session.kick(p?.pid ?? p?.id); }
-  else if (d.nextTrack) { pick.track = d.nextTrack; store.set('track', pick.track); session.set({ track: pick.track }); session.again(); }
+  else if (d.nextTrack) { pick.mode = 'single'; pick.track = d.nextTrack; store.set('track', pick.track); session.set({ track: pick.track }); session.again(); }
 });
+ui.addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse') e.target.closest('.menu > *')?.focus({ preventScroll: true }); });
 addEventListener('pointerdown', () => sound.unlock(), { once: false, passive: true });
 const corner = $('#corner');
-function drawCorner() { corner.innerHTML = `<button data-c="mute" aria-pressed="${sound.muted}" aria-label="${sound.muted ? 'Turn sound on' : 'Turn sound off'}">${icon(sound.muted ? 'mute' : 'sound')}</button><button data-c="full" aria-label="Full screen"><svg viewBox="0 0 64 64" class="ico"><path d="M10 24V10h14M40 10h14v14M54 40v14H40M24 54H10V40" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`; }
+function drawCorner() { corner.innerHTML = `<button data-c="mute" aria-pressed="${sound.muted}" aria-label="${sound.muted ? 'Turn sound on' : 'Turn sound off'}">${icon(sound.muted ? 'mute' : 'sound')}</button><button data-c="full" aria-label="Full screen">${icon('full')}</button>`; }
 function toggleMute() { sound.muted = !sound.muted; drawCorner(); }
 corner.addEventListener('click', (e) => { const c = e.target.closest('button')?.dataset.c; sound.unlock(); if (c === 'mute') toggleMute(); else if (c === 'full') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); } e.target.closest('button')?.blur(); });
 let rs; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { stage.resize(); if (racing && screen === 'race' && views.length) setupViews(); }, 80); });
 
 window.__game = { session, stage, sound, hud, layout, get state() { return { screen, racing, hold, paused, busy, views }; } };
 drawCorner(); let room = null; try { room = sessionStorage.getItem('ddd-room'); } catch {}
-if (room) { showAttract(pick.track); GO.party(); } else title(); // a refresh drops you back in the same room
+const shot = new URLSearchParams(location.search).get('still');
+if (shot) { screen = body.dataset.screen = 'still'; showAttract(shot); } else if (room) { showAttract(pick.track); GO.party(); } else title(); // a refresh drops you back in the same room
  requestAnimationFrame(loop);

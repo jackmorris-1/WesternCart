@@ -11,20 +11,27 @@ export const ITEMS = [
   { id: 'star', name: "Sheriff's Star", hint: 'Fast and untouchable' },
   { id: 'devil', name: 'Dust Devil', hint: 'Hunts down first place' },
   { id: 'train', name: 'Iron Horse', hint: 'Ride the rails past everyone' },
+  { id: 'sixshooter', name: 'Sixshooter', hint: 'Six shots. Two quick hits knock a rider off', n: 6 },
+  { id: 'shotgun', name: 'Shotgun', hint: 'Tap to blast ahead, hold to blast behind' },
+  { id: 'whiskey', name: 'Whiskey', hint: 'Steady in the saddle, and a bit quicker' },
+  { id: 'horde', name: 'Longhorn Stampede', hint: 'Sends a herd charging up the trail' },
 ];
 export const ITEM = Object.fromEntries(ITEMS.map((it, i) => (it ? [it.id, i] : ['none', 0])));
 //             front  .25   .5   .75  back
+// Retired from the draw: carrot bunch (kicks already do that) and tumbleweed (the stampede does it better). They still work if handed out.
 const W = {
-  carrot:     [18,    22,   20,  12,  5],
-  carrots:    [0,     6,    16,  26,  20],
-  horseshoe:  [0,     22,   20,  12,  3],
-  tumbleweed: [24,    18,   10,  3,   0],
-  snake:      [40,    16,   6,   0,   0],
-  dynamite:   [18,    16,   14,  8,   2],
-  lasso:      [0,     14,   16,  16,  10],
+  carrot:     [24,    20,   14,  6,   0],
+  snake:      [30,    14,   5,   0,   0],
+  dynamite:   [14,    14,   12,  6,   0],
+  shotgun:    [22,    16,   10,  4,   0],
+  whiskey:    [10,    14,   14,  10,  4],
+  horseshoe:  [0,     14,   14,  8,   2],
+  sixshooter: [0,     14,   18,  16,  10],
+  lasso:      [0,     8,    12,  14,  10],
+  horde:      [0,     0,    8,   14,  14],
   star:       [0,     0,    6,   14,  24],
   devil:      [0,     0,    3,   7,   8],
-  train:      [0,     0,    0,   7,   28],
+  train:      [0,     0,    0,   7,   26],
 };
 export function pickItem(place, count, rand, block = {}) {
   const f = count < 2 ? 0.4 : (place - 1) / (count - 1), q = f * 4, a = Math.min(3, Math.floor(q)), t = q - a;

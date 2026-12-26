@@ -1,7 +1,9 @@
 // The phone (or second laptop): join, lobby, race controller, results.
 import { Client } from './client.js';
 import { Tilt, pictureRotation, screenAngle, tiltPossible } from './tilt.js';
-import { icon } from '../shared/icons.js';
+import { icon, portrait, tint } from '../shared/icons.js';
+import { Coach, useOf } from './coach.js';
+import { Track } from '../shared/track.js';
 import { RIDERS } from '../shared/riders.js';
 import { ITEMS } from '../shared/items.js';
 import { TRACKS, trackById } from '../shared/tracks.js';
@@ -31,9 +33,8 @@ function h(tag, attrs = {}, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) e.append(c); return e;
 }
 const art = (id) => h('i', { svg: icon(id), 'aria-hidden': 'true' });
-const horseSvg = (look) => icon('horse').replaceAll('#a4602c', RIDERS[look].coat).replaceAll('#3a1f16', RIDERS[look].mane).replaceAll('#e5382e', RIDERS[look].color); // each rider's own horse
-const horse = (look) => h('i', { svg: horseSvg(look), 'aria-hidden': 'true' });
-const paint = (look) => { document.documentElement.style.setProperty('--c', RIDERS[look].color); };
+const face = (look) => h('i', { svg: portrait(look), 'aria-hidden': 'true' });
+const paint = (look) => { document.documentElement.style.setProperty('--c', tint(look)); };
 const suffix = (n) => (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
 const placeEl = (n) => h('div', { class: 'place', 'aria-label': `${n}${suffix(n)}` }, String(n), h('sup', {}, suffix(n)));
 const trackName = (t) => (typeof t === 'string' ? trackById(t) : t || TRACKS[0]);
@@ -45,8 +46,8 @@ function buzz(p) { if (navigator.vibrate) { if (navigator.userActivation?.hasBee
 let lock = null; async function wake() { try { if (!lock || lock.released) lock = await navigator.wakeLock?.request('screen'); } catch {} }
 
 // ---------- Sheets ----------
-function sheet(name, build) { closeDeck(); screen_ = name; app.replaceChildren(h('main', { id: 'sheet' }, h('div', { class: 'rays' }), build)); }
-const logo = () => h('div', { class: 'logo', svg: 'Dust Devil<br> Derby' });
+function sheet(name, build) { closeDeck(); screen_ = name; app.replaceChildren(h('main', { id: 'sheet' }, build)); }
+const logo = () => h('div', { class: 'logo', svg: 'Dust Devil <b>Derby</b>' });
 
 function codeScreen(problem) {
   paint(me.look); let input;
@@ -61,13 +62,13 @@ function codeScreen(problem) {
 
 function riderPicker(taken, pick) {
   const grid = h('div', { class: 'riders', role: 'group', 'aria-label': 'Riders' });
-  const draw = () => grid.replaceChildren(...RIDERS.map((r, i) => h('button', { type: 'button', style: `--rc:${r.color}`, 'aria-pressed': String(i === me.look), 'aria-label': r.name, disabled: taken.has(i) && i !== me.look, onclick: () => { me.look = i; put('look', i); paint(i); buzz(8); draw(); pick?.(i); } }, horse(i))));
+  const draw = () => grid.replaceChildren(...RIDERS.map((r, i) => h('button', { type: 'button', style: `--rc:${tint(i)}`, 'aria-pressed': String(i === me.look), 'aria-label': r.name, disabled: taken.has(i) && i !== me.look, onclick: () => { me.look = i; put('look', i); paint(i); buzz(8); draw(); pick?.(i); } }, face(i))));
   draw(); return grid;
 }
 
 function riderScreen() {
   paint(me.look); let input, title; const hero = h('div', { class: 'hero' });
-  const show = () => { hero.replaceChildren(horse(me.look)); title.textContent = RIDERS[me.look].name; input.placeholder = RIDERS[me.look].name.split(' ')[0]; };
+  const show = () => { hero.replaceChildren(face(me.look)); title.textContent = RIDERS[me.look].name; input.placeholder = RIDERS[me.look].name.split(' ')[0]; };
   const page = h('form', { class: 'page two', onsubmit: (e) => { e.preventDefault(); me.name = input.value.trim(); put('name', me.name); input.blur(); toSteering(); } }, logo(),
     h('div', { class: 'col' }, hero, title = h('h1', { style: 'text-align:center' })),
     h('div', { class: 'col' }, riderPicker(new Set(), show),
@@ -91,8 +92,8 @@ async function secureScreen() {
 }
 
 function tiltScreen() {
-  sheet('tilt', h('div', { class: 'page two' }, h('div', { class: 'col' }, h('h1', {}, 'Hold it sideways, like a steering wheel'), h('p', {}, 'Tip your phone left or right to steer. Left thumb jumps and slides. Right thumb kicks and uses your item.', iOS ? ' Tap Allow if your phone asks about motion.' : '')),
-    h('div', { class: 'hero', style: `--coat:var(--ink)` }, art('tilt')), h('div', { class: 'grow' }),
+  sheet('tilt', h('div', { class: 'page two' }, h('div', { class: 'col' }, h('h1', {}, 'Hold it sideways, like a steering wheel'), h('p', {}, 'Tip your phone left or right to steer. Left thumb jumps and slides. Right thumb kicks, and uses your item.', iOS ? ' Tap Allow if your phone asks about motion.' : '')),
+    h('div', { class: 'hero glyph' }, art('tilt')), h('div', { class: 'grow' }),
     h('button', { class: 'go', onclick: async (e) => { e.currentTarget.disabled = true; const p = tilt.start(); fullscreen(); await useTilt(p); join(); } }, 'Join the race'),
     h('button', { class: 'alt', onclick: () => { me.mode = 'thumb'; put('steer', 'thumb'); fullscreen(); join(); } }, art('thumb'), 'Steer with my thumb instead')));
 }
@@ -119,7 +120,7 @@ function status(s) {
   }
   if (s.state === 'connecting' && !lobby) return;
   releaseAll(); const away = s.state === 'host-away';
-  (deck?.el || app).append(h('div', { class: 'panel', id: 'link', role: 'status' }, h('i', { class: 'wheel', svg: icon('horseshoe') }), h('h1', {}, away ? 'Lost the big screen' : 'Getting you back on your horse'), h('p', {}, away ? 'It’s probably reloading. Your seat is saved.' : 'Your seat is saved. Your horse keeps running until you’re back.')));
+  (deck?.el || app).append(h('div', { class: 'panel', id: 'link', role: 'status' }, h('i', { class: 'wheel', svg: icon('shoe') }), h('h1', {}, away ? 'Lost the big screen' : 'Getting you back on your horse'), h('p', {}, away ? 'It’s probably reloading. Your seat is saved.' : 'Your seat is saved. Your horse keeps running until you’re back.')));
 }
 
 // ---------- Lobby ----------
@@ -127,22 +128,40 @@ function onLobby(m) {
   lobby = m; if (m.you) { if (Number.isInteger(m.you.look)) me.look = m.you.look; paint(me.look); }
   if (m.phase === 'race' && race) return; if (m.phase === 'results' && (screen_ === 'results' || race)) { if (screen_ === 'results') drawAgain(); return; }
   if (m.phase === 'race' || m.phase === 'results') return waiting(m.phase === 'race' ? 'They’re mid-race. You’re in the next one.' : 'Counting up the results');
-  race = null; lobbyScreen();
+  race = null; document.querySelector('.turn')?.remove(); lobbyScreen();
 }
-function trackPicker() {
-  const t = trackName(lobby.track), i = TRACKS.findIndex((x) => x.id === t.id), step = (d) => () => { buzz(8); client.send({ k: 'settings', v: { track: TRACKS[(i + d + TRACKS.length) % TRACKS.length].id } }); };
-  return h('div', { class: 'trail' }, lobby.you?.boss ? h('button', { 'aria-label': 'Previous trail', onclick: step(-1), svg: icon('back') }) : null, h('div', {}, h('b', {}, t.name), t.blurb), lobby.you?.boss ? h('button', { 'aria-label': 'Next trail', onclick: step(1), svg: icon('back') }) : null);
+const mapSvg = new Map(); // the trail from the air, same drawing rules as the big screen
+function trailMap(id) {
+  if (mapSvg.has(id)) return mapSvg.get(id); const { map, w, h: hh, paths } = mapOf(new Track(trackById(id))); let o = '';
+  for (const p of [...paths.slice(1), paths[0]]) { let d = ''; const n = p.N, st = Math.max(1, Math.round(n / (p === paths[0] ? 220 : 50))); for (let i = 0; i < n; i += st) d += `${i ? 'L' : 'M'}${map(p.x[i], p.z[i]).map((v) => v.toFixed(1)).join(' ')}`; o += `<path class="${p === paths[0] ? 'main' : p.type || 'route'}" d="${d}${p === paths[0] ? 'Z' : ''}"/>`; }
+  const v = `<svg viewBox="0 0 ${w.toFixed(0)} ${hh.toFixed(0)}">${o}</svg>`; mapSvg.set(id, v); return v;
 }
-const posse = (players, tail) => h('div', { class: 'posse' }, players.map((p) => h('div', { style: `--rc:${RIDERS[p.look]?.color}`, class: p.you ? 'you' : null }, horse(p.look), h('span', {}, p.name), h('em', {}, ...[tail(p)].flat()))));
-let picking = false;
+function mapOf(T, size = 200, pad = 12) {
+  const paths = [T, ...(T.paths || []).slice(1)]; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const p of paths) for (let i = 0; i < p.N; i++) { x0 = Math.min(x0, -p.x[i]); x1 = Math.max(x1, -p.x[i]); z0 = Math.min(z0, -p.z[i]); z1 = Math.max(z1, -p.z[i]); }
+  const k = (size - pad * 2) / Math.max(x1 - x0, z1 - z0); return { paths, w: (x1 - x0) * k + pad * 2, h: (z1 - z0) * k + pad * 2, map: (x, z) => [(-x - x0) * k + pad, (-z - z0) * k + pad] };
+}
+const trailName = () => (lobby.mode === 'random' ? 'Random trail' : lobby.mode === 'tour' ? 'Tour of four' : trackName(lobby.track).name), trailBlurb = () => (lobby.mode === 'random' ? 'Nobody knows until the gate drops' : lobby.mode === 'tour' ? 'Four trails, most points wins' : trackName(lobby.track).blurb);
+const trail = () => h('div', { class: 'trail' }, h('div', {}, h('small', {}, 'Next race'), h('b', {}, trailName())), lobby.you?.boss ? h('button', { class: 'alt', onclick: () => { buzz(12); choosing = true; client.send({ k: 'pick', v: true }); lobbyScreen(); } }, 'Change') : null);
+const posse = (players, tail) => h('div', { class: 'posse' }, players.map((p) => h('div', { style: `--rc:${tint(p.look)}`, class: p.you ? 'you' : null }, face(p.look), h('span', {}, p.name), h('em', {}, ...[tail(p)].flat()))));
+// A picture of the controls with the real layout, so there is nothing to work out when the race starts.
+const mini = () => (me.mode === 'keys' ? h('div', { class: 'keysheet' }, ...[['A D', 'Steer'], ['W', 'Kick'], ['Space', 'Jump, hold to slide'], ['E', 'Use item']].map(([k, t]) => h('p', {}, h('kbd', {}, k), t))) : h('div', { class: `mini ${me.mode}`, role: 'img', 'aria-label': 'How the controls are laid out' }, me.mode === 'thumb' ? h('div', { class: 'm1' }, h('u', {}, art('thumb')), 'Slide to steer') : h('div', { class: 'm1' }, 'Jump', h('small', {}, 'Tip the phone to steer')), h('div', { class: 'm2' }, 'Item'), me.mode === 'thumb' ? h('div', { class: 'm3' }, 'Jump') : null, h('div', { class: 'm4' }, 'Kick')));
+let picking = false, choosing = false, drawn = '';
+function trailScreen() {
+  const one = lobby.mode === 'single' || !lobby.mode, i = TRACKS.findIndex((x) => x.id === lobby.track), go = (v) => { buzz(12); client.send({ k: 'settings', v }); }, step = (d) => () => go({ track: TRACKS[(i + d + TRACKS.length) % TRACKS.length].id });
+  return h('div', { class: 'page two pick' }, h('div', { class: 'col' }, h('div', { class: 'flip' }, h('button', { 'aria-label': 'Previous trail', onclick: step(-1), svg: icon('back') }), h('div', { class: 'chart', svg: one ? trailMap(lobby.track) : lobby.mode === 'tour' ? `<ol>${(lobby.tour || []).map((id) => `<li>${trackById(id).name}</li>`).join('')}</ol>` : icon('horse') }), h('button', { 'aria-label': 'Next trail', onclick: step(1), svg: icon('back') }))),
+    h('div', { class: 'col' }, h('h1', {}, trailName()), h('p', {}, trailBlurb()), h('div', { class: 'opts' }, h('button', { class: 'alt', 'aria-pressed': String(lobby.mode === 'random'), onclick: () => go({ mode: 'random' }) }, 'Random'), h('button', { class: 'alt', 'aria-pressed': String(lobby.mode === 'tour'), onclick: () => go({ mode: 'tour' }) }, 'Tour of four')),
+      h('button', { class: 'go', onclick: () => { buzz(20); choosing = false; client.send({ k: 'pick', v: false }); lobbyScreen(); } }, lobby.mode === 'tour' ? 'Take this tour' : lobby.mode === 'random' ? 'Take my chances' : 'Take this trail')));
+}
 function lobbyScreen() {
+  if (choosing && (!lobby.you?.boss || lobby.picking === false && drawn === 'open')) choosing = false; drawn = choosing && lobby.picking ? 'open' : '';
   const you = lobby.you || {}, taken = new Set(lobby.players.filter((p) => p.pid !== you.pid).map((p) => p.look)), others = lobby.players.filter((p) => p.pid !== you.pid), waitingOn = others.filter((p) => !p.ready).length;
-  const page = picking ? h('div', { class: 'page two' }, h('h1', {}, 'Pick your horse'), riderPicker(taken, (v) => client.send({ k: 'look', v })), h('div', { class: 'grow' }), h('button', { class: 'go', onclick: () => { picking = false; lobbyScreen(); } }, 'That’s my horse'))
-    : h('div', { class: 'page two' }, h('div', { class: 'col' }, h('h1', {}, `You’re in, ${you.name || me.name}`), trackPicker(), me.mode === 'tilt' ? h('div', { class: 'col', style: 'gap:6px' }, h('p', {}, 'Turn your phone sideways and tip it to try the steering.'), h('div', { class: 'try' }, h('u', {}))) : h('p', { class: me.tiltWhy ? 'note' : null }, me.tiltWhy || (me.mode === 'keys' ? 'Arrow keys steer. W kicks, Space jumps, hold it in corners to slide, E uses your item.' : 'Turn your phone sideways when the race starts. Left thumb steers.')),
-      h('div', { class: 'opts', style: 'width:auto' }, h('button', { class: 'alt', onclick: () => { picking = true; lobbyScreen(); } }, 'Change horse'), h('button', { class: 'alt', onclick: () => controls(app) }, 'Controls'))),
-      h('div', { class: 'col fill' }, posse(lobby.players, (p) => (p.ready ? 'Ready' : 'Not ready')), h('div', { class: 'grow' }),
-        you.boss ? h('button', { class: 'go', onclick: () => { buzz(20); client.send({ k: 'start' }); } }, waitingOn ? 'Start anyway' : 'Start the race')
-          : h('button', { class: `go${you.ready ? ' on' : ''}`, onclick: () => { buzz(12); client.send({ k: 'ready', v: !you.ready }); } }, you.ready ? 'Ready. Waiting for the start' : 'I’m ready')));
+  const key = JSON.stringify([you, lobby.players, lobby.track, lobby.mode, lobby.tour, picking, choosing, me.mode, me.tiltWhy]); if (screen_ === 'lobby' && key === lobbyScreen.key && document.getElementById('sheet')) return; lobbyScreen.key = key; // redrawing under a finger would swallow the tap
+  const page = choosing ? trailScreen() : picking ? h('div', { class: 'page two' }, h('div', { class: 'col fill' }, h('h1', {}, 'Pick your rider'), riderPicker(taken, (v) => client.send({ k: 'look', v }))), h('div', { class: 'col' }, h('div', { class: 'hero' }, face(you.look ?? me.look)), h('button', { class: 'go', onclick: () => { picking = false; lobbyScreen(); } }, 'That’s me')))
+    : h('div', { class: 'page two' }, h('div', { class: 'col' }, h('h1', {}, `You’re in, ${you.name || me.name}`), trail(), mini(), me.mode === 'tilt' ? h('div', { class: 'try' }, h('u', {})) : null, me.tiltWhy ? h('p', { class: 'note' }, me.tiltWhy) : null,
+      h('div', { class: 'opts' }, h('button', { class: 'alt', onclick: () => { picking = true; lobbyScreen(); } }, 'Change rider'), h('button', { class: 'alt', onclick: () => controls(app) }, 'Controls'))),
+      h('div', { class: 'col fill' }, posse(lobby.players, (p) => (p.ready ? 'Ready' : 'Not ready')), h('div', { class: 'grow' }), handheld ? h('p', { class: 'sideways' }, art('turn'), 'Hold your phone sideways to race') : null,
+        you.boss ? h('button', { class: 'go', onclick: () => { buzz(30); client.send({ k: 'start' }); } }, waitingOn ? 'Start anyway' : 'Start the race')
+          : h('button', { class: `go${you.ready ? ' on' : ''}`, onclick: () => { buzz(20); client.send({ k: 'ready', v: !you.ready }); } }, you.ready ? 'Ready. Waiting for the start' : 'I’m ready')));
   const top = document.getElementById('sheet')?.scrollTop, panel = app.querySelector(':scope > .panel'); sheet('lobby', page); if (top) document.getElementById('sheet').scrollTop = top; if (panel) app.append(panel);
 }
 
@@ -150,14 +169,14 @@ function lobbyScreen() {
 function controls(host) {
   host.querySelector('.panel.ctl')?.remove(); releaseAll();
   const again = () => { p.remove(); controls(host); }, b = (label, on, fn, cls = '') => h('button', { class: `alt ${cls}`, 'aria-pressed': on == null ? null : String(on), onclick: fn }, label);
-  const p = h('div', { class: 'panel ctl', 'data-z': 'free' }, h('div', { class: 'opts' },
+  const p = h('div', { class: 'panel ctl', 'data-z': 'free' }, h('div', { class: 'switches' },
     handheld ? [b('Tilt to steer', me.mode === 'tilt', async () => { if (!tiltPossible()) { if (!deck) { p.remove(); secureScreen(); } else shout('Tilt needs a fresh join', 'Leave and choose Turn on tilt'); return; } if (!(await useTilt(tilt.start()))) shout('No tilt signal'); remode(); again(); }), b('Thumb to steer', me.mode === 'thumb', () => { me.mode = 'thumb'; me.tiltWhy = null; put('steer', 'thumb'); remode(); again(); })] : null,
     me.mode === 'tilt' ? [h('label', { class: 'sens wide' }, 'Gentle', h('input', { type: 'range', min: 14, max: 46, value: 60 - me.range, 'aria-label': 'Steering sensitivity', oninput: (e) => { tilt.range = me.range = 60 - e.target.value; put('range', me.range); } }), 'Twitchy'), b('This is straight ahead', null, () => { tilt.recentre(rot); buzz(15); again(); }, 'wide')] : null,
     b(handheld ? 'Race on this phone' : 'Race on this screen', me.view, () => { me.view = !me.view; put('view', me.view); client?.setView(me.view); remode(); again(); }),
     b(`Steering help: ${me.assist ? 'on' : 'off'}`, me.assist, () => { me.assist = !me.assist; put('assist', me.assist); if (client) client.input.assist = me.assist; again(); }),
     me.view ? b(`Sound: ${me.sound ? 'on' : 'off'}`, me.sound, () => { me.sound = !me.sound; put('sound', me.sound); if (snd) snd.muted = !me.sound; startSound(); again(); }) : null,
     handheld ? b('Flip the picture', null, () => { me.flip = !me.flip; layout(); }) : null,
-    h('button', { class: 'go on wide', onclick: () => { p.remove(); if (!deck && lobby?.phase === 'lobby') lobbyScreen(); } }, 'Back to it')));
+    h('button', { class: 'go on wide', onclick: () => { p.remove(); if (!deck && lobby?.phase === 'lobby') { lobbyScreen.key = ''; lobbyScreen(); } } }, 'Back to it')));
   host.append(p);
 }
 
@@ -179,7 +198,7 @@ function setZone(z, on) {
   if (!client || !deck) return; const i = client.input;
   if (z === 'spur') i.drift = on; else if (z === 'kick') i.kick = on; else if (z === 'brake') i.brake = on; else if (z === 'item') { i.held = on; if (on) client.press(); }
   if (zoneEl[z]) deck.el.querySelector(zoneEl[z])?.classList.toggle('down', on);
-  if (on && z !== 'steer') buzz(z === 'item' && !hud.item ? 5 : 14);
+  if (on && z !== 'steer') buzz(z === 'item' && !hud.item ? 6 : z === 'kick' ? ((hud.kick ?? 3) >= 1 ? 35 : 8) : 22);
   if (z === 'steer' && !on) { thumbSteer = 0; nub(); }
 }
 function releaseAll() { for (const z of holds.values()) setZone(z, false); holds.clear(); for (const z of keysDown) setZone(z, false); keysDown.clear(); if (client) { client.input.drift = client.input.kick = client.input.brake = client.input.held = false; client.input.steer = 0; } deck?.el.querySelectorAll('.down').forEach((e) => e.classList.remove('down')); }
@@ -207,101 +226,110 @@ screen.orientation?.addEventListener?.('change', layout);
 function openDeck() {
   closeDeck(); screen_ = 'race'; const thumb = me.mode === 'thumb';
   const pad = (z, a, title, sub) => h('div', { class: `pad ${z}`, 'data-z': z, role: 'button', 'aria-label': title }, h('div', { class: 'face' }), z === 'spur' ? h('div', { class: 'heat' }) : null, h('div', { class: 'art' }, art(a), h('b', {}, title), h('small', {}, sub), z === 'item' ? h('div', { class: 'count' }) : null));
-  const el = h('div', { id: 'deck', class: `${me.mode}${me.view ? ' view' : ''}`, 'data-level': 0 }, h('div', { class: 'rays' }), me.view ? h('canvas', { class: 'world' }) : null,
+  const el = h('div', { id: 'deck', class: `${me.mode}${me.view ? ' view' : ''}`, 'data-level': 0 }, me.view ? h('canvas', { class: 'world' }) : null,
     thumb ? h('div', { class: 'steerzone', 'data-z': 'steer' }, h('div', { class: 'rail' }, h('div', { class: 'nub', svg: icon('thumb') }))) : null,
-    pad('spur', 'slide', 'Jump', 'Hold in corners to slide'), pad('kick', 'spur', 'Kick', ''), pad('item', 'horseshoe', 'Item', ''), me.view ? h('canvas', { class: 'map', width: 200, height: 200 }) : null,
-    h('div', { class: 'mid' }, placeEl(1), h('div', { class: 'lap' }), h('div', { class: 'level' }, h('u', {})), h('div', { class: 'small brake', 'data-z': 'brake', role: 'button' }, 'Brake')),
-    h('div', { class: 'bars', 'data-q': 3 }, h('s'), h('s'), h('s')), h('div', { class: 'small gear', 'data-z': 'gear', role: 'button', 'aria-label': 'Controls', svg: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M2 4h20v3.4H2zM2 10.3h20v3.4H2zM2 16.6h20V20H2z"/></svg>' }), h('div', { class: 'coach', role: 'status' }), h('div', { class: 'shout', role: 'status' }));
+    pad('spur', 'hop', 'Jump', 'Hold to slide'), pad('kick', 'spur', 'Kick', ''), pad('item', 'crate', '', ''), me.view ? h('canvas', { class: 'map', width: 200, height: 200 }) : null,
+    h('div', { class: 'mid' }, placeEl(1), h('div', { class: 'lap' }), h('div', { class: 'level' }, h('u', {}))),
+    h('div', { class: 'small brake', 'data-z': 'brake', role: 'button' }, 'Brake'), h('div', { class: 'small gear', 'data-z': 'gear', role: 'button', 'aria-label': 'Menu', svg: icon('menu') }),
+    h('div', { class: 'bars', 'data-q': 3 }, art('wifi'), 'Weak signal'), h('div', { class: 'coach', role: 'status' }), h('div', { class: 'shout', role: 'status' }, h('b', {}), h('small', {})));
+  el.querySelector('.kick small').append(h('u', {}), h('u', {}), h('u', {}));
   el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, up);
   app.replaceChildren(el); deck = { el, lastPlace: 0 }; layout(); drawHud(); if (me.view) openView();
 }
+// The picture is always drawn for a phone held sideways. If it's still upright as the race loads, say so, the right way up.
+function turnHint() { document.querySelector('.turn')?.remove(); if (!handheld || innerWidth >= innerHeight) return; const t = h('div', { class: 'turn', role: 'status' }, art('turn'), 'Turn your phone sideways'); app.append(t); const off = () => { t.remove(); removeEventListener('resize', off); }; addEventListener('resize', off); setTimeout(off, 5000); }
 function closeDeck() { if (!deck) return; releaseAll(); deck.stage?.dispose?.(); snd?.music?.(null); deck = null; }
 function remode() { if (deck && race && screen_ === 'race') openDeck(); else if (screen_ === 'lobby') { /* redrawn when the panel closes */ } }
 
-function shout(text, sub, dur = 0.9) { const s = deck?.el.querySelector('.shout'); if (!s) return; s.replaceChildren(text, ...(sub ? [h('small', {}, sub)] : [])); s.style.setProperty('--dur', `${dur}s`); s.classList.remove('show'); void s.offsetWidth; s.classList.add('show'); }
+function shout(text, sub, dur = 0.9) { const s = deck?.el.querySelector('.shout'); if (!s) return; s.firstChild.textContent = text; s.lastChild.textContent = sub || ''; s.style.setProperty('--dur', `${dur}s`); s.classList.remove('show'); void s.offsetWidth; s.classList.add('show'); }
 
-function onRace(m) { race = m; hud = {}; paint(m.riders?.[m.you]?.look ?? me.look); wake(); openDeck(); }
+function onRace(m) { race = m; hud = {}; paint(m.riders?.[m.you]?.look ?? me.look); wake(); choosing = false; coach.reset(); openDeck(); turnHint(); }
 function onHud(m) { const was = hud; hud = m; if (!deck || deck.finish) return;
-  if (m.phase === 'count') { const n = Math.ceil(m.count); if (n !== deck.n && n <= 3 && n > 0) { deck.n = n; shout(String(n), n > 1 ? 'Hold Jump on 1 for a flying start' : 'Hold Jump now', 1); buzz(20); } } else if (was.phase === 'count' && m.phase === 'race') { shout('Ride!', null, 0.8); buzz(60); }
+  if (m.phase === 'count') { const n = Math.ceil(m.count); if (n !== deck.n && n <= 3 && n > 0) { deck.n = n; shout(String(n), n > 1 ? 'Hold Jump when you see 1' : 'Hold Jump now', 1); buzz(30); } } else if (was.phase === 'count' && m.phase === 'race') { shout('Ride!', null, 0.8); buzz(90); }
   if (m.fin && !was.fin) { releaseAll(); shout(`${m.place}${suffix(m.place)}`, 'Across the line. Waiting for the rest', 60); }
   deck.el.classList.toggle('counting', m.phase === 'count' && m.count <= 3); drawHud(was); }
-// First-race coaching: one plain instruction at a time, gone once you've done it.
-const learned = get('learned', {}); let slid = 0;
-function coach() {
-  const c = deck?.el.querySelector('.coach'); if (!c || deck.finish) return; const i = client.input; let t = '';
-  if (hud.phase === 'race' && !hud.fin) {
-    if (!learned.steer) { if (Math.abs(i.steer) > 0.35) slid += 0.25; if (slid > 1.5) learn('steer'); t = me.mode === 'thumb' ? 'Slide your left thumb to steer. Your horse runs by itself' : me.mode === 'tilt' ? 'Tip the phone to steer. Your horse runs by itself' : 'Arrow keys steer. Your horse runs by itself'; }
-    else if (!learned.item && hud.item) t = `Tap the item button: ${ITEMS[hud.item].hint.toLowerCase()}`;
-    else if (!learned.kick) t = me.mode === 'keys' ? 'Press W to kick your horse on' : 'Tap Kick for a burst. You get three, and they come back';
-    else if (!learned.jump) t = 'Tap Jump to clear barrels and logs';
-    else if (!learned.slide) t = hud.level > 0 ? 'Now let go for a burst of speed' : i.drift ? 'Keep holding and steer round the corner' : 'In a corner, hold Jump and steer to slide';
-  }
-  if (c.textContent !== t) { c.textContent = t; c.classList.toggle('on', !!t); }
+// First-race coaching: one plain instruction at a time, the control it means is ringed, gone once you've done it.
+const WORDS = { thumb: { steer: 'Slide your left thumb to steer', item: 'Tap here to use it', kick: 'Tap Kick to go faster', jump: 'Tap Jump now', slide: 'In a bend, steer and hold Jump' }, tilt: { steer: 'Tip the phone to steer' }, keys: { steer: 'Hold A or D to steer', item: 'Press E to use it', kick: 'Press W to go faster', jump: 'Tap Space to jump', slide: 'In a bend, steer and hold Space' } };
+const coach = new Coach({ known: get('learned', {}), save: (k) => put('learned', k), words: (id, s) => { const w = WORDS[me.mode][id] || WORDS.thumb[id]; return id === 'item' ? `${ITEMS[s.item].name}. ${w.replace('here', 'the item button')}` : id === 'slide' && s.level > 0 ? 'Now let go for a burst' : id === 'slide' && s.drift ? 'Keep holding round the bend' : id === 'jump' ? `${s.cue === 'log' ? 'Log' : 'Barrels'} ahead. ${w}` : w; } });
+function teach(dt) {
+  const c = deck?.el.querySelector('.coach'); if (!c || deck.finish) return;
+  const t = coach.update(dt, { racing: hud.phase === 'race' && !hud.fin && !deck.el.querySelector('.panel'), steer: client.input.steer, item: hud.trail ? 0 : hud.item, cue: hud.cue, drift: hud.slide, level: hud.level }), id = t && t !== 'Good' ? coach.id : '';
+  if (deck.teach !== id) { deck.teach = id; deck.el.dataset.teach = id; if (id) buzz(12); } if (deck.tip !== t) { deck.tip = t; if (t) c.textContent = t; c.classList.toggle('on', !!t); c.classList.toggle('good', t === 'Good'); }
 }
-function learn(k) { if (!learned[k]) { learned[k] = 1; put('learned', learned); } }
+const learn = (k) => coach.did(k);
 let rollI = 0;
 function drawHud(was = {}) {
   if (!deck) return; const $ = (s) => deck.el.querySelector(s), it = ITEMS[hud.item || 0], item = $('.pad.item');
   if (hud.place && hud.place !== deck.lastPlace) { const p = placeEl(hud.place); if (deck.lastPlace > hud.place) p.classList.add('up'); $('.place').replaceWith(p); deck.lastPlace = hud.place; }
   $('.place').style.visibility = hud.place ? '' : 'hidden'; $('.lap').textContent = hud.lap ? (hud.lap === hud.laps ? 'Last lap' : `Lap ${hud.lap} of ${hud.laps}`) : 'Get set';
-  deck.el.dataset.level = hud.level || 0; { const n = Math.floor(hud.kick ?? 3), k = $('.pad.kick'); if (k && n !== deck.kicks) { deck.kicks = n; k.classList.toggle('empty', !n); k.querySelector('small').textContent = n ? '●'.repeat(n) + '○'.repeat(3 - n) : 'Catching breath'; } } const key = `${hud.item}|${hud.itemN}|${!!hud.rolling}|${hud.trail}`; if (key === deck.itemKey) return; deck.itemKey = key;
+  deck.el.dataset.level = hud.slide ? hud.level || 0 : 0; const jt = hud.slide ? (hud.level > 2 ? 'Let go' : 'Sliding') : 'Jump'; if (jt !== deck.jt) { deck.jt = jt; $('.pad.spur b').textContent = jt; $('.pad.spur i').innerHTML = icon(hud.slide ? 'slide' : 'hop'); $('.pad.spur small').style.visibility = hud.slide ? 'hidden' : ''; }
+  { const n = Math.floor(hud.kick ?? 3), k = $('.pad.kick'); if (k && n !== deck.kicks) { deck.kicks = n; k.classList.toggle('empty', !n); k.querySelectorAll('small u').forEach((u, i) => u.classList.toggle('on', i < n)); } }
+  const key = `${hud.item}|${hud.itemN}|${!!hud.rolling}|${hud.trail}`; if (key === deck.itemKey) return; deck.itemKey = key;
   item.classList.toggle('empty', !it && !hud.rolling); item.classList.toggle('rolling', !!hud.rolling);
-  const face = it || (hud.rolling ? ITEMS[1 + (rollI = (rollI + 3) % (ITEMS.length - 1))] : null); $('.pad.item i').innerHTML = icon(face?.id || 'horseshoe'); $('.pad.item b').textContent = hud.rolling ? 'Wait for it' : it ? it.name : 'No item'; $('.pad.item small').textContent = hud.trail ? 'Guarding your tail. Let go to throw' : hud.rolling ? '' : it ? it.hint : 'Ride through a crate';
+  const face = it || (hud.rolling ? ITEMS[1 + (rollI = (rollI + 3) % (ITEMS.length - 1))] : null); $('.pad.item i').innerHTML = icon(face?.id || 'crate'); $('.pad.item b').textContent = hud.rolling ? 'Wait for it' : it ? it.name : 'No item'; $('.pad.item small').textContent = hud.trail ? 'Guarding your back. Let go to throw' : hud.rolling ? '' : it ? useOf(hud.item) : 'Ride through a crate';
   $('.count').textContent = it && hud.itemN > 1 ? `×${hud.itemN}` : ''; item.setAttribute('aria-label', it ? `Use ${it.name}` : 'No item');
-  if (it && it !== ITEMS[was.item || 0]) { item.classList.remove('got'); void item.offsetWidth; item.classList.add('got'); buzz([12, 40, 24]); }
+  if (it && it !== ITEMS[was.item || 0]) { item.classList.remove('got'); void item.offsetWidth; item.classList.add('got'); buzz([25, 40, 45]); }
 }
-const HITS = { snake: 'Snakebit!', tumble: 'Tumbled!', shoe: 'Horseshoed!', boom: 'Kaboom!', devil: 'Twisted!', ram: 'Trampled!', train: 'Train!', cow: 'Moo!', cart: 'Mine cart!' };
+const HITS = { snake: 'Snakebit!', tumble: 'Tripped!', shoe: 'Horseshoe!', boom: 'Blown up!', devil: 'Dust devil!', ram: 'Trampled!', train: 'Hit by the train!', cow: 'Holy cow!', cart: 'Mine cart!', six: 'Shot!', shot: 'Shot!', shotgun: 'Blasted!', horde: 'Stampede!', buffalo: 'Trampled!', rock: 'Boulder!' };
+const jolt = () => { deck.el.classList.remove('hit'); void deck.el.offsetWidth; deck.el.classList.add('hit'); };
 function onFx(e) {
-  if (!deck || deck.finish) return; if (e.i === race?.you) { if (e.type === 'boost' && e.k === 'slide') learn('slide'); if (e.type === 'use') learn('item'); if (e.type === 'kick') learn('kick'); if (e.type === 'clear') learn('jump'); } if (deck.sound && !deck.stage) snd?.event(e, 1);
-  if (e.type === 'hit') { shout(HITS[e.k] || 'Oof!', null, 1); deck.el.classList.remove('hit'); void deck.el.offsetWidth; deck.el.classList.add('hit'); buzz([80, 40, 120]); }
-  else if (e.type === 'boost') buzz(e.k === 'pad' ? 30 : [20, 20, 60]); else if (e.type === 'charge') buzz(10 + e.lv * 8); else if (e.type === 'stumble') { shout('Stumbled!', null, 0.7); buzz(70); } else if (e.type === 'clear') buzz(18); else if (e.type === 'barrel') { shout('Jump them!', null, 0.7); buzz(45); } else if (e.type === 'apex') { shout('Tight line!', null, 0.6); buzz([10, 20, 30]); } else if (e.type === 'kick') buzz([30, 20, 50]);
-  else if (e.type === 'block') { shout('Blocked!', null, 0.8); buzz(40); } else if (e.type === 'nope') { shout('Nobody in reach', null, 0.6); buzz(8); } else if (e.type === 'buck') shout('Too eager!', null, 1); else if (e.type === 'lap' && e.last) { shout('Last lap!', null, 1.2); buzz([40, 40, 40]); }
+  if (!deck || deck.finish) return; const mine = e.i === race?.you, who = (i) => race?.riders?.[i]?.name || '', t = e.type; if (deck.sound && !deck.stage) snd?.event(e, 1);
+  if (!mine) { if (t === 'unhorsed' && e.by === race?.you) { shout('Clean off!', `You got ${who(e.i)}`, 1.4); buzz([30, 30, 30, 30, 80]); } else if (t === 'hit' && e.by === race?.you) { shout(`Got ${who(e.i)}!`, null, 0.8); buzz([20, 30, 50]); } else if (t === 'shot' && e.to === race?.you) buzz(60); return; }
+  if (t === 'boost' && e.k === 'slide') learn('slide'); if (t === 'use') learn('item'); if (t === 'kick') learn('kick'); if (t === 'clear') learn('jump');
+  if (t === 'unhorsed') { deck.off = performance.now(); shout('Knocked clean off!', e.by >= 0 && who(e.by) ? `by ${who(e.by)}` : '', 1.5); jolt(); buzz([140, 50, 90, 50, 200]); }
+  else if (t === 'hit') { if (performance.now() - (deck.off || 0) > 600) shout(HITS[e.k] || 'Oof!', null, 1); jolt(); buzz([110, 40, 160]); }
+  else if (t === 'boost') buzz(e.k === 'pad' ? 45 : [25, 20, 90]); else if (t === 'charge') buzz(15 + e.lv * 15); else if (t === 'stumble') { shout(e.by >= 0 ? 'Winged!' : 'Tripped!', null, 0.7); buzz(100); } else if (t === 'clear') { shout('Cleared it!', null, 0.6); buzz([15, 25, 40]); } else if (t === 'barrel') { shout('Jump them!', null, 0.7); buzz(70); } else if (t === 'apex') { shout('Tight line!', null, 0.6); buzz([15, 20, 40]); } else if (t === 'kick') buzz([45, 20, 70]);
+  else if (t === 'shot') buzz([50, 20, 25]); else if (t === 'splash') buzz([12, 18, 12, 18, 12]); else if (t === 'secret') { shout('You found a secret!', null, 1.5); buzz([30, 40, 30, 40, 120]); } else if (t === 'land') buzz(35);
+  else if (t === 'block') { shout('Blocked it!', null, 0.8); buzz(60); } else if (t === 'nope') { shout('Nobody close', null, 0.6); buzz(12); } else if (t === 'buck') { shout('Too early!', null, 1); buzz([80, 40, 80]); } else if (t === 'lap' && e.last) { shout('Last lap!', null, 1.2); buzz([60, 40, 60, 40, 60]); }
 }
 
 // ---------- The race drawn on this device ----------
-let snd = null, StageClass = null;
-async function startSound() { if (!me.sound || snd) return; try { const { Sound } = await import('../audio/sound.js'); snd = new Sound(); snd.unlock?.(); snd.muted = false; if (deck?.stage) snd.music('race'); } catch (e) { console.warn('No sound', e.message); } }
+let snd = null, StageClass = null; const songOf = () => (race?.song && race.song !== 'own' ? race.song : race?.track);
+async function startSound() { if (!me.sound || snd) return; try { const { Sound } = await import('../audio/sound.js'); snd = new Sound(); snd.unlock?.(); snd.muted = false; if (deck?.stage) snd.music('race', songOf()); } catch (e) { console.warn('No sound', e.message); } }
 async function openView() {
   const mine = deck; startSound();
-  try { StageClass ||= (await import('../render/stage.js')).Stage; if (mine !== deck) return; const st = new StageClass(mine.el.querySelector('canvas.world'), { quality: handheld ? 'low' : 'high' }); await st.load(trackName(race.track), race.riders); if (mine !== deck) return st.dispose?.(); st.setViews([{ racer: race.you, x: 0, y: 0, w: 1, h: 1 }]); st.resize(); mine.stage = st; mine.sound = true; snd?.music?.('race'); drawMapBase(mine); }
+  try { StageClass ||= (await import('../render/stage.js')).Stage; if (mine !== deck) return; const st = new StageClass(mine.el.querySelector('canvas.world'), { quality: handheld ? 'low' : 'high' }); await st.load(trackName(race.track), race.riders); if (mine !== deck) return st.dispose?.(); st.setViews([{ racer: race.you, x: 0, y: 0, w: 1, h: 1 }]); st.resize(); mine.stage = st; mine.sound = true; snd?.music?.('race', songOf()); drawMapBase(mine); }
   catch (e) { console.error(e); if (mine !== deck) return; me.view = false; client.setView(false); openDeck(); shout('3D won’t run here', 'Watch the big screen', 2); }
 }
 function drawMapBase(d) {
-  const T = client.world?.track; if (!T) return; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < T.N; i++) { x0 = Math.min(x0, -T.x[i]); x1 = Math.max(x1, -T.x[i]); z0 = Math.min(z0, -T.z[i]); z1 = Math.max(z1, -T.z[i]); }
-  const k = 176 / Math.max(x1 - x0, z1 - z0), ox = 100 - ((x0 + x1) / 2) * k, oz = 100 - ((z0 + z1) / 2) * k; d.map = (x, z) => [ox - x * k, oz - z * k];
-  const c = document.createElement('canvas'); c.width = c.height = 200; const g = c.getContext('2d'); g.lineJoin = 'round'; g.beginPath(); for (let i = 0; i <= T.N; i++) g.lineTo(...d.map(T.x[i % T.N], T.z[i % T.N])); g.lineWidth = 13; g.strokeStyle = '#1a0e0a'; g.stroke(); g.lineWidth = 7; g.strokeStyle = '#fff'; g.stroke(); d.mapBase = c;
+  const T = client.world?.track; if (!T) return; const { map, paths, w, h: hh } = mapOf(T, 200, 14), ox = (200 - w) / 2, oz = (200 - hh) / 2; d.map = (x, z) => { const q = map(x, z); return [q[0] + ox, q[1] + oz]; };
+  const c = document.createElement('canvas'); c.width = c.height = 200; const g = c.getContext('2d'); g.lineJoin = g.lineCap = 'round';
+  const line = (p, w, col, dash = []) => { g.beginPath(); for (let i = 0; i < p.N; i += 2) g.lineTo(...d.map(p.x[i], p.z[i])); if (p === T) g.closePath(); g.lineWidth = w; g.strokeStyle = col; g.setLineDash(dash); g.stroke(); };
+  const side = paths.slice(1); for (const p of side) if (p.type !== 'secret') line(p, 11, 'rgba(12,8,5,.8)'); line(T, 15, 'rgba(12,8,5,.8)'); for (const p of side) p.type === 'secret' ? line(p, 3, 'rgba(233,220,192,.7)', [0.1, 6]) : line(p, 5, '#c79a5c', p.type === 'shortcut' ? [5, 8] : []); line(T, 7, '#e9dcc0'); d.mapBase = c;
 }
 function drawMap(d, poses) {
   if (!d.mapBase) return drawMapBase(d); const g = (d.mg ||= d.el.querySelector('.map').getContext('2d')); g.clearRect(0, 0, 200, 200); g.drawImage(d.mapBase, 0, 0);
-  const dot = (i) => { const [x, y] = d.map(poses[i].x, poses[i].z), you = i === race.you; g.beginPath(); g.arc(x, y, you ? 11 : 7, 0, 7); g.fillStyle = RIDERS[race.riders[i].look]?.color || '#fff'; g.fill(); g.lineWidth = you ? 5 : 3; g.strokeStyle = '#1a0e0a'; g.stroke(); };
+  const dot = (i) => { const [x, y] = d.map(poses[i].x, poses[i].z), you = i === race.you; g.beginPath(); g.arc(x, y, you ? 11 : 7, 0, 7); g.fillStyle = you ? '#f0a02c' : tint(race.riders[i].look); g.fill(); g.lineWidth = you ? 5 : 3; g.strokeStyle = you ? '#fff6e2' : '#120d09'; g.stroke(); };
   poses.forEach((_, i) => { if (i !== race.you) dot(i); }); dot(race.you);
 }
 
 // ---------- Results ----------
-const againBtn = () => (lobby?.you?.boss !== false ? h('button', { class: 'go', onclick: (e) => { buzz(20); e.currentTarget.disabled = true; client.send({ k: 'again' }); } }, 'Ride again') : h('button', { class: `go${lobby.you.ready ? ' on' : ''}`, onclick: () => client.send({ k: 'ready', v: !lobby.you.ready }) }, lobby.you.ready ? 'Waiting for the start' : 'Ready for another'));
+let last = null;
+const againBtn = () => (lobby?.you?.boss !== false ? h('button', { class: 'go', onclick: (e) => { buzz(20); e.currentTarget.disabled = true; client.send({ k: 'again' }); } }, last?.tour && !last.tour.over ? 'Next trail' : last?.tour ? 'New tour' : 'Ride again') : h('button', { class: `go${lobby.you.ready ? ' on' : ''}`, onclick: () => client.send({ k: 'ready', v: !lobby.you.ready }) }, lobby.you.ready ? 'Waiting for the start' : 'Ready for another'));
 const drawAgain = () => { const b = deck?.el.querySelector('.finish .go'); if (b) b.replaceWith(againBtn()); };
 function onResults(m) {
-  const mine = m.rows.find((r) => r.you); openResults(); race = null; if (lobby?.you?.ready && !lobby.you.boss) { lobby.you.ready = false; client.send({ k: 'ready', v: false }); }
-  deck.el.append(h('div', { class: 'finish' }, h('div', { class: 'me' }, mine ? placeEl(mine.place) : h('h1', {}, 'Race over'), againBtn()), posse(m.rows, (r) => [h('span', { class: 't' }, clock(r.time)), h('span', { class: 'n' }, r.total != null ? `${r.total} pts` : '')])));
+  last = m; const mine = m.rows.find((r) => r.you); openResults(); race = null; if (lobby?.you?.ready && !lobby.you.boss) { lobby.you.ready = false; client.send({ k: 'ready', v: false }); }
+  deck.el.append(h('div', { class: 'finish' }, h('div', { class: 'me' }, mine ? placeEl(mine.place) : h('h1', {}, 'Race over'), m.tour ? h('p', {}, m.tour.over ? 'Tour finished' : `Trail ${m.tour.n} of ${m.tour.of}`) : null, againBtn(), lobby?.you?.boss ? h('button', { class: 'alt', onclick: () => client.send({ k: 'lobby' }) }, 'Back to the lobby') : null), posse(m.rows, (r) => [h('span', { class: 't' }, clock(r.time)), h('span', { class: 'n' }, r.total != null ? `${r.total} pts` : '')])));
   if (mine?.place === 1) buzz([60, 40, 60, 40, 160]);
 }
-function openResults() { closeDeck(); screen_ = 'results'; const el = h('div', { id: 'deck' }, h('div', { class: 'rays' })); app.replaceChildren(el); deck = { el, finish: true }; layout(); }
+function openResults() { closeDeck(); screen_ = 'results'; const el = h('div', { id: 'deck' }); app.replaceChildren(el); deck = { el, finish: true }; layout(); }
 
 // ---------- Every frame ----------
 tilt.onsample = () => { if (me.mode === 'tilt' && deck && !deck.finish && client && !deck.el.querySelector('.panel')) client.input.steer = tilt.steer(rot); };
-let last = performance.now(), slow = 0;
+let prev = performance.now(), slow = 0;
 function frame(now) {
-  requestAnimationFrame(frame); const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  requestAnimationFrame(frame); const dt = Math.min(0.1, (now - prev) / 1000); prev = now;
   if (tilt.live && handheld) layout();
   const bar = screen_ === 'lobby' && app.querySelector('.try u'); if (bar) bar.style.transform = `translateX(${tilt.steer(rot ?? 90) * (bar.parentElement.clientWidth - 52) / 2}px)`;
   if (!deck || deck.finish || !client) return;
   if (me.mode === 'keys') { const want = (keysDown.has('right') ? 1 : 0) - (keysDown.has('left') ? 1 : 0), i = client.input; i.steer += Math.max(-dt * 9, Math.min(dt * 9, want - i.steer)); }
   const lv = me.mode === 'tilt' && (deck.lv ||= deck.el.querySelector('.level u')); if (lv) lv.style.transform = `rotate(${Math.max(-50, Math.min(50, tilt.angle(rot)))}deg)`;
-  if ((slow += dt) > 0.25) { slow = 0; coach(); const q = client.rtt < 45 ? 3 : client.rtt < 110 ? 2 : 1; deck.el.querySelector('.bars').dataset.q = Number.isFinite(client.rtt) ? q : 3; if (hud.rolling) { deck.itemKey = null; drawHud(hud); } }
+  if ((slow += dt) > 0.2) { teach(slow); slow = 0; const q = client.rtt < 45 ? 3 : client.rtt < 110 ? 2 : 1; deck.el.querySelector('.bars').dataset.q = Number.isFinite(client.rtt) ? q : 3; if (hud.rolling) { deck.itemKey = null; drawHud(hud); } }
   if (deck.stage && client.world) {
-    const { poses, events } = client.frame(dt), w = client.world; deck.stage.update(w, poses, dt, events); deck.stage.render(); drawMap(deck, poses);
+    const { poses, events } = client.frame(dt), w = client.world; deck.stage.update(w, poses, dt, events); deck.stage.render(); if ((deck.odd = !deck.odd)) drawMap(deck, poses);
+    { const q = w.racers[race.you], on = q?.path || 0; if (on !== (deck.path || 0)) { deck.path = on; const b = w.track.paths?.[on]; if (on && b) shout(b.type === 'secret' ? 'A hidden trail!' : b.name || 'Side trail', b.type === 'shortcut' ? 'Shortcut' : '', 1.3); } }
     if (snd && me.sound) { const m = w.racers[race.you]; for (const e of events) { const d = e.x == null || e.i === race.you ? 0 : Math.hypot(e.x - m.x, e.z - m.z), g = 1 / (1 + (d / 18) ** 2); if (g > 0.03) snd.event(e, g); }
-      snd.frame({ riders: w.racers.map((r) => ({ speed: r.speed, gain: 1 / (1 + (Math.hypot(r.x - m.x, r.z - m.z) / 10) ** 2), surface: w.track.kind[Math.floor(r.idx)] === 3 ? 'wood' : Math.abs(r.d) > w.track.hw[Math.floor(r.idx)] ? 'scrub' : 'dirt', drift: r.drift, level: hud.level || 0, boost: r.boostT > 0, star: r.starT > 0, train: r.trainT > 0, air: r.air > 0 })), hazards: [] }); }
+      snd.frame({ riders: w.racers.map((r) => ({ speed: r.speed, gain: 1 / (1 + (Math.hypot(r.x - m.x, r.z - m.z) / 10) ** 2), surf: (w.track.paths?.[r.path || 0] || w.track).surf?.[Math.floor(r.idx)], surface: ((P) => (P.kind[Math.floor(r.idx)] === 3 ? 'wood' : Math.abs(r.d) > P.hw[Math.floor(r.idx)] ? 'scrub' : 'dirt'))(w.track.paths?.[r.path || 0] || w.track), drift: r.drift, level: hud.level || 0, boost: r.boostT > 0, star: r.starT > 0, train: r.trainT > 0, air: r.air > 0 })), hazards: [] }); }
   }
 }
 requestAnimationFrame(frame);

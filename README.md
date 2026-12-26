@@ -65,3 +65,9 @@ The race runs on the big screen's page (`public/js/host/session.js` and `public/
 ## Code map
 
 `graphify-out/graph.html` is an interactive map of how the code fits together (open it in a browser). `graphify-out/GRAPH_REPORT.md` is the summary. Made with [Graphify](https://github.com/Graphify-Labs/graphify); refresh it with `graphify update .`.
+
+## Credits
+
+Horse model: ["Bay Horse" by vinish.dev](https://vinish.dev/free-3d-models/), CC BY 4.0, modified. Everything else is listed in `public/assets/CREDITS.md`.
+
+Working on the code? Start with `HANDOFF.md`.

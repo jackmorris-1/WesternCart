@@ -31,7 +31,7 @@
 | goldfever | Gold Fever | huge underground mine, then daylight | torch-lit gold, then blinding sun | underground lake, mine carts, waterfall exit |
 
 ## Pace
-2 laps. At Medium, the winning bot finishes the **whole race in 130 s, allowed 125 to 135**, on every map (`test/pace.js`, several seeds, 8 bots). Get there by map length, not by changing horse speed.
+2 laps. At Medium, the winning bot should finish the whole race in roughly 2:10. The player says this is only an estimate: 1:55 to 2:30 is fine, don't spend effort tuning it. Change map length, not horse speed.
 
 ## Track data (WORLD provides it, SCENERY and PROPS draw it)
 `new Track(def)` keeps everything it has today for the main loop (`x z y hw tx tz yaw curv wallL wallR bank slope kind`, `at place locate ground surface delta`, `boxes pads ramps hurdles barrels corners cuts hazards`). New:

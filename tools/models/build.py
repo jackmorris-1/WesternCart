@@ -1,6 +1,6 @@
 # Builds the race horse and rider (Blender, background). Usage: blender -b --python build.py -- bay-horse.glb human_base_meshes_bundle.blend outdir
 # Game space: x left, y up, z forward, in the skeleton's bind pose. Blender space here is the same numbers as (x, -z, y).
-import bpy, sys, json, math, numpy as np
+import bpy, bmesh, sys, json, math, numpy as np
 from mathutils import Vector, Matrix, noise
 from mathutils.bvhtree import BVHTree
 A = sys.argv[sys.argv.index('--') + 1:]; HORSE, HUMAN, OUT = A[:3]
@@ -124,7 +124,7 @@ def pad(z0, z1, amax, off, zone, nu=25, nv=15, thick=.012, taper=0., wave=0., sh
     v, f = grid(nu, nv, fn); add(v, tri(f), trunk(v), zone, shade(v) if shade else None)
 stripes = lambda v: np.where(np.abs(((v[:, 2] + .1) * 7) % 1 - .5) < .16, .45, 1.) 
 pad(-.62, .27, 1.62, .022, 'blanket', 41, 27, wave=.003, shade=stripes)
-pad(-.50, .20, 1.22, .045, 'leather', 33, 19, taper=.12)
+pad(-.46, .20, 1.12, .058, 'leather', 33, 19, taper=.12)
 B0 = back(-.1)
 def seatfn(u, v): # the tree: swell and horn in front, dished seat, high cantle
     z = -.36 + .60 * v; a = (u * 2 - 1); prof = .055 + .13 * math.exp(-((v - .02) / .11) ** 2) + .10 * math.exp(-((v - .92) / .09) ** 2); w = .19 + .05 * math.exp(-((v - .02) / .2) ** 2) - .05 * sst(.55, .85, v) + .05 * sst(.85, 1, v)
@@ -136,10 +136,11 @@ for s in (1, -1):
     def fen(u, v, s=s): a = s * (.55 + .95 * v); p = wrap(-.05 + (u - .5) * (.26 - .1 * v) + .1 * v, a, .062); return p
     v, f = grid(9, 13, fen, flip=s > 0); add(v, tri(f), trunk(v), 'tan', .85)
     # saddlebags
-    c = wrap(-.56, s * 1.0, .09); v, f = grid(15, 11, lambda u, q: c + np.array([s * .075 * math.copysign(abs(math.cos(u * math.tau)) ** .6, math.cos(u * math.tau)) * math.sin(math.pi * min(.97, max(.03, q))) ** .35, (.5 - q) * .32, .15 * math.copysign(abs(math.sin(u * math.tau)) ** .6, math.sin(u * math.tau)) * math.sin(math.pi * min(.97, max(.03, q))) ** .3]), wrap=True, flip=True)
-    a = -s * .33; R = np.array([[math.cos(a), -math.sin(a), 0], [math.sin(a), math.cos(a), 0], [0, 0, 1]]); v = (v - c) @ R.T + c; add(v, tri(f), {'hips': .55, 'body': .45}, 'leather', 1.05 * np.ones(len(v)))
-bh = back(-.47) + .15; v, f = tube([(x, bh - .22 * abs(x) ** 2.2 + .004 * math.sin(x * 60), -.47) for x in np.linspace(-.36, .36, 25)], [.03] + [.088 + .005 * math.sin(i * 2.4) for i in range(23)] + [.03], 13); add(v, tri(f), {'body': .7, 'hips': .3}, 'roll', .8 + .2 * np.sin(v[:, 0] * 90))
-for x in (-.2, .2): v, f = tube([(x, bh - .22 * abs(x) ** 2.2 + .1 * math.cos(a), -.47 + .1 * math.sin(a)) for a in np.linspace(0, math.tau, 17)[:-1]], .011, 5, closed=True); add(v, tri(f), {'body': .7, 'hips': .3}, 'leather')
+    c = wrap(-.50, s * 1.12, .075)
+    def rbox(sz, r, at):
+        bpy.ops.mesh.primitive_cube_add(size=1); o = bpy.context.object; o.data.transform(Matrix.Diagonal((sz[0], sz[2], sz[1], 1))); m = o.modifiers.new('b', 'BEVEL'); m.width = r; m.segments = 4; o.modifiers.new('t', 'TRIANGULATE'); apply(o); v = toG([tuple(q.co) for q in o.data.vertices]); f = [tuple(q.vertices) for q in o.data.polygons]; bpy.data.objects.remove(o); return v + at, f
+    bag, bagf = rbox((.13, .27, .27), .05, c); flap, flapf = rbox((.15, .15, .285), .045, c + np.array([s * .004, .068, 0])); f = [*bagf, *[tuple(i + len(bag) for i in t) for t in flapf]]; v = np.concatenate([bag, flap])
+    a = -s * .33; R = np.array([[math.cos(a), -math.sin(a), 0], [math.sin(a), math.cos(a), 0], [0, 0, 1]]); v = (v - c) @ R.T + c; add(v, f, {'hips': .55, 'body': .45}, 'leather', np.r_[np.full(len(bag), 1.05), np.full(len(flap), .8)])
 # rifle in its scabbard, right side
 pa, pb = wrap(.24, -1.02, .1), wrap(-.42, -1.45, .1); pa[1] += .06; P = [pa + (pb - pa) * t for t in np.linspace(0, 1, 9)]; v, f = tube(P, [.052, .05, .046, .042, .038, .036, .034, .03, .02], 9, 1.0); add(v, tri(f), trunk(v), 'leather', .9)
 d = (pa - pb) / np.linalg.norm(pa - pb); v, f = tube([pa - d * .03, pa + d * .08, pa + d * .17 + np.array([0, .015, 0]), pa + d * .3 + np.array([0, -.01, 0])], [.024, .026, .022, .04], 8, .6); add(v, tri(f), trunk(v), 'tan', .55)
@@ -218,6 +219,7 @@ for i, b in enumerate(RB): FW[:, BI[b]] += bw[:, i]
 dom = np.array(RB)[bw.argmax(1)]
 bo = mesh('rb', toB(pv), bf); bpy.context.view_layer.update()
 from mathutils.kdtree import KDTree
+BODYT = bvh(toB(pv), bf)
 kd = KDTree(len(pv)); [kd.insert(g2b(p), i) for i, p in enumerate(pv)]; kd.balance()
 def near(v): # borrow the body's weights
     o = np.zeros((len(v), len(BONES)))
@@ -227,7 +229,15 @@ def near(v): # borrow the body's weights
 def shell(sel, off, voxel, smooth=4, zone='trousers', target=2500, folds=0., shade=None, cloth=None):
     keep = {i for i in range(len(pv)) if sel[i]}; fs = [p for p in bf if all(i in keep for i in p)]; ids = sorted({i for p in fs for i in p}); mp = {i: k for k, i in enumerate(ids)}
     bo.data.update(); nrm = np.array([tuple(q.normal) for q in bo.data.vertices]); ov = off[ids] if hasattr(off, '__len__') else np.full(len(ids), off); o = mesh('sh', toB(pv)[ids] + nrm[ids] * ov[:, None], [tuple(mp[i] for i in p) for p in fs])
-    s = o.modifiers.new('s', 'SOLIDIFY'); s.thickness = max(.02, voxel * 2.6); s.offset = -1; r = o.modifiers.new('r', 'REMESH'); r.mode = 'VOXEL'; r.voxel_size = voxel; m = o.modifiers.new('m', 'SMOOTH'); m.iterations = smooth; m.factor = .5; apply(o)
+    b = bmesh.new(); b.from_mesh(o.data); bmesh.ops.holes_fill(b, edges=[e for e in b.edges if e.is_boundary], sides=0); bmesh.ops.triangulate(b, faces=[q for q in b.faces if len(q.verts) > 4]); bmesh.ops.recalc_face_normals(b, faces=b.faces); b.to_mesh(o.data); b.free()
+    r = o.modifiers.new('r', 'REMESH'); r.mode = 'VOXEL'; r.voxel_size = voxel; m = o.modifiers.new('m', 'SMOOTH'); m.iterations = smooth; m.factor = .5; apply(o)
+    b = bmesh.new(); b.from_mesh(o.data); gone = []
+    for q in b.verts:
+        c, n, _, d = BODYT.find_nearest(q.co)
+        if c is not None and (q.co - c).dot(n) < -.004: gone.append(q)
+    bmesh.ops.delete(b, geom=gone, context='VERTS')
+    for _ in range(6): bmesh.ops.smooth_vert(b, verts=[q for q in b.verts if q.is_boundary], factor=.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    b.to_mesh(o.data); b.free()
     if cloth: cloth(o)
     if folds: 
         me = o.data; me.update()
@@ -247,7 +257,7 @@ bt = isin('llL','llR','lfL','lfR') & (y < 1.36); shell(bt, np.where(y < 1.03, .0
 for s, x in (('L', 1), ('R', -1)): # spur and stirrup
     h = np.array(D0['lf'+s][0]); hd = np.array([0, 0, -1.]); v, f = tube([h + np.array([x * .055 * math.cos(a), -.0, -.075 * math.sin(a) + .02]) for a in np.linspace(0, math.pi, 9)] , .007, 5); add(v, tri(f), {'lf'+s: 1}, 'metal'); v, f = tube([h + hd * .05, h + hd * .1], .007, 5); add(v, tri(f), {'lf'+s: 1}, 'metal')
     c = h + hd * .115; v, f = grid(12, 2, lambda u, q: c + np.array([(q - .5) * .006, math.cos(u * math.tau) * (.026 if round(u * 12) % 2 else .013), math.sin(u * math.tau) * (.026 if round(u * 12) % 2 else .013)]), wrap=True); add(v, tri(f) + tri([tuple(range(12))]), {'lf'+s: 1}, 'metal')
-    t = h + np.array([0, -.075, .13]); loop([t + np.array([math.sin(a) * .072, .095 + -.105 * math.cos(a), 0]) for a in np.linspace(-2.5, 2.5, 15)], .014, 'tan', {'lf'+s: 1}, 1.2); v, f = tube([t + np.array([0, .19, 0]), t * .5 + np.array(D0['lu'+s][1]) * .5 + np.array([x * .01, 0, -.02]), wrap(-.02, x * .9, .07)], .016, 5, .4); add(v, tri(f), {'lf'+s: .5, 'body': .5}, 'leather')
+    t = h + np.array([0, -.075, .13]); loop([t + np.array([math.sin(a) * .072, .095 + -.105 * math.cos(a), 0]) for a in np.linspace(-2.5, 2.5, 15)], .014, 'tan', {'body': 1}, 1.2); v, f = tube([t + np.array([0, .19, 0]), t * .5 + np.array(D0['lu'+s][1]) * .5 + np.array([x * .01, 0, -.02]), wrap(-.02, x * .9, .07)], .016, 5, .4); add(v, tri(f), {'body': 1}, 'leather')
 
 # ---- duster: body of the coat, draped by a real cloth solve
 colr = bo.copy(); colr.data = bo.data.copy(); bpy.context.scene.collection.objects.link(colr); cm = colr.modifiers.new('c', 'COLLISION'); colr.collision.thickness_outer = .012
@@ -256,7 +266,7 @@ def drape(o):
     for i, p in enumerate(co):
         a = max(sst(2.16, 2.21, p[1]), max(float(sst(.085, .03, np.linalg.norm(p - np.array(D0['al'+s][1])))) for s in 'LR'), float(sst(1.80, 1.75, p[1])) * .9); 
         if a > 0: g.add([i], float(a), 'REPLACE')
-    c = o.modifiers.new('c', 'CLOTH'); s = c.settings; s.quality = 7; s.mass = .5; s.tension_stiffness = 22; s.compression_stiffness = 14; s.shear_stiffness = 8; s.bending_stiffness = .6; s.shrink_min = -.09; s.vertex_group_mass = 'pin'; c.collision_settings.distance_min = .008; c.collision_settings.use_self_collision = False; c.point_cache.frame_end = 34
+    c = o.modifiers.new('c', 'CLOTH'); s = c.settings; s.quality = 7; s.mass = .5; s.tension_stiffness = 22; s.compression_stiffness = 14; s.shear_stiffness = 8; s.bending_stiffness = .6; s.shrink_min = -.04; s.vertex_group_mass = 'pin'; c.collision_settings.distance_min = .008; c.collision_settings.use_self_collision = False; c.point_cache.frame_end = 34
     for fr in range(1, 35): bpy.context.scene.frame_set(fr)
     apply(o); m = o.modifiers.new('m', 'SMOOTH'); m.iterations = 1; apply(o)
 coat = isin('spine','ribs','auL','auR','alL','alR') & (pv[:, 1] > 1.74) & (pv[:, 1] < 2.24) & ~((dom == 'ribs') & (pv[:, 1] > 2.2) & (np.abs(pv[:, 0]) < .055))
@@ -265,7 +275,7 @@ shell(coat, .036, .012, 5, 'duster', 5200, folds=.0035, shade=front, cloth=drape
 
 # ---- coat tails and shoulder cape: pinned cloth in the wind, over the horse
 col2 = mesh('hc', toB(np.concatenate([p['v'] for p in parts if p['name'] in ('Coat', 'blanket', 'leather', 'tan', 'roll')])), [tuple(i + sum(len(q['v']) for q in [p for p in parts if p['name'] in ('Coat', 'blanket', 'leather', 'tan', 'roll')][:k]) for i in t) for k, p in enumerate([p for p in parts if p['name'] in ('Coat', 'blanket', 'leather', 'tan', 'roll')]) for t in p['f']]); col2.modifiers.new('c', 'COLLISION'); col2.collision.thickness_outer = .014
-bpy.ops.object.effector_add(type='WIND'); wind = bpy.context.object; wind.field.type = 'WIND'; wind.field.strength = 260; wind.field.flow = .4; wind.field.noise = 3; wind.rotation_euler = (-math.pi / 2 + .32, 0, 0)
+bpy.ops.object.effector_add(type='WIND'); wind = bpy.context.object; wind.field.type = 'WIND'; wind.field.strength = 700; wind.field.flow = .4; wind.field.noise = 3; wind.rotation_euler = (-math.pi / 2 + .32, 0, 0)
 def sheet(fn, nu, nv, pinrow, frames, zone, wfn, off=.0, thick=.008, target=None, sub=1):
     v, f = grid(nu, nv, fn); o = mesh('cl', toB(v), f); g = o.vertex_groups.new(name='pin'); [g.add([i], 1.0, 'REPLACE') for i in range(nu * pinrow)]
     c = o.modifiers.new('c', 'CLOTH'); s = c.settings; s.quality = 8; s.mass = .35; s.tension_stiffness = 18; s.compression_stiffness = 10; s.shear_stiffness = 6; s.bending_stiffness = .35; s.vertex_group_mass = 'pin'; c.collision_settings.distance_min = .01; c.collision_settings.use_self_collision = True; c.collision_settings.self_distance_min = .008; c.point_cache.frame_end = frames
@@ -282,29 +292,35 @@ def chain(names, root, t): # weights sliding down a chain of bones
         for b, w in lo.items(): o[i, BI[b]] += w * (1 - fr)
         o[i, BI[names[n]]] += fr
     return o
-for s, x in (('L', 1), ('R', -1)): # each tail runs from the back vent round to the front of the hip
+for s, x in (('L', 1), ('R', -1)): # each tail runs from the back vent round to the front of the hip, already flying; bones make it whip
     def tail(u, v, x=x):
-        a = math.pi - .02 - u * 2.05; rx, rz = .185 + .30 * v ** 1.1, .15 + .16 * v; sw = 1 + .06 * math.sin(u * 34) * v
-        return np.array([x * math.sin(a) * rx * sw + x * .008, 1.86 - .80 * v * (1 - .1 * u) + .02 * math.sin(u * 3.1), -.045 + math.cos(a) * rz * sw - .42 * v * v * (1 - .55 * u)])
-    sheet(tail, 27, 25, 2, 46, 'duster', lambda u, v, r, s=s: chain([f'coat{s}1', f'coat{s}2', f'coat{s}3'], {'spine': .5, 'seat': .5}, v))
+        a = math.pi - .03 - u * 2.0; fold = (math.sin(u * 23 + v * 2.2) * .030 + math.sin(u * 41 - v * 3 + 1) * .012) * v ** .7; rx, rz = .195 + .30 * v + fold, .165 + .13 * v + fold
+        sag = .16 + .62 * u ** 1.3; back = 1.06 * (1 - .62 * u); return np.array([x * (math.sin(a) * rx + .012 + .05 * v * (1 - u)), 1.89 - sag * v ** 1.15 + .03 * math.sin(v * 7 + u * 4) * v, -.045 + math.cos(a) * rz - back * v ** 1.1])
+    v, f = grid(41, 27, tail, flip=x > 0); o = mesh('cl', toB(v), f); t = o.modifiers.new('t', 'SOLIDIFY'); t.thickness = .008; t.offset = 0; o.modifiers.new('x', 'TRIANGULATE'); apply(o); r = toG([tuple(q.co) for q in o.data.vertices]); fs = [tuple(q.vertices) for q in o.data.polygons]; bpy.data.objects.remove(o)
+    vv = np.tile(np.repeat(np.arange(27), 41) / 26, 2)[:len(r)]; add(r, fs, chain([f'coat{s}1', f'coat{s}2', f'coat{s}3'], {'spine': .5, 'seat': .5}, vv), 'duster', 1 - .25 * sst(.8, 1, vv), name='tails')
 def cape(u, v): a = (u * 2 - 1) * 2.35 + math.pi; rx, rz = .125 + .175 * v ** .75, .105 + .10 * v; return np.array([math.sin(a) * rx * (1 + .03 * math.sin(u * 40) * v), 2.235 - .32 * v + .03 * math.cos(a) * v, -.005 + math.cos(a) * rz - .09 * v * v])
 sheet(cape, 49, 17, 2, 40, 'duster', lambda u, v, r: chain(['cape1', 'cape2'], {'ribs': 1.}, np.clip(v * .98, 0, 1)))
 # collar, turned up
 def collar(u, v): a = (u * 2 - 1) * 2.5 + math.pi; return np.array([math.sin(a) * (.085 + .022 * v), 2.215 + .085 * v - .03 * math.cos(a), .0 + math.cos(a) * (.085 + .02 * v)])
-v, f = grid(29, 5, collar); add(v, tri(f) + [t[::-1] for t in tri(f)], {'ribs': .8, 'rhead': .2}, 'duster', .85)
+v, f = grid(29, 5, collar); add(v, tri(f), {'ribs': .8, 'rhead': .2}, 'duster', .85, name='collar')
 # bandana with loose ends
 v, f = grid(25, 7, lambda u, q: np.array([math.sin(u * math.tau) * (.082 + .016 * math.sin(q * 3.1)), 2.235 + .075 * q + .03 * math.cos(u * math.tau) * -.8 + .006 * math.sin(u * 50 + q * 6), .015 + math.cos(u * math.tau) * (.085 + .016 * math.sin(q * 3.1))]), wrap=True, flip=True); add(v, tri(f), {'ribs': .5, 'rhead': .5}, 'bandana', .85 + .15 * np.sin(v[:, 0] * 120))
-for x in (-1, 1): v, f = grid(7, 11, lambda u, q: np.array([x * (.012 + .035 * q) + (u - .5) * (.03 + .07 * q * (1.25 - q)), 2.26 - .10 * q - .012 * math.sin(u * 9 + q * 5), -.085 - .30 * q + .014 * math.sin(q * 11 + x)])); add(v, tri(f) + [t[::-1] for t in tri(f)], chain(['scarf', 'scarf2'], {'ribs': .5, 'rhead': .5}, np.repeat(np.arange(11), 7) / 10), 'bandana', .9)
+for x in (-1, 1): v, f = grid(7, 11, lambda u, q: np.array([x * (.012 + .035 * q) + (u - .5) * (.03 + .07 * q * (1.25 - q)), 2.26 - .10 * q - .012 * math.sin(u * 9 + q * 5), -.085 - .30 * q + .014 * math.sin(q * 11 + x)])); add(v, tri(f), chain(['scarf', 'scarf2'], {'ribs': .5, 'rhead': .5}, np.repeat(np.arange(11), 7) / 10), 'bandana', .9)
 # belt line under the coat, hat
 top = HEAD[:, 1].max(); hc = np.array([0, 0, HEAD[HEAD[:, 1] > top - .1][:, 2].mean()]); hy = top - .085; print('HEADTOP', top, hc)
+SL = HEAD[np.abs(HEAD[:, 1] - top + .085) < .025]; HX = (SL[:, 0].max() - SL[:, 0].min()) / 2 + .007; HZ = (SL[:, 2].max() - SL[:, 2].min()) / 2 + .007; hc = np.array([0, 0, (SL[:, 2].max() + SL[:, 2].min()) / 2]); hy = top - .10; print('HEADSIZE', HX, HZ)
+for p in parts:
+    if p['zone'] == 'skin': q = p['v'][:, 1] > hy + .015; p['v'][q] = p['v'][q] * [.8, 1, .8] + [0, -.02, hc[2] * .2]
 def hat(u, v): 
+    p = hat0(u, v); d = p - hc; return hc + np.array([d[0] * (HX / .098 if v >= .36 else 1 + (HX / .098 - 1) * v / .36), d[1], d[2] * (HZ / .1137 if v >= .36 else 1 + (HZ / .1137 - 1) * v / .36)])
+def hat0(u, v): 
     a = u * math.tau; ca, sa = math.cos(a), math.sin(a); k = 1 + .16 * ca * ca  # longer front to back
     if v < .36: # brim, rolled at the sides and dipped front and back
-        t = 1 - v / .36; r = .098 + .125 * t; roll = .085 * t ** 2.1 * sa * sa - .045 * t ** 1.5 * ca * ca + .004 * math.sin(a * 5 + 1); return hc + np.array([sa * r * (1 - .16 * t * t * sa * sa), hy + roll, ca * r * k])
+        t = 1 - v / .36; r = .098 + .15 * t; roll = .075 * t ** 2.1 * sa * sa - .045 * t ** 1.5 * ca * ca + .004 * math.sin(a * 5 + 1); return hc + np.array([sa * r * (1 - .16 * t * t * sa * sa), hy + roll, ca * r * k])
     t = (v - .36) / .64; side = .098 - .012 * sst(0, .7, t); 
-    if t < .72: q = t / .72; pinch = 1 - .20 * sst(.35, 1, q) * max(0, ca) ** 1.2 * abs(sa) ** .7; return hc + np.array([sa * side * pinch, hy + .135 * q, ca * side * k * (1 - .10 * q * (ca > 0))])
-    q = (t - .72) / .28; r = side * (1 - q); crease = -.045 * math.exp(-(sa * r / .022) ** 2) * sst(0, .5, q); return hc + np.array([sa * r, hy + .135 + .018 * math.sin(q * 1.57) + crease + .012 * (ca * (1 - q)), ca * r * k * .93])
-v, f = grid(44, 34, hat, wrap=True, flip=True); add(v, tri(f) + [t[::-1] for t in tri(f[:44 * 13])], {'rhead': 1}, 'hat', .9 + .1 * np.sin(v[:, 1] * 200) * (np.random.rand(len(v)) > .5))
+    if t < .72: q = t / .72; pinch = 1 - .20 * sst(.35, 1, q) * max(0, ca) ** 1.2 * abs(sa) ** .7; return hc + np.array([sa * side * pinch, hy + .105 * q, ca * side * k * (1 - .10 * q * (ca > 0))])
+    q = (t - .72) / .28; r = side * (1 - q); crease = -.045 * math.exp(-(sa * r / .022) ** 2) * sst(0, .5, q); return hc + np.array([sa * r, hy + .105 + .018 * math.sin(q * 1.57) + crease + .012 * (ca * (1 - q)), ca * r * k * .93])
+v, f = grid(44, 34, hat, wrap=True, flip=True); add(v, tri(f), {'rhead': 1}, 'hat', .9 + .1 * np.sin(v[:, 1] * 200) * (np.random.rand(len(v)) > .5))
 v, f = grid(36, 3, lambda u, q: (lambda p: hc + (p - hc) * np.array([1.03, 1, 1.03]))(hat(u, .36 + .64 * .72 * (.02 + .17 * q))), wrap=True, flip=True); add(v, tri(f), {'rhead': 1}, 'band')
 # reins: held at one end by the bit, at the other by the hands
 for s, q in bit:
@@ -320,7 +336,10 @@ for p in parts:
         N = Vector(n[i]); 
         if N.length < .5: continue
         q = N.to_track_quat('Z', 'Y'); o = g2b(p['v'][i]) + N * .006; h = sum(1 for d in dirs if T.ray_cast(o, q @ d, .55)[0] is not None); ao[i] = 1 - h / len(dirs)
+        if p['zone'] in ('hat', 'bandana') or p['name'] == 'collar': q = (-N).to_track_quat('Z', 'Y'); o = g2b(p['v'][i]) - N * .006; ao[i] = max(ao[i], 1 - sum(1 for d in dirs if T.ray_cast(o, q @ d, .55)[0] is not None) / len(dirs))
     p['ao'] = .22 + .78 * ao ** .85
+    if p['name'] == 'tails': p['ao'] = np.full(len(ao), .92) # it moves too much for baked shadow
+    elif p['zone'] in ('leather', 'tan', 'blanket', 'trousers', 'metal'): p['ao'] = .42 + .58 * ao
 def smooth_uv(p):
     v, n, S = p['v'], np.abs(toG(p['n'])), 2.6; ax = n.argmax(1); return np.where((ax == 0)[:, None], v[:, [2, 1]], np.where((ax == 1)[:, None], v[:, [0, 2]], v[:, [0, 1]])) * S
 def write(path, ratio):
