@@ -10,6 +10,8 @@ import * as THREE from 'three';
 import { RIDERS } from '../shared/riders.js';
 import { ITEMS } from '../shared/items.js';
 import { createItemModel, createGatling, createPods } from './props.js';
+import { createStunts } from './stunts.js';
+import { pickStunt } from '../shared/stunts.js';
 import { createArm, SPAN } from './arms.js';
 import { gait, advance, createPose, chooseLead } from './gait.js';
 
@@ -356,7 +358,9 @@ export function createHorse(look = 0) {
   const m = { ph: Math.random(), lead: 1, want: 1, air: 0, slide: 0, side: 1, spin: 0, stumb: 0, trick: 0, trickT: 0, boost: 0, rear: 0, win: 0, lasso: 0, roped: 0, lean: 0, idle: 1, star: 0, land: 0, wasAir: 0, tx: 0, tz: 0, t: Math.random() * 10, spd: 0, yaw: 0, lean2: 0, ear: 0, skid: 0 };
   const hooves = [0, 1, 2, 3].map(() => new THREE.Vector3()), hand = new THREE.Vector3();
 
+  const stunts = createStunts(bones, B, rest);
   const api = {
+    stunt(i, secs) { m.told = 3; stunts.start(i, secs); }, // 3 = frames to ignore the trick counter for, so one trick isn't started twice
     group, mesh, hooves, hand, strikes: 0, material: mat, look,
     setTrailItem(id) { if (typeof id === 'number') id = ITEMS[id]?.id || null; if (id === trailId) return; trailId = id; trail.clear(); if (id) { const it = createItemModel(id === 'carrots' ? 'carrot' : id); it.scale.setScalar(1.15); trail.add(it); } },
     act(kind, face) { m.act = { kind, f: face, t: 0 }; }, // 'sixshooter' | 'shotgun' aim and fire, 'toss' throws; face -1 = backwards
@@ -434,10 +438,9 @@ export function createHorse(look = 0) {
         pitch = lerp(pitch, lerp(-0.3, 0.16, sst(0.1, 0.85, a)), w); y = lerp(y, 0.03, w); set('hips', 0.06, 0, 0, w * 0.8); set('neck1', 0.3, 0, 0, w * 0.6); set('head', -0.36, 0, 0, w * 0.6); add('tail1', 0.35 * w); add('mane1', -0.3 * w); add('mane2', -0.35 * w);
         ry = lerp(ry, 0.15, w); set('spine', 0.42, 0, 0, w * 0.7); set('ribs', 0.32, 0, 0, w * 0.6);
       }
-      if (m.trick > 0.01) { // full spin, capriole kick, rider standing tall with the hat hand up
-        const w = m.trick, u = sst(0, 0.62, m.trickT), kick = Math.sin(clamp(m.trickT / 0.5, 0, 1) * Math.PI);
-        const n = s.trick || 1; roll += kick * (n % 2 ? 0.55 : -0.55); if (n === 2) { ry += kick * 0.9; add('seat', -kick * 0.9); } if (n === 3) { ry += kick * 1.1; add('seat', kick * TAU * 0.5); } void u; pitch += kick * 0.2; for (const i of [2, 3]) leg(i, w * kick, (i === 2 ? 1 : -1) * 0.18, 1.35, -0.15, 0.5, 0.4); for (const i of [0, 1]) leg(i, w, (i ? -1 : 1) * 0.1, -1.25, 1.9, 1.3);
-        set('spine', -0.12, 0, 0, w); set('ribs', -0.18, 0, 0, w); set('rhead', -0.15, 0, 0, w); ry = lerp(ry, 0.3, w); set('auR', -0.3, 0, -2.35, w); set('alR', -0.5, 0, -0.3, w); set('auL', -0.4, 0, 1.5, w * 0.8); set('luL', 0.15, 0, 0.28, w); set('luR', 0.15, 0, -0.28, w); set('llL', -0.15, 0, 0, w); set('llR', -0.15, 0, 0, w);
+      { const n = inAir ? s.trick || 0 : 0; if (n > (m.trickN || 0) && !(m.told > 0) && !stunts.on) stunts.start(pickStunt(0.5, n + (m.trickNo = (m.trickNo || 0) + 1), look), 0.5); m.trickN = n; m.told = Math.max(0, (m.told || 0) - 1); }
+      if (m.trick > 0.01) { // the horse holds steady and kicks its heels out; the rider does the showing off (stunts.js)
+        const w = m.trick, kick = Math.sin(clamp(m.trickT / 0.5, 0, 1) * Math.PI); pitch += kick * 0.1; for (const i of [2, 3]) leg(i, w * kick, (i === 2 ? 1 : -1) * 0.14, 1.2, -0.1, 0.4, 0.4); for (const i of [0, 1]) leg(i, w, (i ? -1 : 1) * 0.08, -1.25, 1.9, 1.3);
       }
       if (m.land > 0) { const q = Math.sin(m.land * Math.PI) * (1 - m.air); y -= q * 0.17; pitch += q * 0.09; add('spine', q * 0.35); add('neck1', q * 0.22); ry -= q * 0.05; }
 
@@ -479,6 +482,7 @@ export function createHorse(look = 0) {
       piv.position.set(rest[1][0] - Math.sin(roll) * 1.15 * 0.75, rest[1][1] * lerp(1, Math.cos(roll), 0.9) + y + fy + Math.abs(roll) * 0.04 + Math.max(0, -pitch - 0.3) * 0.62, rest[1][2] + z);
       piv.rotation.set(pitch + flip, 0, roll);
       bones[B.seat].position.set(rest[B.seat][0], rest[B.seat][1] + ry, rest[B.seat][2]);
+      if (s.down || s.spinT > 0 || s.trainT > 0 || m.jab >= 0) stunts.stop(); stunts.pose(dt, !inAir);
       // THE FALL. Worked out in the horse's space, not the saddle's, so the gallop can't swing the rider about on the end of the rope.
       // Off: slips over the tail, no somersault. The horse never notices and keeps cantering. The rider skips along on the rope on their belly,
       // and as grab goes 0..1 hauls in hand over hand, gets their boots under them and water-skis up behind the tail. Back on: one quick hop.
@@ -514,6 +518,7 @@ export function createHorse(look = 0) {
       loop.visible = m.lasso > 0.3; if (loop.visible) { const q = t * 11; loop.position.copy(hand); group.worldToLocal(loop.position); loop.position.y += 0.5; loop.position.x += Math.sin(q) * 0.35; loop.position.z += Math.cos(q) * 0.35; loop.rotation.set(Math.PI / 2 + Math.sin(q) * 0.25, Math.cos(q) * 0.25, 0); loop.scale.setScalar(m.lasso * 1.15); }
       if (trailId) { trail.position.y = 0.72 + Math.sin(t * 9) * 0.07; trail.position.x = Math.sin(t * 3.1) * 0.12; trail.rotation.y += dt * 2.4; }
     },
+    get stunting() { return stunts.on; }, get stuntId() { return stunts.id; }, bones: B,
     freeze(ph) { m.ph = ph; api.animate(m.last, 1e-6); }, // bench only: hold one point of the stride
     dispose() { arm.dispose(); cloak.g.dispose(); cloak.mat.dispose(); mat.dispose(); mesh.skeleton.dispose(); loop.geometry.dispose(); loop.material.dispose(); group.removeFromParent(); },
   };

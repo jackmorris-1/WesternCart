@@ -43,6 +43,7 @@ export class Track {
     mark(def.canyons, 1); mark(def.tunnels, 2); mark(def.bridges, 3);
     // Holes: gaps you have to jump, and decks with no rail to stop you riding off the side.
     this.gap = new Uint8Array(N); this.edge = new Uint8Array(N); const flag = (list, A) => (list || []).forEach((r) => { for (let i = 0; i < N; i++) if (this.inRange(i / N, r.from, r.to)) A[i] = 1; }); flag(def.gaps, this.gap); flag(def.edges, this.edge);
+    this.hang = new Uint8Array(N); for (let i = 0, back = Math.ceil(30 / (L / N)); i < N; i++) if (this.gap[i]) for (let k = 0; k <= back; k++) this.hang[(i - k + N) % N] = 1; // a hole, and the run-up to it
     this.gaps = (def.gaps || []).map((g) => ({ s0: g.from * L, s1: g.to * L }));
     // River you ride down, and sheet ice. `flow` is where the fast water runs.
     this.wet = new Uint8Array(N); flag(def.river, this.wet); this.FLOW = 3; this.ice = (def.ice || []).map((c) => ({ s0: c.from * L, s1: c.to * L, d: c.d, w: c.w }));

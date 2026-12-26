@@ -1,5 +1,6 @@
 // The whole race simulation. No DOM, no rendering, so it runs the same on the host, on phones
 // (to predict ahead of the network) and in Node tests.
+import { pickStunt } from './stunts.js';
 import { Track, clamp, lerp, wrapAngle, rng } from './track.js';
 import { BACKWARD, ITEM, ITEMS, pickItem } from './items.js';
 
@@ -9,7 +10,7 @@ export const MAX_RACERS = 8;
 export const COUNT = 4;           // seconds from grid to GO
 export const DRIFT_LV = [0.55, 1.3, 2.2];
 export const OVERCOOK = 3.1;      // hold a slide past this and the whole charge is lost
-export const TRICK_T = 0.4;       // gap between tricks. They can't be failed: tap in the air for more speed, or don't
+export const TRICK_T = 0.32;      // gap between tricks. They can't be failed: tap in the air for more speed, or don't
 export const KICKS = 3, TAP = 0.2, HOP_WAIT = 0.6, JAB_REST = 0.8, PARRY = 0.4, SWING = 0.18; // most kicks you can bank, and how quick a press counts as a tap
 // Kicks are earned, never given: you line up with none. Slides by level, then a ramp, a crate, a landed trick, a jumped bull, a rival booted.
 export const EARN = { slide: [0, 0.34, 1, 1.5], ramp: 1, box: 0.5, trick: 0.2, vault: 0.5, boot: 0.5, parry: 0.5 };
@@ -21,6 +22,8 @@ export const unbend = (t) => { const a = Math.min(1, Math.abs(t)); let s = a; fo
 export const FOLLOW = 0.45; // how much of a bend the horse takes by itself, so your thumb stays in the gentle middle
 // MERCY, in seconds. Thrown again this soon and a rider only staggers; and the bots leave a rider they've just hurt alone. Easy, medium, hard.
 const MERCY = [30, 20, 0], TRUCE = [60, 28, 10], SHELLED = [25, 11, 0];
+// Jumps pop and drop: quick up, quicker down. Only over a hole (T.hang) does a horse get the old, longer hang, so every gap still clears.
+const RISE = 40, FALL = 62, POP = 1.12;
 const G = 30, RAD = 1.15, COAST = 15, CANTER = 27; // how fast a horse runs on without its rider
 export const LAUNCH = 9.4;
 export const TRAIN = { t: 6.5, top: 74, wide: 4.6, long: 6.5, rest: 60 }; // nearly twice a gallop, and it flattens half the trail
@@ -49,6 +52,7 @@ export class World {
       return o;
     });
   }
+  airLeft(r) { const T = this.track, h = Math.max(0, r.gy < -50 ? 2 : r.y - r.gy), g = T.hang[r.idx % T.N] ? G : FALL, u = Math.max(0, r.vy), up = T.hang[r.idx % T.N] ? G : RISE, d = Math.max(0, -r.vy); return u / up + (Math.sqrt(d * d + 2 * g * (h + (u * u) / (2 * up))) - d) / g; } // seconds until touchdown on level ground
   emit(type, r, extra) { if (!this.predict) this.events.push({ type, i: r ? r.i : -1, x: r?.x, y: r?.y, z: r?.z, ...extra }); }
   lap(r) { return clamp(Math.floor(r.prog / this.track.length) + 1, 1, this.laps); }
 
@@ -182,7 +186,7 @@ export class World {
     if (inp.use !== undefined && inp.use !== r.usePrev) { r.usePrev = inp.use; r.pressT = 0; } // that press was a swipe for the item
     if (!drift && r.pressT > 0) { if (r.pressT < TAP && r.kick >= 1 && able) { r.kick -= 1; r.hopT = HOP_WAIT; r.speed += 3; this.boost(r, 1.05, 11); this.emit('kick', r); } else if (r.pressT < TAP && r.kick < 1 && able && r.invT < 2.5) { r.speed *= 0.94; this.emit('dry', r); } r.pressT = 0; } // nag a horse with nothing banked and it sulks
     // TRICKS. Only in the air, always landed. More tricks, more speed.
-    if (tap && able && r.air > 0.05 && r.trickT <= 0 && r.trick < 3) { r.trick++; r.trickT = TRICK_T; this.emit('trick', r, { n: r.trick }); }
+    if (tap && able && r.air > 0.05 && r.trickT <= 0 && r.trick < 3) { r.trick++; r.trickT = TRICK_T; r.stunts = (r.stunts || 0) + 1; const left = this.airLeft(r); this.emit('trick', r, { n: r.trick, k: pickStunt(left, r.stunts, r.i), t: left }); }
     // DRIFT. No hop: hold and turn, and you're straight in. Let go for the burst. Greed loses the lot.
     if (drift && !r.drift && able && grounded && Math.abs(r.steer) > 0.25 && r.speed > 17 && r.hold <= 0) { r.drift = Math.sign(r.steer); r.charge = 0; }
     r.hold = drift ? r.hold : 0;
@@ -283,15 +287,15 @@ export class World {
     if (g < -50 && r.air <= 0) { r.air = 0.01; r.vy = Math.max(0, r.vy * 0.5); } // nothing underneath any more
     if (r.air > 0 && r.y < road - 1.7) { r.dropT = 1; r.drift = 0; r.charge = 0; r.boostT = 0; r.trainT = 0; r.trick = 0; r.trickT = 0; r.chain = 0; this.emit('plunge', r); return; }
     if (r.air > 0) {
-      const kite = T.glide[r.idx % T.N] && r.vy < 11 && !r.down; r.vy -= (kite ? G * 0.52 : G) * dt; if (kite && r.vy < -15) r.vy = -15; r.y += r.vy * dt; r.air += dt; // cape out: over the big drops you sail
+      const hang = T.hang[r.idx % T.N], kite = T.glide[r.idx % T.N] && r.vy < 11 && !r.down; r.vy -= (hang ? (kite ? 19 : G) : kite ? 34 : r.vy > 0 ? RISE : FALL) * dt; if (kite && r.vy < -26) r.vy = -26; r.y += r.vy * dt; r.air += dt; // cape out: over the big drops you sail
       if (r.y <= g && r.vy <= 6) {
-        const big = r.air > 0.45; r.y = g; r.air = 0; r.vy = 0;
+        const big = r.air > 0.34; r.y = g; r.air = 0; r.vy = 0;
         if (r.trick) { const n = r.trick; r.trick = 0; r.trickT = 0; if (!r.hopped) this.earn(r, EARN.trick * n); this.boost(r, (r.hopped ? 0.1 : 0.6) + n * (r.hopped ? 0.12 : 0.35), 12 + n * 1.5); this.emit('boost', r, { k: 'trick', n }); }
         r.hopped = 0; if (big) this.emit('land', r);
       }
     } else {
       const climb = (g - r.y) / dt;
-      if (r.vy > 3.5 && climb < r.vy - 5) { r.air = 0.01; r.y += r.vy * dt; this.emit('jump', r); if (T.ramps.some((p) => { const a = T.delta(p.s, r.s); return a > -1 && a < p.len + 4 && Math.abs(r.d) < p.w + 1; })) this.earn(r, EARN.ramp); }
+      if (r.vy > 3.5 && climb < r.vy - 5) { r.air = 0.01; if (!T.hang[r.idx % T.N]) r.vy = Math.min(16, r.vy * POP); r.y += r.vy * dt; this.emit('jump', r); if (T.ramps.some((p) => { const a = T.delta(p.s, r.s); return a > -1 && a < p.len + 4 && Math.abs(r.d) < p.w + 1; })) this.earn(r, EARN.ramp); }
       else { r.vy = clamp(climb, -20, 14); r.y = g; }
     }
 

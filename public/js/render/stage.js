@@ -179,7 +179,8 @@ export class Stage {
       case 'hop': fx.poof(x, y - 0.3, z, fx.dust, 0.35); break;
       case 'jump': if (e.k === 'log') { const a = p?.yaw || 0; fx.spray(x, y, z, vx, vz, -Math.cos(a), Math.sin(a), FOAM); } else fx.land(x, y, z, vx, vz, 0.45); break;
       case 'land': fx.land(x, y, z, vx, vz, 1); mine((s) => { s.dip = -1; s.shake = Math.max(s.shake, 0.3); }); break;
-      case 'trick': case 'clear': fx.clean(x, y + 0.4, z, vx * 0.8, vz * 0.8); break;
+      case 'trick': h?.m.stunt(e.k, e.t); // falls through
+      case 'clear': fx.clean(x, y + 0.4, z, vx * 0.8, vz * 0.8); break;
       case 'bump': fx.impact(x, y, z, vx, vz, clamp((e.v || 8) / 18, 0.4, 1.2)); mine((s) => { s.shake = Math.max(s.shake, clamp((e.v || 8) / 45, 0.12, 0.5)); }); break;
       case 'clash': { const q = poses[e.j]; if (q) fx.impact((x + q.x) / 2, y + 0.4, (z + q.z) / 2, vx, vz, clamp((e.v || 4) / 12, 0.35, 0.9)); mine((s) => { s.shake = Math.max(s.shake, 0.14); }); break; }
       case 'box': { const b = this.track.boxes[e.b]; if (b) fx.shatter(b.x, b.y, b.z, vx, vz); break; }

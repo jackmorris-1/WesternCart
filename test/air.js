@@ -1,0 +1,5 @@
+// node test/air.js: how long and how high horses fly, on every trail. Jumps should pop and drop, not float.
+import { World } from '../public/js/shared/world.js'; import { TRACKS } from '../public/js/shared/tracks.js';
+for (const def of TRACKS) { const w = new World(def, Array.from({ length: 8 }, () => ({ bot: true })), { level: 2, seed: 3 }), all = [], drops = [], st = w.racers.map(() => null); let tricks = 0;
+  for (let k = 0; k < 60 * 75; k++) { w.step([]); for (const e of w.events) { if (e.type === 'plunge') drops.push(1); if (e.type === 'trick') tricks++; } w.events.length = 0; w.racers.forEach((r, i) => { if (r.air > 0) { const q = st[i] ||= { t: 0, h: 0 }; q.t += 1 / 60; q.h = Math.max(q.h, r.y - r.gy); } else if (st[i]) { if (st[i].t > 0.15) all.push(st[i]); st[i] = null; } }); }
+  all.sort((a, b) => a.t - b.t); const q = (f) => all[Math.floor(f * (all.length - 1))]?.t.toFixed(2); console.log(def.id.padEnd(8), 'jumps', String(all.length).padStart(4), 'air s: typical', q(0.5), 'big', q(0.9), 'longest', q(1), 'highest', Math.max(...all.map((x) => x.h)).toFixed(1) + 'm', 'fell in', drops.length, 'tricks', tricks); }
