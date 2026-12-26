@@ -64,5 +64,41 @@
   "loop": 73.33333,
   "pad": 0.5,
   "bpm": 144
+ },
+ "neon": {
+  "name": "Every Light Is Green",
+  "loop": 65.45455,
+  "pad": 0.5,
+  "bpm": 132
+ },
+ "bahia": {
+  "name": "La Marea No Pide Permiso",
+  "loop": 68.57143,
+  "pad": 0.5,
+  "bpm": 252
+ },
+ "herd": {
+  "name": "The Ground Is Walking",
+  "loop": 62.7907,
+  "pad": 0.5,
+  "bpm": 172
+ },
+ "scrap": {
+  "name": "Not Dead, Parked",
+  "loop": 74.48276,
+  "pad": 0.5,
+  "bpm": 116
+ },
+ "mirror": {
+  "name": "Look Down",
+  "loop": 55.38462,
+  "pad": 0.5,
+  "bpm": 156
+ },
+ "dragon": {
+  "name": "No Sleep Till Sunrise",
+  "loop": 61.71429,
+  "pad": 0.5,
+  "bpm": 140
  }
 }

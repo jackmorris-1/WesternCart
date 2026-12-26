@@ -1,6 +1,6 @@
 // Devil’s Mirror. A salt lake after rain: long slides over glass, one island, one leap off its tip.
 export const mirror = {
-  laps: 3, raw: true, nobarrels: true, cuts: [], arches: [], town: null,
+  laps: 3, raw: true, fences: false, nobarrels: true, cuts: [], arches: [], town: null,
   id: 'mirror', name: 'Devil\'s Mirror', blurb: 'A flooded salt lake. Mind the thin crust.', theme: 'mirror', seed: 105, card: '#2a1266, #e0347c 52%, #ffb06a 94%',
   points: [
   [0, 0, 3, 16], [0, 15, 3, 16], [0, 30, 3, 16], [0, 45, 3, 16], [0, 59.9, 3, 16], [0, 74.9, 3, 15.8], [0, 89.9, 3, 15.7], [0, 104.9, 3, 15.6],
