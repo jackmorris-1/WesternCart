@@ -48,7 +48,7 @@ export class World {
       const before = Math.ceil(this.count); this.count -= dt;
       const now = Math.ceil(this.count); if (now !== before && now > 0 && now <= 3) this.emit('count', null, { n: now });
       for (const r of this.racers) {
-        const inp = this.input(r, inputs); r.hold = inp.drift ? r.hold + dt : 0; r.steer = lerp(r.steer, inp.steer, 0.2);
+        const inp = this.input(r, inputs); r.hold = inp.drift ? r.hold + dt : 0; r.steer = lerp(r.steer, inp.steer || 0, 0.2);
         r.useSeen = inp.use ?? 0;
       }
       if (this.count <= 0) {
@@ -287,7 +287,7 @@ export class World {
       const b = c.i; if (this.boxT[b] > 0) continue; const dx = c.x - r.x, dz = c.z - r.z;
       if (dx * dx + dz * dz < 4.6 && r.y - c.y < 4) { this.boxT[b] = 3; this.emit('box', r, { b }); if (!r.item && r.rollT <= 0) r.rollT = 1.25; }
     }
-    if (!this.predict && !r.finT) for (const c of P.own.secrets) if (this.secretT[c.i] <= 0 && (c.x - r.x) ** 2 + (c.z - r.z) ** 2 < 9 && r.y - c.y < 4) { // buried gold: fresh horse, a head start and something good
+    if (!this.predict && !r.finT) for (const c of P.own.secrets) if (this.secretT[c.i] <= 0 && (c.x - r.x) ** 2 + (c.z - r.z) ** 2 < 22 && r.y - c.y < 4) { // buried gold: fresh horse, a head start and something good
       this.secretT[c.i] = 12; r.kick = KICKS; this.boost(r, 2, 16); this.emit('secret', r, { k: c.i }); if (!r.item) { r.rollT = 0; r.item = pickItem(this.racers.length, this.racers.length, this.rand, { devil: true, train: this.time < 15 }); r.itemN = ITEMS[r.item].n || 1; this.emit('item', r, { item: r.item }); }
     }
     if (r.rollT > 0) {
@@ -427,7 +427,7 @@ export class World {
     if (r.path) m.plan = 0;
     else {
       if (m.plan && T.delta(T.paths[m.plan].from, r.s) > T.paths[m.plan].nose + 8) m.plan = 0;
-      if (!m.plan) for (const B of T.paths) { if (!B.id) continue; const q = T.delta(r.s, B.from); if (q < 0 || q > 130) continue; const key = B.id + this.lap(r) * 8; if (m.seen === key) continue; m.seen = key; const roll = this.rand(), odds = B.type === 'route' ? 0.5 : B.type === 'shortcut' ? (skill > 0.6 ? 0.2 + skill * 0.4 : 0.1) : r.item ? 0.03 : 0.12; if (r.bot && roll < odds) { m.plan = B.id; break; } }
+      if (!m.plan) for (const B of T.paths) { if (!B.id) continue; const q = T.delta(r.s, B.from); if (q < 0 || q > 130) continue; const key = B.id + this.lap(r) * 8; if (m.seen === key) continue; m.seen = key; const roll = this.rand(), odds = B.type === 'route' ? 0.5 : B.type === 'shortcut' ? (skill > 0.6 ? 0.2 + skill * 0.4 : 0.1) : r.item ? 0.03 : 0.12; if (m.force !== undefined ? B.id === m.force : r.bot && roll < odds) { m.plan = B.id; break; } }
     }
     const plan = m.plan || 0, dist = (t) => T.ahead(r.path, r.s, t, plan);
     if (m.t <= 0) { // pick a lane a few times a second

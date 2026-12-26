@@ -12,7 +12,7 @@ const TRAIN = { kick: 'x.......x.......', brush: 'oxoXoxoXoxoXoxoX', snare: '...
 export const SONGS = {
   // ------------------------------------------------------------------ twangy spaghetti western
   sundown: {
-    name: 'Last Light Showdown', blurb: 'Twang guitar, a lone whistle and two trumpets riding into the sun.', bpm: 148, steps: 16, key: 'E minor', fill: 'toms', trim: 0, hall: 2.2,
+    name: 'Last Light Showdown', blurb: 'Twang guitar, a lone whistle and two trumpets riding into the sun.', bpm: 148, steps: 16, key: 'E minor', fill: 'toms', trim: -1.5, hall: 2.2,
     tunes: {
       riff: 'E3:2 E3:1 E3:1 G3:2 A3:2 B3:4 A3:2 G3:2 | D3:2 D3:1 D3:1 F#3:2 G3:2 A3:4 G3:2 F#3:2 | C3:2 C3:1 C3:1 E3:2 F#3:2 G3:4 F#3:2 E3:2 | B2:2 B2:1 B2:1 D#3:2 F#3:2 A3:4 F#3:2 D#3:2',
       a1: 'E5:6 D5:2 B4:4 G4:4 | A4:2 B4:10 G4:2 A4:2 | C5:6 B4:2 G4:4 E4:4 | F#4:2 A4:10 A4:2 B4:2 | E5:6 F#5:2 G5:4 E5:4 | D5:4 B4:8 D5:4 | D#5:6 C5:2 B4:4 A4:4 | G4:2 F#4:2 E4:8 B3:2 D4:2',
@@ -30,12 +30,12 @@ export const SONGS = {
       ride: { ch: 'C G Am Em C G B7 B7', p: [['trumpet', 'm:lament', 0.9], ['trumpet', 'm:lament', 0.65, { h: -2, pan: -0.25 }], ['choir', 'p:62', 0.55, { n: 4 }], ['nylon', 'r:0123212301232123', 0.5], ['ebass', 'b:R-....R.5-....a.', 0.8]], d: { kick: 'x.....x.x.......', snare: '........x.......', ride: 'x...x...x...x...' }, fill: 'build', rise: 16 },
       last: { ch: 'Em Em C D G D B7 Em', v: 1.04, p: [['trumpet', 'm:a2', 0.9], ['trumpet', 'm:a2', 0.65, { h: -2, pan: -0.25 }], ['twang', 'm:a2', 0.7], ['choir', 'p:64', 0.45], ['steel', 's:..d.D.du..d.D.du', 0.55], ['ebass', 'b:R.RRR.RRR.RR5.a.', 0.8]], d: { ...GALLOP, tamb: 'x.x.x.x.x.x.x.x.' } },
     },
-    form: ['intro', 'a', 'a2', 'b', 'duel', 'ride', 'last', 'b'], loop: 1, final: { bpm: 162, trim: 0, up: 2, form: ['a2', 'b', 'last', 'duel'], plus: [['steel', 's:x.x.x.x.x.x.x.x.', 0.3]], d: { clap: '....x.......x...', tamb: 'xoxoxoxoxoxoxoxo' } },
+    form: ['intro', 'a', 'a2', 'b', 'duel', 'ride', 'last', 'b'], loop: 1, final: { bpm: 162, trim: -1.1, up: 2, form: ['a2', 'b', 'last', 'duel'], plus: [['steel', 's:x.x.x.x.x.x.x.x.', 0.3]], d: { clap: '....x.......x...', tamb: 'xoxoxoxoxoxoxoxo' } },
   },
 
   // ------------------------------------------------------------------ bluegrass breakdown
   redriver: {
-    name: 'Cottonwood Breakdown', blurb: 'Banjo rolls and a barn-dance fiddle, splashing through the ford.', bpm: 132, steps: 16, key: 'G major', fill: 'brushes', trim: 0, crash: 'tamb', hall: 1.4,
+    name: 'Cottonwood Breakdown', blurb: 'Banjo rolls and a barn-dance fiddle, splashing through the ford.', bpm: 132, steps: 16, key: 'G major', fill: 'brushes', trim: -0.5, crash: 'tamb', hall: 1.4,
     tunes: {
       reel: 'D5:2 G5:2 B5:3! A5:1 G5:2 E5:2 D5:4 | A4:2 D5:2 F#5:3! E5:1 D5:2 B4:2 A4:4 | B4:2 E5:2 G5:3! F#5:1 E5:2 D5:2 B4:4 | C5:2 E5:2 G5:4 E5:2 D5:2 C5:4 | D5:2 G5:2 B5:3! A5:1 G5:2 A5:2 B5:4 | A5:2 F#5:2 D5:4 E5:2 F#5:2 A5:4 | G5:2 E5:2 C5:4 F#5:2 E5:2 D5:4 | G5:10 r:2 B4:2 C5:2',
       river: 'E5:8 G5:4 E5:4 | D5:12 B4:4 | C5:4 E5:4 G5:4 A5:4 | B5:12 r:4 | A5:6 G5:2 E5:4 C5:4 | B4:4 E5:4 G5:8 | A5:4 G5:4 F#5:4 E5:4 | D5:14 r:2',
@@ -52,12 +52,12 @@ export const SONGS = {
       mist: { ch: 'Em C G D Em C G D', v: 0.78, p: [['flute', 'm:mist', 0.85], ['strings', 'p:60', 0.5, { n: 4 }], ['banjo', 'r:0123*2101232*210', 0.6, { lo: 60 }], ['upright', 'b:R-------5-----a-', 0.8]], d: { boomer: 'x...............', brush: '..o...o...o...oo', shaker: 'x.o.x.o.x.o.x.o.' }, fill: 'snare', rise: 16, crash: 0 },
       hoe: { ch: 'G D Em C G D C,D G', v: 1.04, p: [['mando', 'm:reel', 0.8, { trem: 1, pan: 0.35 }], ['fiddle', 'm:reel', 0.9], ['harp', 'm:reel', 0.55, { h: -5 }], ['banjo', 'r:02*1023*02*1032*', 0.62, { lo: 60 }], ['steel', 's:B.d.D.duB.d.D.du', 0.55], ['upright', 'b:R.R.8.R.5.5.R.a.', 0.9]], d: { ...TRAIN, stomp: 'x.......x.......', clap: '....x.......x...' } },
     },
-    form: ['intro', 'a', 'a2', 'b', 'pick', 'mist', 'hoe', 'b'], loop: 1, final: { bpm: 144, trim: 0, up: 2, form: ['hoe', 'b', 'pick', 'a2'], plus: [['steel', 's:..x...x...x...x.', 0.3]], d: { stomp: 'x...x...x...x...', clap: '....x..o....x..o', tamb: '..x...x...x...x.' } },
+    form: ['intro', 'a', 'a2', 'b', 'pick', 'mist', 'hoe', 'b'], loop: 1, final: { bpm: 144, trim: -0.6, up: 2, form: ['hoe', 'b', 'pick', 'a2'], plus: [['steel', 's:..x...x...x...x.', 0.3]], d: { stomp: 'x...x...x...x...', clap: '....x..o....x..o', tamb: '..x...x...x...x.' } },
   },
 
   // ------------------------------------------------------------------ runaway train
   deadman: {
-    name: 'Nine Hundred Feet Down', blurb: 'A runaway train with low brass, jaw harp and no brakes.', bpm: 166, steps: 16, key: 'D minor', fill: 'snare', trim: 0, crash: 'crash', hall: 2.4,
+    name: 'Nine Hundred Feet Down', blurb: 'A runaway train with low brass, jaw harp and no brakes.', bpm: 166, steps: 16, key: 'D minor', fill: 'snare', trim: -1.6, crash: 'crash', hall: 2.4,
     tunes: {
       chug: 'D3:2 D3:1 D3:1 F3:2 D3:2 A3:2 G3:2 F3:2 E3:2 | D3:2 D3:1 D3:1 F3:2 D3:2 C4:2 A3:2 G3:2 F3:2',
       a: 'D4:6 F4:2 A4:8! | G4:4 F4:4 D4:8 | Bb3:4 D4:4 F4:6 G4:2 | E4:4 C4:4 G4:8 | D4:6 F4:2 A4:8! | D5:4 C5:4 A4:8 | Bb4:4 A4:4 G4:4 F4:4 | E4:8 C#4:6 r:2',
@@ -73,12 +73,12 @@ export const SONGS = {
       trestle: { ch: 'Dm Eb Dm A7 Dm Gm Bb A7', v: 0.76, p: [['fiddle', 'm:drop', 0.7], ['choir', 'p:55', 0.6, { n: 4 }], ['jaw', 'r:0.0.0.0.0.0.0.0.', 0.65, { lo: 52, n: 1 }], ['timp', 'b:R.......R...R.R.', 0.7, { lo: 38 }]], d: { wood: 'x.o.x.o.x.o.x.o.', anvil: '........x.......', boomer: 'x...............' }, fill: 'build', rise: 16, hits: [[4, 'steam', 0.9]] },
       twist: { ch: 'Dm Dm C A7 Dm Dm C A7', p: [['twang', 'm:twist', 1], ['fiddle', 'm:twist', 0.45, { o: -12 }], ['steel', 's:D.xuD.xuD.xuD.xu', 0.45], ['brass', 'h:............x.x.', 0.6], ['ebass', 'b:R.RRR.RRR.RRR.a.', 0.85]], d: { kick: 'x...x...x...x...', snare: 'ooXoooXoooXoooXo', chug: 'x.ooX.oox.ooX.oo', clap: '....x.......x...' }, fill: 'toms' },
     },
-    form: ['intro', 'a', 'a2', 'b', 'twist', 'trestle', 'a2', 'b', 'twist'], loop: 1, final: { bpm: 180, trim: 0, up: 1, form: ['a2', 'b', 'twist', 'a'], plus: [['choir', 'p:62', 0.45], ['brass', 'h:x-------x-------', 0.3]], d: { crash: 'x...............', tamb: 'x.x.x.x.x.x.x.x.', floor: 'x.......x.......' } },
+    form: ['intro', 'a', 'a2', 'b', 'twist', 'trestle', 'a2', 'b', 'twist'], loop: 1, final: { bpm: 180, trim: -2.1, up: 1, form: ['a2', 'b', 'twist', 'a'], plus: [['choir', 'p:62', 0.45], ['brass', 'h:x-------x-------', 0.3]], d: { crash: 'x...............', tamb: 'x.x.x.x.x.x.x.x.', floor: 'x.......x.......' } },
   },
 
   // ------------------------------------------------------------------ outlaw stomp
   snakegulch: {
-    name: 'Rattler Stomp', blurb: 'Boots, handclaps and a mean old resonator guitar.', bpm: 106, steps: 16, key: 'A blues', fill: 'boots', trim: 0, crash: 'rattler', swing: 0.12, swingOn: 1, hall: 1.3,
+    name: 'Rattler Stomp', blurb: 'Boots, handclaps and a mean old resonator guitar.', bpm: 106, steps: 16, key: 'A blues', fill: 'boots', trim: -0.4, crash: 'rattler', swing: 0.12, swingOn: 1, hall: 1.3,
     tunes: {
       riff: 'A3:2! C4:1 A3:1 D4:2 C4:2 A3:1 G3:1 E3:2 G3:2 A3:2 | A3:2! C4:1 A3:1 D4:2 D#4:1 D4:1 C4:2 A3:4 r:2 | A3:2! C4:1 A3:1 D4:2 C4:2 A3:1 G3:1 E3:2 G3:2 A3:2 | C4:2 A3:1 G3:1 E3:2 G3:2 A3:4 r:4',
       holler: 'r:2 A4:2 C5:2 D5:2! D#5:1 D5:1 C5:2 A4:4 | r:4 G4:2 A4:2 C5:2 /A4:5 r:1 | r:2 A4:2 C5:2 D5:2! /E5:4 D5:2 C5:2 | A4:2 G4:2 E4:2 G4:2 A4:6 r:2',
@@ -95,12 +95,12 @@ export const SONGS = {
       slither: { ch: 'E7 E7 Am Am', v: 0.82, p: [['dobro', 'm:slither', 0.95], ['fiddle', 'm:slither', 0.4, { o: 12 }], ['jaw', 'r:0...0...0...0...', 0.6, { lo: 52, n: 1 }], ['upright', 'b:R.....R...R...a.', 0.85]], d: { stomp: 'x.......x.......', rattler: '....x...........', wood: 'o.xo..xoo.xo..xo', clap: '............X...' } },
       brk: { ch: 'Am Am Am Am', v: 0.84, p: [['gang', 'h:x.....x.........|x.....x...x.....', 0.75, { n: 1 }], ['twang', 'm:holler', 0.7], ['jaw', 'r:0.0.0.0.0.0.0.0.', 0.5, { lo: 57, n: 1 }]], d: { stomp: 'x.x...x.x.x.....', clap: '....X..X....X.XX', chain: 'x.......x.......' }, fill: 'boots' },
     },
-    form: ['intro', 'riff', 'a', 'a2', 'hook', 'slither', 'a', 'brk', 'a2', 'hook'], loop: 1, final: { bpm: 117, trim: 0, up: 2, form: ['hook', 'a2', 'slither', 'a2'], plus: [['steel', 's:..x...x...x...x.', 0.4], ['gang', 'h:............x...', 0.5, { n: 1 }]], d: { kick: 'x...x...x...x...', shaker: 'xxxxxxxxxxxxxxxx', tamb: '..x...x...x...x.' } },
+    form: ['intro', 'riff', 'a', 'a2', 'hook', 'slither', 'a', 'brk', 'a2', 'hook'], loop: 1, final: { bpm: 117, trim: -0.3, up: 2, form: ['hook', 'a2', 'slither', 'a2'], plus: [['steel', 's:..x...x...x...x.', 0.4], ['gang', 'h:............x...', 0.5, { n: 1 }]], d: { kick: 'x...x...x...x...', shaker: 'xxxxxxxxxxxxxxxx', tamb: '..x...x...x...x.' } },
   },
 
   // ------------------------------------------------------------------ lumberjack jig in the fog
   blacktimber: {
-    name: 'Widowmaker Jig', blurb: 'A lumber-camp reel where the axes keep time.', bpm: 128, steps: 12, key: 'B dorian', fill: 'wood', trim: 0, crash: 'axe', hall: 2.3,
+    name: 'Widowmaker Jig', blurb: 'A lumber-camp reel where the axes keep time.', bpm: 128, steps: 12, key: 'B dorian', fill: 'wood', trim: -0.3, crash: 'axe', hall: 2.3,
     tunes: {
       jig: 'F#5:2! B5:1 F#5:1 E5:1 D5:1 E5:2 D5:1 B4:3 | C#5:2! E5:1 C#5:1 B4:1 A4:1 C#5:2 B4:1 A4:3 | D5:2! F#5:1 B5:1 A5:1 F#5:1 A5:2 B5:1 F#5:3 | A5:2 F#5:1 C#5:1 D5:1 E5:1 C#5:5 r:1 | D5:2! G5:1 B5:1 A5:1 G5:1 D5:3 G5:3 | F#5:2 A5:1 D6:1 C#6:1 A5:1 F#5:3 A5:3 | G5:1 F#5:1 E5:1 G5:1 F#5:1 E5:1 F#5:2 C#5:1 A#4:3 | B4:9 r:3',
       jig2: 'B5:2! D6:1 B5:1 A5:1 F#5:1 B5:2 A5:1 F#5:3 | E5:1 F#5:1 G#5:1 A5:2 E5:1 C#5:3 E5:3 | B5:2! D6:1 B5:1 A5:1 F#5:1 D5:1 E5:1 F#5:1 B4:3 | C#5:1 D5:1 E5:1 F#5:2 C#5:1 A4:6 | G5:2 B5:1 G5:2 D5:1 B4:3 G4:3 | A4:1 D5:1 F#5:1 A5:3 F#5:3 D5:3 | E5:2 G5:1 E5:1 D5:1 C#5:1 A#4:3 C#5:3 | B4:9 r:3',
@@ -115,12 +115,12 @@ export const SONGS = {
       b: { ch: 'Bm A Bm A G D Em,F#7 Bm', p: [['fiddle', 'm:jig2', 1], ['flute', 'm:jig2', 0.55, { pan: -0.3 }], ['steel', 's:D.dD.uD.dD.u', 0.55], ['banjo', 'r:0123*1032*21', 0.45, { lo: 59, drone: 66 }], ['upright', 'b:R.R5..8.R5.a', 0.92]], d: { kick: 'x.....x..x..', snare: '...X.....X.o', brush: 'oxxoxxoxxoxx', tamb: 'x.xx.xx.xx.x' }, fill: 'toms', crash: 'crash' },
       fog: { ch: 'Bm A G D Bm G Em F#7', v: 0.76, p: [['flute', 'm:fog', 0.85], ['choir', 'p:57', 0.6, { n: 4 }], ['dulcimer', 'r:013213013213', 0.5, { lo: 62 }], ['strings', 'p:50', 0.4, { n: 2 }], ['upright', 'b:R-----5-----', 0.75]], d: { boomer: 'x.....o.....', axe: '.........x..', shaker: 'x.ox.ox.ox.o' }, fill: 'build', rise: 12, crash: 0 },
     },
-    form: ['intro', 'a', 'a2', 'heave', 'b', 'fog', 'a2', 'b'], loop: 1, final: { bpm: 140, trim: 0, up: 2, form: ['b', 'a2', 'heave', 'b'], plus: [['horn', 'm:heave', 0.4]], d: { clap: '...x.....x..', kick: 'x..x..x..x..', tamb: 'x.xx.xx.xx.x' } },
+    form: ['intro', 'a', 'a2', 'heave', 'b', 'fog', 'a2', 'b'], loop: 1, final: { bpm: 140, trim: -0.8, up: 2, form: ['b', 'a2', 'heave', 'b'], plus: [['horn', 'm:heave', 0.4]], d: { clap: '...x.....x..', kick: 'x..x..x..x..', tamb: 'x.xx.xx.xx.x' } },
   },
 
   // ------------------------------------------------------------------ haunted train shuffle
   ghost: {
-    name: 'The 12:13 to Nowhere', blurb: 'Pump organ, a weeping saw and twelve strokes of the bell.', bpm: 146, steps: 12, key: 'C# harm', fill: 'snare', trim: 0, crash: 'crash', hall: 3,
+    name: 'The 12:13 to Nowhere', blurb: 'Pump organ, a weeping saw and twelve strokes of the bell.', bpm: 146, steps: 12, key: 'C# harm', fill: 'snare', trim: -0.4, crash: 'crash', hall: 3,
     tunes: {
       a: 'G#5:6! A5:3 G#5:3 | E5:9 C#5:3 | C#5:3 E5:3 F#5:3 E5:3 | D#5:9 r:3 | E5:6! F#5:3 G#5:3 | A5:6 F#5:6 | G#5:3 F#5:3 D#5:3 B#4:3 | C#5:9 r:3',
       a2: 'G#5:6! A5:3 G#5:3 | C#6:9 B5:3 | A5:3 G#5:3 F#5:3 A5:3 | G#5:9 r:3 | E5:6! F#5:3 G#5:3 | A5:6 C#6:6 | B#5:3 A5:3 G#5:3 F#5:3 | C#5:9 r:3',
@@ -136,12 +136,12 @@ export const SONGS = {
       crypt: { ch: 'A E F#m C#m D A G#7 G#7', v: 0.78, p: [['choir', 'p:62', 0.8, { n: 4 }], ['ghost', 'm:waltz', 0.85], ['box', 'r:0.12.13.12.1', 0.55, { lo: 73 }], ['timp', 'b:R.....R..R..', 0.65, { lo: 38 }], ['strings', 'p:50', 0.45, { n: 2 }]], d: { ride: 'x..x..x..x..', boomer: 'x...........' }, fill: 'build', rise: 12, hits: [[0, 'steam', 0.7]] },
       chase: { ch: 'C#m C#m A G#7 C#m F#m G#7 C#m', v: 1.03, p: [['twang', 'm:a2', 0.95], ['ghost', 'm:a2', 0.55, { o: 12 }], ['organ', 'h:..xx-...xx-.', 0.7, { lo: 64 }], ['spicc', 'r:0.12.10.12.1', 0.5, { lo: 57, n: 3, d: 1 }], ['ebass', 'b:R.RR.R8.85.a', 0.85]], d: { kick: 'x..x..x..x..', snare: '...X.....X.o', ride: 'x.xx.xx.xx.x', chug: 'x.ox.ox.ox.o' }, fill: 'toms' },
     },
-    form: ['intro', 'a', 'a2', 'march', 'crypt', 'chase', 'march', 'a2'], loop: 1, final: { bpm: 160, trim: 0, up: 2, form: ['chase', 'march', 'a2', 'chase'], plus: [['tubular', 'h:x...........', 0.5, { n: 1, lo: 73 }], ['choir', 'p:66', 0.4]], d: { tamb: '...x.....x..', floor: 'x.....x..x.x', clap: '...x.....x..' } },
+    form: ['intro', 'a', 'a2', 'march', 'crypt', 'chase', 'march', 'a2'], loop: 1, final: { bpm: 160, trim: -1.2, up: 2, form: ['chase', 'march', 'a2', 'chase'], plus: [['tubular', 'h:x...........', 0.5, { n: 1, lo: 73 }], ['choir', 'p:66', 0.4]], d: { tamb: '...x.....x..', floor: 'x.....x..x.x', clap: '...x.....x..' } },
   },
 
   // ------------------------------------------------------------------ icy music box, choir, war drums
   widowspeak: {
-    name: 'White Widow', blurb: 'A frozen music box, then strings, choir and drums the size of the mountain.', bpm: 122, steps: 16, key: 'F# minor', fill: 'taikos', trim: 0, hall: 3.4,
+    name: 'White Widow', blurb: 'A frozen music box, then strings, choir and drums the size of the mountain.', bpm: 122, steps: 16, key: 'F# minor', fill: 'taikos', trim: -1.7, hall: 3.4,
     tunes: {
       box: 'F#5:2 C#6:2 A5:2 G#5:2 F#5:2 C#5:2 E5:4 | E5:2 C#6:2 A5:2 G#5:2 E5:2 C#5:2 A4:4 | D5:2 A5:2 F#5:2 E5:2 D5:2 A4:2 F#5:4 | E5:2 B5:2 G#5:2 F#5:2 E5:2 G#5:2 B5:4',
       climb: 'F#4:6 G#4:2 A4:8! | E5:6 D5:2 C#5:8 | D5:6 C#5:2 B4:4 A4:4 | G#4:10 r:2 E4:4 | F#4:6 A4:2 C#5:8! | F#5:6 E5:2 C#5:8 | D5:4 E5:4 F#5:4 A5:4 | G#5:14 r:2',
@@ -157,12 +157,12 @@ export const SONGS = {
       hush: { ch: 'F#m A D E F#m A D E', v: 0.76, p: [['box', 'm:box', 0.95], ['flute', 'm:drift', 0.7], ['oohs', 'p:61', 0.65, { n: 4 }], ['strings', 'p:49', 0.45, { n: 2 }]], d: { sleigh: 'x...x...x...x...', boomer: 'x.......o.......', hat: '..x...x...x...xx' }, fill: 'build', rise: 16, crash: 0 },
       gale: { ch: 'F#m A D E,C#7 F#m A D E,C#7', v: 1.02, p: [['fiddle', 'm:gale', 0.85], ['spicc', 'm:gale', 0.5, { o: -12 }], ['horn', 'm:drift', 0.8], ['choir', 'p:61', 0.6], ['brass', 'h:x.....x.....x...', 0.5, { lo: 56 }], ['ebass', 'b:R.R.R.R.R.R.R.a.', 0.75]], d: { kick: 'x...x...x...x...', snare: '....X..o....X.oo', taiko: 'x..x..x.x..x..x.', ride: 'x.x.x.x.x.x.x.x.' } },
     },
-    form: ['intro', 'a', 'a2', 'b', 'hush', 'gale', 'b'], loop: 1, final: { bpm: 134, trim: 0, up: 2, form: ['a2', 'b', 'gale', 'b'], plus: [['spicc', 'r:0101010101010101', 0.35, { lo: 66, n: 2, d: 1 }]], d: { kick: 'x...x...x...x...', tamb: '..x...x...x...x.', crash: 'x...............|................' } },
+    form: ['intro', 'a', 'a2', 'b', 'hush', 'gale', 'b'], loop: 1, final: { bpm: 134, trim: -1.6, up: 2, form: ['a2', 'b', 'gale', 'b'], plus: [['spicc', 'r:0101010101010101', 0.35, { lo: 66, n: 2, d: 1 }]], d: { kick: 'x...x...x...x...', tamb: '..x...x...x...x.', crash: 'x...............|................' } },
   },
 
   // ------------------------------------------------------------------ swamp blues
   hangman: {
-    name: 'Gator Breath', blurb: 'Bottleneck slide, washboard and something moving in the water.', bpm: 112, steps: 12, key: 'F blues', fill: 'brushes', trim: 0, crash: 'tamb', hall: 1.7,
+    name: 'Gator Breath', blurb: 'Bottleneck slide, washboard and something moving in the water.', bpm: 112, steps: 12, key: 'F blues', fill: 'brushes', trim: -0.4, crash: 'tamb', hall: 1.7,
     tunes: {
       a: 'r:3 C5:2 Eb5:1 /F5:4! Eb5:2 | C5:2 Bb4:1 Ab4:2 Bb4:1 /C5:5 r:1 | r:3 C5:2 Eb5:1 /F5:3! Ab5:2 F5:1 | Eb5:2 C5:1 Bb4:2 Ab4:1 F4:5 r:1',
       head: 'r:3 D5:2 F5:1 /Ab5:4! F5:2 | D5:2 C5:1 Bb4:2 Ab4:1 /Bb4:5 r:1 | r:3 C5:2 Eb5:1 /F5:4! Eb5:2 | C5:2 Ab4:1 Bb4:2 Ab4:1 F4:5 r:1 | E5:3! G5:3 Bb5:3 G5:3 | D5:3 F5:3 Ab5:3 F5:3 | F5:2 Eb5:1 C5:2 Bb4:1 Ab4:2 Bb4:1 B4:3 | C5:6! E4:2 G4:1 C5:3',
@@ -177,12 +177,12 @@ export const SONGS = {
       zydeco: { ch: 'F Bb C7 F F Bb C7 F', key: 'F major', p: [['musette', 'm:zy', 1], ['fiddle', 'm:zy', 0.55, { h: -2 }], ['steel', 's:B.dD.uB.dD.u', 0.5], ['squeeze', 'h:...x.x...x.x', 0.4, { lo: 60 }], ['ebass', 'b:R.R5.58.85.a', 0.85]], d: { kick: 'x..x..x..x..', snare: '..oX.o..oX.o', scrape: 'xoxxoxxoxxox', tamb: '...x.....x..' }, fill: 'snare', crash: 'crash' },
       croak: { ch: 'F7 F7 F7 C7', v: 0.82, p: [['dobro', 'm:croak', 0.95], ['ebass', 'm:croak', 0.7, { o: -24 }], ['oohs', 'p:60', 0.55], ['jaw', 'r:0.00.00.00.0', 0.5, { lo: 53, n: 1 }]], d: { stomp: 'x.....x.....', clap: '...x.....x.x', scrape: '..x..x..x..x', rattler: '......x.....' }, fill: 'boots' },
     },
-    form: ['intro', 'a', 'a4', 'harp', 'zydeco', 'croak', 'a', 'a4'], loop: 1, final: { bpm: 124, trim: 0, up: 2, form: ['zydeco', 'a4', 'harp', 'zydeco'], plus: [['steel', 's:..x..x..x..x', 0.35]], d: { kick: 'x..x..x..x..', clap: '...X.....X..', tamb: 'x.xx.xx.xx.x' } },
+    form: ['intro', 'a', 'a4', 'harp', 'zydeco', 'croak', 'a', 'a4'], loop: 1, final: { bpm: 124, trim: 0.0, up: 2, form: ['zydeco', 'a4', 'harp', 'zydeco'], plus: [['steel', 's:..x..x..x..x', 0.35]], d: { kick: 'x..x..x..x..', clap: '...X.....X..', tamb: 'x.xx.xx.xx.x' } },
   },
 
   // ------------------------------------------------------------------ honky-tonk piano on fire
   boomtown: {
-    name: 'Burn the Piano Down', blurb: 'Barrelhouse boogie, hot brass, and the roof is already going.', bpm: 184, steps: 12, key: 'C mixo', fill: 'snare', trim: 0, hall: 1.2,
+    name: 'Burn the Piano Down', blurb: 'Barrelhouse boogie, hot brass, and the roof is already going.', bpm: 184, steps: 12, key: 'C mixo', fill: 'snare', trim: -1.0, hall: 1.2,
     tunes: {
       left: 'C2:2 E2:1 G2:2 A2:1 Bb2:2 A2:1 G2:2 E2:1',
       h1: 'r:3 G5:2 A5:1 C6:3! A5:2 G5:1 | E5:3 r:3 G5:2 A5:1 G5:3 | r:3 G5:2 A5:1 C6:3! D6:2 C6:1 | A5:3 G5:3 E5:3 r:3 | r:3 A5:2 C6:1 Eb6:3! C6:2 A5:1 | F5:3 r:3 A5:2 C6:1 A5:3 | r:3 G5:2 A5:1 C6:3! A5:2 G5:1 | E5:2 D5:1 C5:3 r:6 | B5:3! D6:3 B5:2 A5:1 G5:3 | A5:3! C6:3 A5:2 F5:1 D5:3 | E5:2 G5:1 C6:2 A5:1 G5:2 E5:1 D#5:2 E5:1 | C5:3 r:3 G5:3! r:3',
@@ -197,12 +197,12 @@ export const SONGS = {
       shout: { ch: 'C7 C7 C7 C7 F7 F7 C7 C7 G7 F7 C7 C7,G7', p: [['trumpet', 'm:shout', 0.95, { o: 12 }], ['horn', 'm:shout', 0.7], ['brass', 'm:shout', 0.5, { h: -2 }], ['gang', 'h:............|......x.....', 0.55, { n: 1 }], ['piano', 'b:R.35.67.65.3', 0.8, { lo: 36, pan: -0.05 }], ['upright', 'b:R..3..5..6.a', 0.88]], d: { kick: 'x..x..x..x..', snare: '...X.....X..', ride: 'x..x.xx..x.x', clap: '...x.....x..' }, fill: 'toms' },
       brk: { ch: 'C7 C7 C7 C7 F7 F7 C7 C7', v: 0.82, p: [['piano', 'b:R.35.67.65.3', 1, { lo: 36, pan: 0 }], ['fiddle', 'm:shout', 0.75, { o: 12 }], ['gang', 'h:......x.....', 0.45, { n: 1 }]], d: { stomp: 'x..x..x..x..', clap: '...X.....X..', anvil: '............|.........x..' }, fill: 'build', rise: 12 },
     },
-    form: ['intro', 'h1', 'h1b', 'h2', 'shout', 'brk', 'h2', 'h1b'], loop: 1, final: { bpm: 200, trim: 0, up: 2, form: ['h2', 'shout', 'h1b', 'h2'], plus: [['brass', 'h:.....x......', 0.5, { lo: 67 }]], d: { clap: '...X.....X..', tamb: 'x.xx.xx.xx.x', floor: 'x.....x.....' } },
+    form: ['intro', 'h1', 'h1b', 'h2', 'shout', 'brk', 'h2', 'h1b'], loop: 1, final: { bpm: 200, trim: -1.3, up: 2, form: ['h2', 'shout', 'h1b', 'h2'], plus: [['brass', 'h:.....x......', 0.5, { lo: 67 }]], d: { clap: '...X.....X..', tamb: 'x.xx.xx.xx.x', floor: 'x.....x.....' } },
   },
 
   // ------------------------------------------------------------------ doom surf on the salt
   boneflats: {
-    name: 'Bleached', blurb: 'Doom surf: a drowning guitar, a rib-cage xylophone and a wall of fuzz.', bpm: 174, steps: 16, key: 'Eb phryg', fill: 'toms', trim: 0, hall: 2.1, mix: { bones: { g: 1.25, hall: 0.2 } },
+    name: 'Bleached', blurb: 'Doom surf: a drowning guitar, a rib-cage xylophone and a wall of fuzz.', bpm: 174, steps: 16, key: 'Eb phryg', fill: 'toms', trim: -2.8, hall: 2.1, mix: { bones: { g: 1.25, hall: 0.2 } },
     tunes: {
       surf: 'Eb4:2* Fb4:2* G4:4* Eb4:2* G4:2* Bb4:4* | Cb5:6* Bb4:2* G4:8* | Ab4:2* G4:2* Ab4:4* Cb5:4* Ab4:4* | G4:4* Fb4:4* G4:8* | Eb4:2* Fb4:2* G4:4* Bb4:2* Cb5:2* Db5:4* | Eb5:6* Db5:2* Bb4:8* | Cb5:4* Ab4:4* Fb4:4* Ab4:4* | G4:2* Fb4:2* Eb4:10* r:2',
       surf2: 'Eb5:6* Db5:2* Cb5:4* Bb4:4* | Cb5:8* Ab4:8* | Db5:6* Cb5:2* Bb4:4* Ab4:4* | Bb4:14* r:2 | Eb5:6* Fb5:2* G5:4* Fb5:4* | Eb5:4* Cb5:4* Ab4:8* | G4:4* Bb4:4* Db5:4* Fb5:4* | Eb5:14* r:2',
@@ -218,12 +218,12 @@ export const SONGS = {
       bones: { ch: 'Eb Db Abm Eb Eb Db Abm Eb', v: 0.82, p: [['bones', 'm:rattle', 1], ['bones', 'm:rattle', 0.6, { o: 12, pan: 0.35 }], ['choir', 'p:58', 0.55], ['upright', 'b:R...5...8...5.a.', 0.85]], d: { floor: 'x..x..x.x..x..x.', wood: 'x.oxx.oxx.oxx.ox', rattler: '........x.......' }, fill: 'build', rise: 16 },
       last: { ch: 'Eb Eb Abm Eb Eb Eb Fb Eb', v: 1.03, p: [['surf', 'm:surf', 0.95], ['trumpet', 'm:surf', 0.55, { h: 2 }], ['fuzz', 'h:x-------x-------', 0.45, { lo: 46, n: 2 }], ['ebass', 'b:R.R.5.R.8.R.5.a.', 0.82]], d: { kick: 'x...x.x.x...x.x.', snare: '....X..X....X..X', open: '..x...x...x...x.', tamb: 'x.x.x.x.x.x.x.x.' } },
     },
-    form: ['intro', 'a', 'a2', 'doom', 'bones', 'last', 'a2', 'doom', 'a'], loop: 1, final: { bpm: 188, trim: 0, up: 1, form: ['last', 'a2', 'doom', 'last'], plus: [['choir', 'p:63', 0.4]], d: { crash: 'x...............', clap: '....x..x....x...', kick: 'x...x...x...x...' } },
+    form: ['intro', 'a', 'a2', 'doom', 'bones', 'last', 'a2', 'doom', 'a'], loop: 1, final: { bpm: 188, trim: -2.6, up: 1, form: ['last', 'a2', 'doom', 'last'], plus: [['choir', 'p:63', 0.4]], d: { crash: 'x...............', clap: '....x..x....x...', kick: 'x...x...x...x...' } },
   },
 
   // ------------------------------------------------------------------ prairie epic
   thunder: {
-    name: 'Ten Thousand Head', blurb: 'Big-sky horns, a full string section and drums like a stampede.', bpm: 140, steps: 16, key: 'Bb major', fill: 'taikos', trim: 0, hall: 2.8,
+    name: 'Ten Thousand Head', blurb: 'Big-sky horns, a full string section and drums like a stampede.', bpm: 140, steps: 16, key: 'Bb major', fill: 'taikos', trim: -1.9, hall: 2.8,
     tunes: {
       sky: 'F4:4 Bb4:6! C5:2 D5:4 | D5:4 C5:2 Bb4:2 G4:8 | Bb4:4 Eb5:6! D5:2 C5:4 | C5:4 A4:4 F4:8 | F4:4 Bb4:6! C5:2 D5:4 | Eb5:4 C5:4 Ab4:8 | G4:4 Bb4:4 Eb5:4 G5:4 | F5:14 r:2',
       herd: 'D5:2 Eb5:2 F5:6! D5:2 Bb4:4 | C5:2 D5:2 Eb5:6! C5:2 G4:4 | A4:2 Bb4:2 C5:6! A4:2 F4:4 | Bb4:4 D5:4 F5:8 | G5:6! F5:2 Eb5:4 D5:4 | F5:6 Eb5:2 D5:4 Bb4:4 | C5:4 Eb5:4 G5:4 Bb5:4 | A5:8 F5:6 r:2',
@@ -238,12 +238,12 @@ export const SONGS = {
       b: { ch: 'Bb Cm F Bb Eb Bb Cm F', p: [['strings', 'm:herd', 0.85], ['fiddle', 'm:herd', 0.8], ['horn', 'm:herd', 0.6, { h: -5 }], ['choir', 'p:60', 0.45], ['steel', 's:D..dD.duD..dD.du', 0.45], ['ebass', 'b:R.R.5.R.8.R.5.a.', 0.82]], d: { kick: 'x..x..x.x..x..x.', snare: '....X..o....X.oo', ride: 'x.x.x.x.x.x.x.x.', taiko: 'x.....x.x.......' }, fill: 'taikos' },
       rain: { ch: 'Gm Bb Eb F Gm Cm D7 F', v: 0.78, p: [['harp', 'm:rain', 0.8], ['strings', 'p:58', 0.55, { n: 4 }], ['oohs', 'p:65', 0.4], ['nylon', 'r:0123212301232123', 0.55], ['timp', 'b:R.......R.....R.', 0.6, { lo: 41 }]], d: { boomer: 'x...............', floor: '......o.o.....oo', ride: 'x...x...x...x...' }, hits: [[0, 'thunder', 0.7], [4, 'thunder', 0.5]], fill: 'build', rise: 16, crash: 0 },
     },
-    form: ['intro', 'a', 'a2', 'fid', 'b', 'rain', 'a2', 'b'], loop: 1, final: { bpm: 153, trim: 0, up: 2, form: ['a2', 'b', 'fid', 'a2'], plus: [['choir', 'p:65', 0.45]], d: { floor: 'x..x..x.x..x..x.', tamb: 'xoxoxoxoxoxoxoxo', crash: 'x...............|................' } },
+    form: ['intro', 'a', 'a2', 'fid', 'b', 'rain', 'a2', 'b'], loop: 1, final: { bpm: 153, trim: -2.5, up: 2, form: ['a2', 'b', 'fid', 'a2'], plus: [['choir', 'p:65', 0.45]], d: { floor: 'x.......x.......', tamb: 'xoxoxoxoxoxoxoxo', clap: '....x.......x...', crash: 'x...............|................' } },
   },
 
   // ------------------------------------------------------------------ mine-cart chase, then daylight
   goldfever: {
-    name: "Fool's Gold", blurb: 'Pickaxes, dynamite and a mine cart that will not stop, then the sun.', bpm: 158, steps: 16, key: 'G# harm', fill: 'toms', trim: 0, crash: 'crash', hall: 2.6,
+    name: "Fool's Gold", blurb: 'Pickaxes, dynamite and a mine cart that will not stop, then the sun.', bpm: 158, steps: 16, key: 'G# harm', fill: 'toms', trim: -1.4, crash: 'crash', hall: 2.6,
     tunes: {
       cart: 'D#5:2 G#5:2 A#5:2 B5:4! A#5:2 G#5:4 | D#5:2 G#5:2 A#5:2 C#6:4! B5:2 A#5:4 | E5:2 G#5:2 B5:2 D#6:4! C#6:2 B5:4 | A#5:2 G5:2 A#5:2 F#5:2 D#5:6 r:2 | D#5:2 G#5:2 A#5:2 B5:4! A#5:2 G#5:4 | C#5:2 E5:2 G#5:2 C#6:4! B5:2 G#5:4 | G5:2 A#5:2 C#6:2 D#6:4! C#6:2 A#5:4 | G#5:10 r:2 A#4:2 B4:2',
       creep: 'G#4:2 A4:2 G#4:2 G4:2 G#4:4! r:4 | G#4:2 A4:2 A#4:2 B4:2 D#5:4! r:4 | C#5:2 C5:2 B4:2 A#4:2 A4:4! r:4 | G#4:2 G4:2 A#4:2 C#5:2 D#5:6 r:2',
@@ -258,12 +258,12 @@ export const SONGS = {
       sun: { ch: 'B F# G#m E B F# E F#,D#7', key: 'B major', v: 1.03, p: [['trumpet', 'm:sun', 0.95], ['horn', 'm:sun', 0.7, { o: -12 }], ['strings', 'p:63', 0.6, { n: 4 }], ['choir', 'p:66', 0.5], ['dulcimer', 'r:0123210301232103', 0.45, { lo: 68, d: 2 }], ['steel', 's:D..dD.duD..dD.du', 0.5], ['ebass', 'b:R.R.R.5.8.R.5.a.', 0.82]], d: { kick: 'x..x..x.x..x..x.', snare: '....X..o....X.oo', ride: 'x.x.x.x.x.x.x.x.', tamb: '....x.......x...' }, fill: 'toms' },
       seam: { ch: 'G#m E A D#7 G#m E A D#7', p: [['fiddle', 'm:seam', 0.8], ['dulcimer', 'm:seam', 0.55], ['horn', 'm:creep', 0.6], ['brass', 'h:x..x..x.........', 0.5, { lo: 58 }], ['ebass', 'b:R.RRR.RRR.RRR.a.', 0.8]], d: { kick: 'x...x...x...x...', snare: 'ooXoooXoooXoooXo', anvil: '....x.......x...', pick: '..x.......x.....' }, fill: 'snare', hits: [[4, 'whip', 0.6]] },
     },
-    form: ['intro', 'a', 'a2', 'creep', 'seam', 'sun', 'a2', 'sun'], loop: 1, final: { bpm: 172, trim: 0, up: 2, form: ['sun', 'a2', 'seam', 'sun'], plus: [['brass', 'h:x-------x-------', 0.3]], d: { kick: 'x...x...x...x...', tamb: 'xoxoxoxoxoxoxoxo', clap: '....x.......x...' } },
+    form: ['intro', 'a', 'a2', 'creep', 'seam', 'sun', 'a2', 'sun'], loop: 1, final: { bpm: 172, trim: -1.7, up: 2, form: ['sun', 'a2', 'seam', 'sun'], plus: [['brass', 'h:x-------x-------', 0.3]], d: { kick: 'x...x...x...x...', tamb: 'xoxoxoxoxoxoxoxo', clap: '....x.......x...' } },
   },
 
   // ------------------------------------------------------------------ menu and results
   menu: {
-    name: 'Coals and Coffee', blurb: 'Round the fire before the race.', bpm: 92, steps: 16, key: 'E minor', fill: 'none', trim: 0, crash: 'tamb', hall: 2.6, hidden: true,
+    name: 'Coals and Coffee', blurb: 'Round the fire before the race.', bpm: 92, steps: 16, key: 'E minor', fill: 'none', trim: 1.5, crash: 'tamb', hall: 2.6, hidden: true,
     tunes: {
       m1: 'r:4 E5:6 D5:2 B4:4 | G4:4 B4:10 r:2 | r:4 D5:6 B4:2 A4:4 | B4:14 r:2 | r:4 C5:6 B4:2 G4:4 | D5:4 B4:10 r:2 | A4:4 B4:4 D#5:4 F#5:4 | E5:14 r:2',
       m2: 'G5:8 F#5:4 E5:4 | D5:4 B4:12 | C5:8 B4:4 A4:4 | B4:14 r:2 | C5:6 D5:2 E5:4 G5:4 | D5:4 B4:12 | C5:4 B4:4 A4:4 F#4:4 | E4:14 r:2',
@@ -277,7 +277,7 @@ export const SONGS = {
     form: ['a', 'b', 'c', 'a'], loop: 1,
   },
   results: {
-    name: 'Buckle and a Beer', blurb: 'Hats in the air at the finish line.', bpm: 126, steps: 16, key: 'G major', fill: 'snare', trim: 0, crash: 'tamb', hall: 1.8, hidden: true,
+    name: 'Buckle and a Beer', blurb: 'Hats in the air at the finish line.', bpm: 126, steps: 16, key: 'G major', fill: 'snare', trim: 0.4, crash: 'tamb', hall: 1.8, hidden: true,
     tunes: {
       win: 'D5:2 D5:1 D5:1 G5:4! B5:4 A5:2 G5:2 | E5:2 G5:2 C6:8! B5:2 A5:2 | B5:4 G5:4 A5:4 F#5:4 | G5:12 r:4',
       stroll: 'B4:4 D5:6 E5:2 D5:4 | C5:4 E5:10 r:2 | A4:4 D5:6 E5:2 F#5:4 | G5:4 D5:10 r:2 | E5:4 G5:6 E5:2 C5:4 | D5:4 B4:10 r:2 | A4:4 B4:4 C5:4 A4:4 | G4:12 r:4',

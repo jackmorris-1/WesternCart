@@ -77,6 +77,7 @@ export class Path {
     this.mark(this.kind, def.canyons, 1); this.mark(this.kind, def.tunnels, 2); this.mark(this.kind, def.bridges, 3);
     for (let i = 0; i < N; i++) if (this.kind[i] === 3) this.surf[i] = SURF.PLANKS; else if (this.kind[i] === 2) this.surf[i] = SURF.ROCK;
     this.mark(this.surf, def.surf);
+    for (const f of def.fords || []) { const w = this.track.water[f.water || 0]; if (!w.frozen) for (let i = 0; i < N; i++) { const s = i * this.ds; if (this.y[i] < w.y + 0.12 && s > f.from * this.length - 60 && s < f.to * this.length + 60) this.surf[i] = SURF.WATER; } } // wherever the ford is under water
     for (let i = 0; i < N; i++) this.sideL[i] = this.sideR[i] = this.hw[i] + (this.kind[i] === 3 ? 0.4 : this.kind[i] === 2 ? 1 : pad);
     for (const c of def.cuts || []) { const W = c.side > 0 ? this.sideR : this.sideL, span = (c.to - c.from + 1) % 1; for (let i = 0; i < N; i++) { const q = ((this.u(i) - c.from + 1) % 1) / span; if (q <= 1) W[i] += c.w * smooth(Math.min(q, 1 - q) * 3.6); } }
     for (const W of [this.sideL, this.sideR]) for (let p = 0; p < 6; p++) { const c = W.slice(); for (let i = 0; i < N; i++) W[i] = Math.min(c[i], (c[this.ix(i - 1)] + c[i] + c[this.ix(i + 1)]) / 3); }
@@ -132,14 +133,14 @@ const near = (a, b, L) => { const q = Math.abs(a - b); return Math.min(q, L - q)
 
 export class Track extends Path {
   constructor(def) {
-    super(); this.def = def; this.cuts = (def.cuts || []).map((c) => ({ ...c })); this.id = 0; this.type = 'main'; this.name = def.name; this.track = this;
+    super(); this.def = def; this.track = this; this.cuts = (def.cuts || []).map((c) => ({ ...c })); this.id = 0; this.type = 'main'; this.name = def.name; this.track = this;
     const base = def.ground || 0, rand = rng((def.seed || 1) * 977 + 5);
     this.shape(trace(def.points, true).pts, true);
     this.water = (def.water || []).map((w) => ({ ...w }));
     const L = this.length, N = this.N, B = def.branches || [];
     this.dip(def.fords, this); this.aim(); this.climb(); this.dress(def, base, 4);
-    const joins = B.flatMap((b) => [[b.from * L - 30, b.from * L + 105], [b.to * L - 105, b.to * L + 45]]); // where roads fork and meet: keep clear
-    this.quiet = joins; const flatMouth = (s) => joins.some(([a, b]) => { const q = this.delta(a, s); return q >= 0 && q <= b - a; });
+    const joins = B.flatMap((b) => [[b.from * L - 30, b.from * L + 135], [b.to * L - 135, b.to * L + 45]]); // where roads fork and meet: keep clear
+    this.quiet = joins; const level = joins.concat(B.filter((b) => (b.to - b.from) * L < 430).map((b) => [b.from * L, b.to * L])), flatMouth = (s) => level.some(([a, b]) => { const q = this.delta(a, s); return q >= 0 && q <= b - a; });
     this.own = { ramps: [] }; this.busy = [];
     for (const h of def.hazards || []) if (!h.path) this.busy.push(h.type === 'carts' ? [h.from * L, h.to * L] : [h.u * L - 14, h.u * L + 14]);
     this.pickRamps(def.ramps, rand);
@@ -161,7 +162,7 @@ export class Track extends Path {
   }
   // Fords: the road drops to just under the water, so horses splash through.
   dip(list, P) {
-    for (const f of list || []) { const wy = this.water[f.water || 0].y - 0.25, a = f.from * P.length, b = f.to * P.length, soft = f.soft || 55; for (let i = 0; i < P.N; i++) { const s = i * P.ds, q = P.loop ? (P.delta((a + b) / 2, s)) : s - (a + b) / 2, out = Math.abs(q) - (b - a) / 2; P.y[i] = lerp(wy, P.y[i], smooth(out / soft)); } }
+    for (const f of list || []) { const lake = this.water[f.water || 0], wy = lake.y - (lake.frozen ? -0.08 : 0.25), a = f.from * P.length, b = f.to * P.length, soft = f.soft || 55; for (let i = 0; i < P.N; i++) { const s = i * P.ds, q = P.loop ? (P.delta((a + b) / 2, s)) : s - (a + b) / 2, out = Math.abs(q) - (b - a) / 2; P.y[i] = lerp(wy, P.y[i], smooth(out / soft)); } }
   }
   // Add a branch: it leaves the main trail as a widening of the road, goes its own way, and folds back in.
   fork(b, id, base, rand) {
@@ -182,8 +183,9 @@ export class Track extends Path {
     for (let i = a; i <= z; i++) ms[i] = lerp(m0, m1, (i - a) / (z - a)); for (let i = 1; i < P.N; i++) ms[i] = Math.max(ms[i], ms[i - 1] + 0.02);
     // Share the main trail's height and lean while they overlap, then ease into its own.
     P.lean((s) => s < P.nose + 40 || s > P.tail - 40); const own = P.y.slice();
-    for (let i = 0; i < P.N; i++) { const s = i * P.ds, k = Math.max(1 - smooth((s - P.nose - 10) / 45), 1 - smooth((P.tail - 10 - s) / 45)); if (k <= 0) continue; const front = s < P.length / 2, c = this.locate(P.x[i], P.z[i], (front ? P.from + s : P.to - (P.length - s)) / this.ds, {}, 40), turn = c.tx * P.tx[i] + c.tz * P.tz[i]; P.y[i] = lerp(own[i], c.y + c.bank * clamp(c.d, -34, 34), k); P.bank[i] = lerp(P.bank[i], c.bank * turn + c.slope * (c.tz * P.tx[i] - c.tx * P.tz[i]), k); }
-    P.climb(); P.quiet = [[-1, P.nose + 45], [P.tail - 45, P.length + 1]];
+    for (let i = 0; i < P.N; i++) { const s = i * P.ds, k = Math.max(1 - smooth((s - P.nose - 10) / 45), 1 - smooth((P.tail - 10 - s) / 45)); if (k <= 0) continue; const front = s < P.length / 2, c = this.locate(P.x[i], P.z[i], (front ? P.from + s : P.to - (P.length - s)) / this.ds, {}, 40), turn = c.tx * P.tx[i] + c.tz * P.tz[i]; P.y[i] = lerp(own[i], c.y + c.bank * clamp(c.d, -24, 24), k); P.bank[i] = lerp(P.bank[i], c.bank * turn + c.slope * (c.tz * P.tx[i] - c.tx * P.tz[i]), k); }
+    { const c = P.y.slice(); P.blur(c, 9, 2); for (let i = 0; i < P.N; i++) { const s = i * P.ds, k = smooth(Math.min(s - P.nose, P.tail - s) / 25); if (k > 0 && P.surf[i] !== SURF.ICE && P.surf[i] !== SURF.WATER) P.y[i] = lerp(P.y[i], c[i], k); } }
+    P.climb(); const calm = b.type === 'route' ? 45 : 32; P.quiet = [[-1, P.nose + calm], [P.tail - calm, P.length + 1]];
     for (const h of this.def.hazards || []) if (h.path === id) P.busy.push(h.type === 'carts' ? [h.from * P.length, h.to * P.length] : [h.u * P.length - 14, h.u * P.length + 14]);
     P.pickRamps(b.ramps, rand);
     this.links.push({ to: id, s0: P.from - 6, s1: ms[a] + 24, hint: (s) => Math.max(0, this.delta(P.from, s) / P.ds) }, { to: id, s0: ms[z] - 24, s1: P.to + 6, hint: (s) => Math.max(0, (P.length + this.delta(P.to, s)) / P.ds) });
@@ -239,7 +241,7 @@ export class Track extends Path {
     own.boxes = []; const rows = P.wish(def.boxes ?? (main ? 6 : P.type === 'route' ? (L > 420 ? 2 : 1) : 0), rand);
     rows.forEach((w) => { const s = P.spot(w, { bend: 0.016, room: 40, back: 45, fwd: 12, reach: 170 }); if (s === null) return; const hw = P.at(s, {}).hw, k = hw > 11 ? 5 : hw > 7 ? 4 : 3; P.busy.push([s - 4, s + 4]); for (let q = 0; q < k; q++) own.boxes.push(P.place(s, (q / (k - 1) * 2 - 1) * (hw - 2.2))); });
     own.hurdles = []; P.wish(def.hurdles ?? (main ? 4 : P.type === 'route' ? 1 : P.type === 'shortcut' ? 1 : 0), rand).forEach((w) => { const s = P.spot(w, { bend: 0.0105, room: 42, back: 75, fwd: 20, reach: 200, sight: 1 }); if (s === null) return; const hw = P.at(s, {}).hw, narrow = hw < 8, wide = narrow ? 0.62 : 0.4 + rand() * 0.1, d = narrow ? (rand() < 0.5 ? -1 : 1) * 0.36 : [-0.45, 0, 0.45][Math.floor(rand() * 3)]; P.busy.push([s - 4, s + 4]); own.hurdles.push({ ...P.place(s, d * hw), w: wide * hw }); }); // w = half length of the log
-    own.pads = []; P.wish(def.pads ?? (main ? 6 : P.type === 'secret' ? 0 : 1), rand).forEach((w) => { const s = P.spot(w, { bend: 0.017, room: 26, back: 20, fwd: 45, reach: 150 }); if (s === null) return; const hw = P.at(s, {}).hw, c = P.at(s + 25, {}).curv; P.busy.push([s - 2, s + 11]); own.pads.push({ ...P.place(s, clamp(-c * 60 + (rand() - 0.5) * 0.9, -0.75, 0.75) * Math.max(0, hw - 3)), len: 9, w: 2.6 }); });
+    own.pads = []; P.wish(def.pads ?? (main ? 6 : P.type === 'secret' ? 0 : 1), rand).forEach((w) => { const s = P.spot(w, { bend: 0.017, room: 36, back: 20, fwd: 45, reach: 150 }); if (s === null) return; const hw = P.at(s, {}).hw, c = P.at(s + 25, {}).curv; P.busy.push([s - 2, s + 11]); own.pads.push({ ...P.place(s, clamp(-c * 60 + (rand() - 0.5) * 0.9, -0.75, 0.75) * Math.max(0, hw - 3)), len: 9, w: 2.6 }); });
     // Barrels stand only where a rider sees them early: straight trail well before and after, nothing else close by, one side always open.
     own.barrels = []; { const spots = []; for (let s = main ? 170 : 60; s < L - 60; s += 6) { const q = P.fits(s, { bend: 0.0115, room: 28, back: 80, fwd: 25, sight: 1 }); if (q > 0 && P.at(s, {}).hw > 8.5) spots.push({ s, q }); }
       spots.sort((a, b) => b.q - a.q); const got = [], most = main ? 3 : P.type === 'route' ? 1 : 0; for (const p of spots) if (got.length < most && got.every((g) => Math.abs(P.delta(g.s, p.s)) > L * 0.16)) got.push(p);
@@ -264,5 +266,5 @@ Object.assign(Path.prototype, {
   // Can a rider `back` metres away see something knee-high at s over the crests?
   seen(s, back) { const o = {}, top = this.at(s, o).y + 0.9; for (const b of [back, back * 0.6]) { const eye = this.at(s - b, o).y + 3; for (let q = b - 4; q > 4; q -= 4) if (this.at(s - q, o).y > lerp(top, eye, q / b)) return false; } return true; },
   spot(want, rule) { for (let q = 0; q <= rule.reach; q += 4) for (const g of q ? [1, -1] : [1]) { const s = want + q * g; if ((this.loop || (s > 0 && s < this.length)) && this.fits(this.wrap(s), rule) >= 0) return this.wrap(s); } return null; },
-  pickRamps(list, rand) { for (const r of list || []) { const s = r.fix ? r.u * this.length : this.spot(r.u * this.length, { bend: 0.0125, room: 55, back: 40, fwd: 70, reach: 180 }); if (s === null) continue; const p = this.place(s, 0); this.busy.push([s - 12, s + 55]); this.own.ramps.push({ ...p, len: 10, w: this.at(s, {}).hw * (r.w || 0.62), h: r.h }); } },
+  pickRamps(list, rand) { for (const r of list || []) { let wet = 0; if (r.ford !== undefined) { const f = this.def.fords[r.ford]; wet = Math.max(0, Math.round((f.from * this.length - 50) / this.ds)); while (this.surf[wet] !== SURF.WATER) wet++; } const s = wet ? wet * this.ds - 13 : r.fix ? r.u * this.length : this.spot(r.u * this.length, { bend: 0.0125, room: 55, back: 40, fwd: 70, reach: 180 }); if (s === null) continue; const p = this.place(s, 0); this.busy.push([s - 12, s + 55]); this.own.ramps.push({ ...p, len: 10, w: this.at(s, {}).hw * (r.w || 0.62), h: r.h }); } },
 });

@@ -29,7 +29,7 @@ class Ring {
 // ---- Soft clouds. Each sprite holds how much light gets through from six sides, so the sun and sky light it like a real volume. ----
 const AV = /* glsl */`
 attribute vec4 a0, a1, a2, a3, a4; // pos+birth, vel+life, colour+alpha, size0 size1 drag rise, kind seed churn floor
-uniform float uTime; uniform vec3 uSun, uFocus, uWind; uniform float uClear;
+uniform float uTime; uniform vec3 uSun, uWind; varying vec2 vNdc;
 #ifdef SHADED
 uniform mat4 uShadowM; uniform highp sampler2DShadow uShadow;
 #endif
@@ -49,14 +49,13 @@ void main() {
   { vec4 sc = uShadowM * vec4(p + vec3(0.0, size * 0.15, 0.0), 1.0); sc.xyz /= sc.w; if (all(greaterThan(sc.xyz, vec3(0.01))) && all(lessThan(sc.xyz, vec3(0.99)))) vLit = 0.12 + 0.88 * texture(uShadow, vec3(sc.xy, sc.z - 0.002)); }
   #endif
   // Keep the way ahead readable: clouds melt when they reach the lens, and thin out where they would sit between you and the road beyond your horse.
-  float z = -mvPosition.z, a = a2.w; a *= smoothstep(0.5, 2.6 + size * 0.45, z);
-  vec4 fc = viewMatrix * vec4(uFocus, 1.0); vec2 ax = mvPosition.xy / max(z, 0.1) - vec2(0.0, 0.02); float mid = smoothstep(0.62, 0.12, length(ax * vec2(0.8, 1.5))); a *= 1.0 - uClear * mid * smoothstep(60.0, 12.0, z);
+  float z = -mvPosition.z, a = a2.w; a *= smoothstep(0.4, 1.8 + size * 0.3, z);
   vCol = vec4(a2.rgb, a); vSize = size; vZ = z; vH = clamp((p.y - a4.w) / 3.0, 0.0, 1.0);
   #include <fog_vertex>
-  gl_Position = projectionMatrix * mvPosition;
+  gl_Position = projectionMatrix * mvPosition; vNdc = gl_Position.xy / max(gl_Position.w, 0.1);
 }`;
 const AF = /* glsl */`
-uniform sampler2D tA, tB; uniform vec3 uSunC, uSky, uGround; uniform float uFlash;
+uniform sampler2D tA, tB; uniform vec3 uSunC, uSky, uGround; uniform float uFlash, uClear, uGap; uniform vec4 uFocus; varying vec2 vNdc;
 #ifdef SOFT
 uniform sampler2D tDepth; uniform vec2 uRes; uniform vec4 uProj;
 #endif
@@ -64,17 +63,19 @@ varying vec2 vUv; varying vec4 vCol; varying float vT, vKind, vLit, vSize, vZ; v
 #include <common>
 #include <fog_pars_fragment>
 void main() {
-  if (vCol.a < 0.004) discard; vec4 A = texture2D(tA, vUv); vec3 B = texture2D(tB, vUv).rgb; float er = vT * vT * 0.42, a = max(0.0, A.a - er) / (1.0 - er);
-  a *= vCol.a * smoothstep(0.0, 0.05, vT) * (1.0 - smoothstep(0.55, 1.0, vT)); float add = 0.0; vec3 col;
+  if (vCol.a < 0.004) discard; vec4 A = texture2D(tA, vUv); vec3 B = texture2D(tB, vUv).rgb; // Dust never swallows your own horse, and stays thin over the road just ahead of it.
+  float keep = 1.0 - uClear * smoothstep(1.35, 0.55, length((vNdc - uFocus.xy) / uFocus.zw)) * smoothstep(uGap + 2.0, uGap - 1.0, vZ); keep *= 1.0 - uClear * 0.75 * smoothstep(0.42, 0.08, length((vNdc - vec2(0.0, 0.12)) * vec2(0.8, 1.5))); keep *= 1.0 - uClear * 0.42 * smoothstep(uGap + 2.0, uGap + 14.0, vZ);
+  float er = vT * vT * 0.42, a = max(0.0, A.a - er) / (1.0 - er);
+  a *= vCol.a * keep * smoothstep(0.0, 0.05, vT) * (1.0 - smoothstep(0.55, 1.0, vT)); float add = 0.0; vec3 col;
   #ifdef SOFT
   { float d = texture2D(tDepth, gl_FragCoord.xy / uRes).r * 2.0 - 1.0, sz = uProj.y / (d + uProj.x); float df = sz - vZ + vSize * 0.12; a *= clamp(df / (0.22 + vSize * 0.3), 0.0, 1.0); }
   #endif
   if (a < 0.004) discard;
   vec3 s2 = vSun * vSun, u2 = vUp * vUp, sp = max(sign(vSun), 0.0), up = max(sign(vUp), 0.0);
   float sun = dot(s2, mix(B, A.rgb, sp)), sky = dot(u2, mix(B, A.rgb, up)), low = dot(u2, mix(A.rgb, B, up));
-  vec3 light = uSunC * vLit * (pow(sun, 1.35) * 1.15 + vPhase * (1.0 - A.a * 0.55) * 1.7) + uSky * (0.35 + sky * 0.75) + uGround * low * 0.4 + uFlash * vec3(1.6, 1.8, 2.3) * sky;
+  vec3 light = uSunC * vLit * (pow(sun, 1.35) * 1.15 + vPhase * (1.0 - A.a * 0.6) * 1.15) + uSky * (0.35 + sky * 0.75) + uGround * low * 0.4 + uFlash * vec3(1.6, 1.8, 2.3) * sky;
   if (vKind < 0.5 || vKind > 1.5) col = vCol.rgb * light * (0.8 + 0.2 * vH);
-  else { float h = clamp(A.a * 1.25 * (1.0 - vT * 1.05) + 0.1, 0.0, 1.0); col = vCol.rgb * mix(vec3(0.05, 0.02, 0.012), vec3(1.0), smoothstep(0.15, 0.7, h)) * (1.0 + 7.0 * h * h * h); col += light * vec3(0.05, 0.04, 0.035) * vT; add = 0.55 * (1.0 - vT); }
+  else { float h = clamp(A.a * 1.25 * (1.0 - vT * 1.05) + 0.1, 0.0, 1.0); col = vCol.rgb * mix(vec3(0.05, 0.02, 0.012), vec3(1.0), smoothstep(0.15, 0.7, h)) * (1.0 + 3.2 * h * h * h); col += light * vec3(0.05, 0.04, 0.035) * vT; add = 0.55 * (1.0 - vT); }
   a = min(a, 0.97);
   gl_FragColor = vec4(col, 1.0);
   #include <fog_fragment>
@@ -90,7 +91,7 @@ mat3 turn(vec3 a, float r) { float s = sin(r), c = cos(r), o = 1.0 - c; return m
 void main() {
   float age = uTime - a0.w, t = age / a1.w; if (t < 0.0 || t >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } float g = a3.y, h0 = max(a0.y - a3.z, 0.0), land = (a1.y + sqrt(max(a1.y * a1.y + 2.0 * g * h0, 0.0))) / g, fly = min(age, land), after = max(age - land, 0.0), sd = fract(a0.w * 7.31 + a1.x * 3.3 + a1.z);
   float hop = land * 0.32, ht = min(after, hop), slide = (1.0 - exp(-after * 5.0)) / 5.0; vec3 p = a0.xyz + vec3(a1.x, 0.0, a1.z) * (fly + slide * 0.7); p.y = after > 0.0 ? a3.z + max(0.0, 0.5 * g * hop * ht - 0.5 * g * ht * ht) : a0.y + a1.y * fly - 0.5 * g * fly * fly;
-  vec3 ax = normalize(vec3(sd - 0.5, fract(sd * 9.0) - 0.4, fract(sd * 27.0) - 0.5)); mat3 M = turn(ax, sd * 6.0 + (fly + min(after, hop) * 0.6) * (6.0 + sd * 16.0)); float s = a3.x * (1.0 - smoothstep(0.8, 1.0, t)); vec3 q = position * vec3(0.8 + sd * 0.4, 0.65 + fract(sd * 5.0) * 0.5, a3.w); vec4 mvPosition = viewMatrix * vec4(p + M * q * s, 1.0); if (-mvPosition.z < 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  vec3 ax = normalize(vec3(sd - 0.5, fract(sd * 9.0) - 0.4, fract(sd * 27.0) - 0.5)); mat3 M = turn(ax, sd * 6.0 + (fly + min(after, hop) * 0.6) * (6.0 + sd * 16.0)); float s = a3.x * (1.0 - smoothstep(0.8, 1.0, t)) * smoothstep(0.6, 3.6, distance(p, cameraPosition)); vec3 q = position * vec3(0.8 + sd * 0.4, 0.65 + fract(sd * 5.0) * 0.5, a3.w); vec4 mvPosition = viewMatrix * vec4(p + M * q * s, 1.0); if (-mvPosition.z < 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vN = M * normalize(normal / vec3(1.0, 1.0, a3.w)); vC = a2.rgb * (0.75 + 0.5 * fract(sd * 3.0)); vK = a2.w; vW = cameraPosition - p;
   #include <fog_vertex>
   gl_Position = projectionMatrix * mvPosition;
@@ -136,12 +137,12 @@ const MV = `attribute vec4 a0, a1, a2; uniform float uTime; varying vec2 vUv; va
 const MF = /* glsl */`uniform vec3 uSun, uSunC, uSky, uSoil; uniform float uDeep; varying vec2 vUv; varying vec3 vF, vR; varying float vA, vK, vS, vL;
   float nz(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 k = fract(sin(vec4(dot(i, vec2(12.9, 78.2)), dot(i + vec2(1, 0), vec2(12.9, 78.2)), dot(i + vec2(0, 1), vec2(12.9, 78.2)), dot(i + 1.0, vec2(12.9, 78.2)))) * 43758.5); return mix(mix(k.x, k.y, f.x), mix(k.z, k.w, f.x), f.y); }
   float H(vec2 p) { float n = nz(p * 5.0 + vS * 50.0) - 0.5;
-    if (vK < 0.5) { float r = length(p * vec2(1.08, 0.95 - p.y * 0.1)) + n * 0.07, shoe = smoothstep(0.16, 0.05, abs(r - 0.52)) * smoothstep(-0.62, -0.42, p.y), sole = smoothstep(0.6, 0.42, r) * 0.55, rim = smoothstep(0.2, 0.0, abs(r - 0.76)) * 0.55, scuff = smoothstep(0.35, 0.0, length((p - vec2(0.0, 0.72)) * vec2(1.0, 1.6))) * 0.5; return rim + scuff - max(sole, shoe) + n * 0.12; }
+    if (vK < 0.5) { float r = length(p * vec2(1.08, 0.95 - p.y * 0.1)) + n * 0.07, sole = smoothstep(0.66, 0.4, r), frog = smoothstep(0.3, 0.05, length((p + vec2(0.0, 0.25)) * vec2(1.7, 0.9))) * 0.5, rim = smoothstep(0.2, 0.0, abs(r - 0.74)) * 0.35, scuff = smoothstep(0.4, 0.0, length((p - vec2(0.0, 0.72)) * vec2(0.9, 1.6))) * 0.4; return rim + scuff + frog * sole - sole + n * 0.22; }
     float x = abs(p.x) + n * 0.12; return smoothstep(0.25, 0.0, abs(x - 0.66)) * 0.7 - smoothstep(0.55, 0.15, x) + n * 0.3; }
   void main() { float e = 0.07, h = H(vUv), hx = H(vUv + vec2(e, 0.0)) - h, hy = H(vUv + vec2(0.0, e)) - h; float edge = vK < 0.5 ? smoothstep(1.0, 0.8, length(vUv)) : smoothstep(1.0, 0.75, abs(vUv.x)) * smoothstep(1.0, 0.8, abs(vUv.y)); vec3 up = normalize(cross(vF, vR)); up *= sign(up.y); vec3 n = normalize(up * 0.42 - vR * hx * uDeep - vF * hy * uDeep); float flat0 = max(dot(up, uSun), 0.05), l = max(dot(n, uSun), 0.0) / flat0; float shade = clamp((1.0 - l) * 0.75 + max(0.0, -h) * 0.45, 0.0, 0.85), lit = clamp((l - 1.0) * 0.4, 0.0, 0.5) * step(0.0, h + 0.3); float A = vA * edge; vec3 c = uSoil * (uSunC * flat0 * 1.5 + uSky) * lit; float a = max(shade, 0.0) * A; if (a + lit * A < 0.01) discard; gl_FragColor = vec4(c * A, a); }`;
 
 export const LEVEL = [rgb('#c8b8a0'), rgb('#ffd9a0'), rgb('#ff8a2a'), rgb('#ffb02a')]; // what flies off the hooves at each slide level: grit, sparks, embers, hot embers
-const SOOT = rgb('#2a2623'), STEAM = rgb('#cfc9c0'), FLAME = [1, 0.36, 0.08], HOT = [3.2, 1.5, 0.45], GOLDC = [2.4, 1.5, 0.4], WOOD = rgb('#8a5a32'), WOOD2 = rgb('#5a3820'), NUG = rgb('#e8a32c'), FOAM = rgb('#dfe8ea'), POWDER = rgb('#eef3fa');
+const SOOT = rgb('#2a2623'), STEAM = rgb('#cfc9c0'), FLAME = [1, 0.36, 0.08], HOT = [2, 0.6, 0.1], GOLDC = [2.4, 1.5, 0.4], WOOD = rgb('#8a5a32'), WOOD2 = rgb('#5a3820'), NUG = rgb('#e8a32c'), FOAM = rgb('#dfe8ea'), POWDER = rgb('#eef3fa');
 // How each kind of ground behaves underfoot: cloud amount, lumps, colour shift, spray. Order matches track.surf.
 const GROUND = [
   { dust: 1, bits: 1 }, { dust: 0.12, bits: 1.5, wet: 1 }, { dust: 0, bits: 0, water: 1 }, { dust: 0.42, bits: 0.35, spark: 1, noMark: 1 }, { dust: 0.14, bits: 0.12, noMark: 1 }, { dust: 0.85, bits: 0.9, snow: 1 }, { dust: 0.4, bits: 0.75, grass: 1 }, { dust: 1.05, bits: 0.5, pale: 1 }, { dust: 0.22, bits: 0.4, snow: 1, spark: 0.4, noMark: 1 },
@@ -150,7 +151,7 @@ const GROUND = [
 export class FX {
   constructor({ low = false } = {}) {
     this.low = low; this.time = 0; this.dens = low ? 0.4 : 1; this.group = new THREE.Group(); this.group.name = 'fx'; this.airScene = new THREE.Scene(); this.airScene.name = 'air';
-    const px = new THREE.DataTexture(new Uint8Array([140, 140, 140, 0]), 1, 1); px.needsUpdate = true; const U = this.u = { uTime: { value: 0 }, uSun: { value: new THREE.Vector3(0.5, 0.6, 0.4).normalize() }, uSunC: { value: new THREE.Vector3(1, 0.9, 0.75) }, uSky: { value: new THREE.Vector3(0.3, 0.33, 0.4) }, uGround: { value: new THREE.Vector3(0.2, 0.15, 0.1) }, uFlash: { value: 0 }, uFocus: { value: new THREE.Vector3() }, uClear: { value: 0.6 }, uWind: { value: new THREE.Vector3(1.2, 0, -0.7) }, tA: { value: px }, tB: { value: px }, tDepth: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uProj: { value: new THREE.Vector4() }, uShadowM: { value: new THREE.Matrix4() }, uShadow: { value: null }, uSoil: { value: new THREE.Vector3(0.3, 0.2, 0.12) }, uDeep: { value: 1.6 } };
+    const px = new THREE.DataTexture(new Uint8Array([140, 140, 140, 0]), 1, 1); px.needsUpdate = true; const U = this.u = { uTime: { value: 0 }, uSun: { value: new THREE.Vector3(0.5, 0.6, 0.4).normalize() }, uSunC: { value: new THREE.Vector3(1, 0.9, 0.75) }, uSky: { value: new THREE.Vector3(0.3, 0.33, 0.4) }, uGround: { value: new THREE.Vector3(0.2, 0.15, 0.1) }, uFlash: { value: 0 }, uFocus: { value: new THREE.Vector4(0, 0, 1, 1) }, uGap: { value: 5 }, uClear: { value: 0 }, uWind: { value: new THREE.Vector3(1.2, 0, -0.7) }, tA: { value: px }, tB: { value: px }, tDepth: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uProj: { value: new THREE.Vector4() }, uShadowM: { value: new THREE.Matrix4() }, uShadow: { value: null }, uSoil: { value: new THREE.Vector3(0.3, 0.2, 0.12) }, uDeep: { value: 1.1 } };
     const fogU = () => THREE.UniformsUtils.clone(THREE.UniformsLib.fog), pre = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation }, own = (o) => Object.assign(fogU(), o);
     const airM = (soft, shaded) => new THREE.ShaderMaterial({ ...pre, fog: true, depthTest: !soft, vertexShader: AV, fragmentShader: AF, defines: { ...(soft && { SOFT: 1 }), ...(shaded && { SHADED: 1 }) }, uniforms: own(U) });
     this.air = new Ring(low ? 1100 : 4200, 20); this.airMats = { plain: airM(0, 0), soft: airM(1, 0), shaded: airM(1, 1) }; this.airMesh = new THREE.Mesh(this.air.geo, this.airMats.plain); this.airMesh.frustumCulled = false; this.airScene.add(this.airMesh);
@@ -214,12 +215,12 @@ export class FX {
     const g = this.ground(surf), C = this.cloudCol(g); if (g.water) this.splash(x, y, z, vx, vz, 0.25);
     for (let i = this.n(0.8 * Math.max(0.25, g.dust)); i--;) { const k = R(0.25, 0.55); this.cloud(AIR.DUST, x + S(0.5), y + 0.25, z + S(0.5), vx * k + S(1.4), R(1, 3), vz * k + S(1.4), R(0.9, 1.8), 0.8, R(2.6, 4), C, 0.6, 2, 0.4, 1, y); }
     for (let i = this.n(1.1 * g.bits); i--;) { const k = R(0.2, 0.6); this.bit(g.wet ? BIT.WET : BIT.DIRT, x + S(0.4), y + 0.1, z + S(0.4), vx * k + S(3), R(3, 9), vz * k + S(3), R(0.8, 1.6), R(0.015, 0.06), this.bitCol(g), y); }
-    if (Math.random() < (strong ? 0.85 : 0.45) * this.dens) { const k = R(0.55, 0.85); this.line(LINE.SPARK, x + S(0.8), y + R(0.1, 1.2), z + S(0.8), vx * k + S(1.5), R(0.3, 2.6), vz * k + S(1.5), R(0.3, 0.8), 0.024, R(0.1, 0.3), HOT, 0.9, -1.5); }
+    if (Math.random() < (strong ? 0.4 : 0.16) * this.dens) { const k = R(0.55, 0.85); this.line(LINE.SPARK, x + S(0.8), y + R(0.1, 1.2), z + S(0.8), vx * k + S(1.5), R(0.3, 2.6), vz * k + S(1.5), R(0.3, 0.8), 0.024, R(0.1, 0.3), HOT, 0.9, -1.5); }
   }
   blast(x, y, z, vx, vz, k = 1, surf = 0) { // dirt thrown outward along the ground from a sudden surge
     const g = this.ground(surf), C = this.cloudCol(g); if (g.water) return this.splash(x, y, z, vx, vz, 2 * k);
-    for (let i = this.n(20 * k * Math.max(0.3, g.dust)); i--;) { const a = Math.random() * TAU, s = R(3, 10); this.cloud(AIR.DUST, x + Math.cos(a) * 0.5, y + 0.2, z + Math.sin(a) * 0.5, vx * R(0.25, 0.6) + Math.cos(a) * s, R(0.4, 2.6), vz * R(0.25, 0.6) + Math.sin(a) * s, R(0.9, 2), R(0.7, 1.1), R(2.4, 4.4), C, R(0.45, 0.7), 2.8, 0.3, 0.9, y); }
-    for (let i = this.n(26 * k * g.bits); i--;) { const a = Math.random() * TAU, s = R(1, 8), q = R(0.1, 0.6); this.bit(g.wet ? BIT.WET : BIT.DIRT, x, y + 0.1, z, vx * q + Math.cos(a) * s, R(3, 10), vz * q + Math.sin(a) * s, R(0.9, 1.9), Math.random() < 0.25 ? R(0.06, 0.13) : R(0.02, 0.05), this.bitCol(g), y); }
+    for (let i = this.n(20 * k * Math.max(0.3, g.dust)); i--;) { const a = Math.random() * TAU, s = R(3, 10); this.cloud(AIR.DUST, x + Math.cos(a) * 0.5, y + 0.2, z + Math.sin(a) * 0.5, vx * R(0.35, 0.95) + Math.cos(a) * s, R(0.4, 2.6), vz * R(0.35, 0.95) + Math.sin(a) * s, R(0.9, 2), R(0.7, 1.1), R(2.4, 4.4), C, R(0.45, 0.7), 2.8, 0.3, 0.9, y); }
+    for (let i = this.n(26 * k * g.bits); i--;) { const a = Math.random() * TAU, s = R(1, 8), q = R(0.3, 0.9); this.bit(g.wet ? BIT.WET : BIT.DIRT, x, y + 0.1, z, vx * q + Math.cos(a) * s, R(3, 10), vz * q + Math.sin(a) * s, R(0.9, 1.9), Math.random() < 0.25 ? R(0.06, 0.13) : R(0.02, 0.05), this.bitCol(g), y); }
   }
   boostPop(x, y, z, vx, vz, level = 2, surf = 0) { this.blast(x, y, z, vx, vz, 0.6 + level * 0.15, surf); this.sparks(x, y, z, vx, vz, 8 + level * 8, mul(LEVEL[Math.min(3, Math.max(1, level))], 2.2)); }
   gust(x, y, z, vx, vz, rx, rz) { const s = Math.random() < 0.5 ? -1 : 1, o = R(0.9, 2.2); this.line(LINE.GRIT, x + rx * s * o + vx * 0.12, y + R(0.2, 2.4), z + rz * s * o + vz * 0.12, vx * 0.45, S(0.5), vz * 0.45, R(0.18, 0.35), 0.016, R(0.5, 1.5), this.lit(this.pale), 0.5); }
@@ -236,7 +237,7 @@ export class FX {
 
   // ---- Bangs and knocks ----
   explode(x, y, z) {
-    this.line(LINE.GLOW, x, y + 1.4, z, 0, 0, 0, 0.16, 26, 14, [7, 4.4, 2], 1); for (let i = this.n(26); i--;) { const a = Math.random() * TAU, u = Math.random(), s = R(4, 15); this.cloud(AIR.FIRE, x, y + 0.7, z, Math.cos(a) * s * (1 - u * 0.6), u * s, Math.sin(a) * s * (1 - u * 0.6), R(0.45, 1), R(1.2, 2), R(3, 5.4), FLAME, 0.95, 4, 2, 1, y); }
+    this.line(LINE.GLOW, x, y + 1.4, z, 0, 0, 0, 0.16, 20, 11, [3.5, 1.8, 0.6], 1); for (let i = this.n(26); i--;) { const a = Math.random() * TAU, u = Math.random(), s = R(4, 15); this.cloud(AIR.FIRE, x, y + 0.7, z, Math.cos(a) * s * (1 - u * 0.6), u * s, Math.sin(a) * s * (1 - u * 0.6), R(0.45, 1), R(1.2, 2), R(3, 5.4), FLAME, 0.95, 4, 2, 1, y); }
     for (let i = this.n(24); i--;) { const a = Math.random() * TAU, s = R(1, 8); this.cloud(AIR.SMOKE, x, y + 1, z, Math.cos(a) * s, R(2, 11), Math.sin(a) * s, R(2.6, 5), R(1.4, 2.2), R(5, 9), i % 3 ? SOOT : this.dust, 0.85, 1.9, 1.2, 1.2, y); }
     for (let i = this.n(30); i--;) { const a = Math.random() * TAU, s = R(8, 20); this.cloud(AIR.DUST, x, y + 0.3, z, Math.cos(a) * s, R(0.3, 2.4), Math.sin(a) * s, R(1.6, 3), R(1, 1.6), R(3.6, 6), this.dust, 0.7, 2.4, 0.3, 1, y); }
     for (let i = this.n(70); i--;) { const a = Math.random() * TAU, s = R(3, 17); this.bit(BIT.DIRT, x, y + 0.3, z, Math.cos(a) * s, R(5, 18), Math.sin(a) * s, R(1.6, 3), Math.random() < 0.3 ? R(0.12, 0.26) : R(0.03, 0.09), this.clod, y); }
@@ -258,7 +259,7 @@ export class FX {
   /** Gunfire: flash, smoke hanging where it was fired, a tracer, and sparks and grit where it lands. */
   shot(mx, my, mz, tx, ty, tz, vx, vz, { shotgun = false, hit = false, floor = my - 2 } = {}) {
     const dx = tx - mx, dy = ty - my, dz = tz - mz, L = Math.hypot(dx, dy, dz) || 1, ux = dx / L, uy = dy / L, uz = dz / L, k = shotgun ? 1.8 : 1;
-    this.line(LINE.GLOW, mx + ux * 0.2, my + uy * 0.2, mz + uz * 0.2, vx, 0, vz, 0.07, 2.4 * k, 1.1 * k, [9, 5, 1.8], 1); for (let i = 3 + (shotgun ? 3 : 0); i--;) this.cloud(AIR.FIRE, mx + ux * 0.15 * i, my + uy * 0.15 * i, mz + uz * 0.15 * i, vx + ux * 6, uy * 6, vz + uz * 6, 0.09, 0.22 * k, 0.55 * k, [1, 0.5, 0.14], 1, 5, 0, 0, floor);
+    this.line(LINE.GLOW, mx + ux * 0.2, my + uy * 0.2, mz + uz * 0.2, vx, 0, vz, 0.07, 1.6 * k, 0.8 * k, [8, 4, 1.2], 1); for (let i = 3 + (shotgun ? 3 : 0); i--;) this.cloud(AIR.FIRE, mx + ux * 0.15 * i, my + uy * 0.15 * i, mz + uz * 0.15 * i, vx + ux * 6, uy * 6, vz + uz * 6, 0.09, 0.22 * k, 0.55 * k, [1, 0.5, 0.14], 1, 5, 0, 0, floor);
     for (let i = this.n(5 * k); i--;) this.cloud(AIR.SMOKE, mx + ux * R(0.1, 0.8), my, mz + uz * R(0.1, 0.8), vx * 0.55 + ux * R(1, 6) + S(0.6), R(0.2, 1.2), vz * 0.55 + uz * R(1, 6) + S(0.6), R(0.9, 1.9), 0.25 * k, R(1.1, 1.9) * k, STEAM, 0.42, 2.6, 0.5, 0.8, floor);
     for (let q = shotgun ? 9 : 1; q--;) { const sp = shotgun ? 0.1 : 0.004, v = 230, ax = ux + S(sp), ay = uy + S(sp * 0.5), az = uz + S(sp), l = shotgun ? Math.min(L, R(9, 16)) : L; this.line(LINE.TRACER, mx + ax * 2, my + ay * 2, mz + az * 2, ax * v, ay * v, az * v, Math.max(0.03, l / v), 0.03, shotgun ? 2 : 5, [5, 3, 1.2], shotgun ? 0.7 : 1); }
     if (shotgun && !hit) return; for (let i = this.n(10); i--;) this.line(LINE.SPARK, tx, ty, tz, -ux * R(1, 7) + S(5) + (hit ? vx * 0.8 : 0), R(1, 6), -uz * R(1, 7) + S(5) + (hit ? vz * 0.8 : 0), R(0.15, 0.45), 0.02, R(0.12, 0.4), HOT, 1, -14); if (hit) this.cloud(AIR.DUST, tx, ty, tz, vx * 0.8, 0.6, vz * 0.8, 0.7, 0.3, 1.4, this.dust, 0.6, 2, 0.3, 0.6, floor); else for (let i = this.n(4); i--;) this.cloud(AIR.DUST, tx, floor + 0.2, tz, S(1), R(1, 3), S(1), R(0.6, 1.2), 0.3, R(1, 1.8), this.dust, 0.6, 2.5, 0.3, 0.6, floor);
@@ -284,8 +285,8 @@ const PARTY = ['#c23b2a', '#d9a441', '#e8dcc0', '#3f6f78', '#8a4a2a'].map(rgb);
 // ---- The picture: scene in HDR, dust at half size with soft edges, bloom, sun rays, then one finishing pass ----
 const QV = 'varying vec2 u; void main(){ u = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const AO = /* glsl */`varying vec2 u; uniform sampler2D tDepth; uniform vec4 P; uniform vec2 F, px; float lz(vec2 q){ return P.y / (texture2D(tDepth, q).r * 2.0 - 1.0 + P.x); } vec3 at(vec2 q){ float z = lz(q); return vec3((q * 2.0 - 1.0) * F * z, -z); }
-  void main(){ float d0 = lz(u); if (d0 > 70.0) { gl_FragColor = vec4(1.0); return; } vec3 p = at(u), r = at(u + vec2(px.x, 0.0)) - p, l = p - at(u - vec2(px.x, 0.0)), t = at(u + vec2(0.0, px.y)) - p, b = p - at(u - vec2(0.0, px.y)); vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(t.z) < abs(b.z) ? t : b)); float ph = 6.283 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))), rad = clamp(0.55 / d0 / F.y, 0.004, 0.12), o = 0.0;
-    for (int i = 0; i < 9; i++) { float k = (float(i) + 0.6) / 9.0, a = ph + float(i) * 2.4; vec3 v = at(u + vec2(cos(a) * F.y / F.x, sin(a)) * rad * k) - p; float q = dot(v, v); o += max(0.0, dot(n, v) / sqrt(q + 1e-4) - 0.12) / (1.0 + q * 2.2); } gl_FragColor = vec4(vec3(clamp(1.0 - o * 0.26, 0.0, 1.0)), 1.0); }`;
+  void main(){ vec2 w = (floor(u / px) + 0.5) * px; float d0 = lz(w); if (d0 > 70.0) { gl_FragColor = vec4(1.0); return; } vec3 p = at(w), r = at(w + vec2(px.x, 0.0)) - p, l = p - at(w - vec2(px.x, 0.0)), t = at(w + vec2(0.0, px.y)) - p, b = p - at(w - vec2(0.0, px.y)); vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(t.z) < abs(b.z) ? t : b)); float ph = 6.283 * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))), rad = clamp(0.55 / d0 / F.y, 0.004, 0.12), o = 0.0;
+    for (int i = 0; i < 9; i++) { float k = (float(i) + 0.6) / 9.0, a = ph + float(i) * 2.4; vec3 v = at((floor((w + vec2(cos(a) * F.y / F.x, sin(a)) * rad * k) / px) + 0.5) * px) - p; float q = dot(v, v); o += max(0.0, dot(n, v) / sqrt(q + 1e-4) - 0.12) / (1.0 + q * 2.2); } gl_FragColor = vec4(vec3(clamp(1.0 - o * 0.26, 0.0, 1.0)), 1.0); }`;
 const PRE = /* glsl */`varying vec2 u; uniform sampler2D tS, tA; uniform vec2 px; uniform float thr; void main(){ vec3 c = vec3(0.0); float w = 0.0; for (int i = 0; i < 4; i++) { vec2 q = u + px * (vec2(float(i & 1), float(i >> 1)) * 2.0 - 1.0); vec4 a = texture2D(tA, q); vec3 s = min(texture2D(tS, q).rgb, vec3(24.0)) * (1.0 - a.a) + a.rgb; float l = max(s.r, max(s.g, s.b)), k = 1.0 / (1.0 + l); c += s * smoothstep(thr * 0.75, thr * 1.6, l) * k; w += k; } gl_FragColor = vec4(c / w, 1.0); }`;
 const DOWN = 'varying vec2 u; uniform sampler2D t; uniform vec2 px; void main(){ vec3 c = texture2D(t, u).rgb * 4.0; for (int i = 0; i < 4; i++) c += texture2D(t, u + px * (vec2(float(i & 1), float(i >> 1)) * 2.0 - 1.0)).rgb; gl_FragColor = vec4(c / 8.0, 1.0); }';
 const UP = 'varying vec2 u; uniform sampler2D t; uniform vec2 px; uniform float k; void main(){ vec3 c = vec3(0.0); for (int i = 0; i < 4; i++) { vec2 d = vec2(float(i & 1), float(i >> 1)) * 2.0 - 1.0; c += texture2D(t, u + px * d).rgb * 2.0 + texture2D(t, u + px * 2.0 * (i == 0 ? vec2(1, 0) : i == 1 ? vec2(-1, 0) : i == 2 ? vec2(0, 1) : vec2(0, -1))).rgb; } gl_FragColor = vec4(c / 12.0 * k, 1.0); }';
@@ -299,7 +300,7 @@ const FIN = /* glsl */`varying vec2 u; uniform sampler2D tS, tA, tB, tO, tR, tDe
   #endif
   void main(){ vec3 col;
     #ifdef FULL
-    vec2 d = u - c0; float r = length(d * vec2(asp * 0.55, 1.0)), m = smoothstep(0.36, 0.72, r) * blur; if (m > 0.0004) m *= max(smoothstep(0.2, 0.04, u.y), smoothstep(14.0, 32.0, lz(u))); // only the far scenery and the dirt under your feet streak; riders stay sharp
+    vec2 d = u - c0; float r = length(d * vec2(asp * 0.55, 1.0)), m = smoothstep(0.36, 0.72, r) * blur; if (m > 0.0004) m *= smoothstep(14.0, 32.0, lz(u)); // only the far scenery streaks; riders and the ground near them stay sharp
     col = pic(u); if (m > 0.0004) { float j = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)) + time * 7.0)); vec3 s = vec3(0.0); for (int i = 0; i < 8; i++) s += rough(u - d * ((float(i) + j) / 8.0) * m); col = mix(col, s / 8.0, smoothstep(0.0004, 0.004, m)); }
     col += texture2D(tB, u).rgb * bloom + texture2D(tR, u).rgb * rays;
     #else
@@ -324,7 +325,7 @@ export class Picture {
     this.black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); this.black.needsUpdate = true; this.white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); this.white.needsUpdate = true; this.v = new THREE.Vector3(); this.setGrade();
   }
   setGrade(g = {}, night = false) {
-    this.g = { exposure: 1, contrast: 1.1, saturation: 0.94, split: 0.3, bloom: 0.45, threshold: 1.15, shafts: night ? 0.25 : 0.55, vignette: 0.42, grain: this.low ? 0 : 0.055, ao: 0.85, shadows: night ? '#5a6c96' : '#6f7884', highlights: '#c9ad84', ...g };
+    this.g = { exposure: 1, contrast: 1.1, saturation: 0.94, split: 0.3, bloom: 0.45, threshold: 1.15, shafts: night ? 0.2 : 0.32, vignette: 0.42, grain: this.low ? 0 : 0.055, ao: 0.85, shadows: night ? '#5a6c96' : '#6f7884', highlights: '#c9ad84', ...g };
     for (const m of [this.full, this.lite]) { const u = m.uniforms, q = this.g; u.con.value = q.contrast; u.sat.value = q.saturation; u.split.value = q.split; u.vig.value = this.low ? q.vignette * 0.6 : q.vignette; u.grain.value = this.low ? 0 : q.grain; u.shC.value = tone(q.shadows); u.hiC.value = tone(q.highlights); } this.pre.uniforms.thr.value = this.g.threshold;
   }
   // One set of buffers per view size, so a mixed split screen never reallocates.
@@ -340,7 +341,7 @@ export class Picture {
   pass(R, m, target) { this.quad.material = m; R.setRenderTarget(target); R.render(this.scene, this.cam); }
   /** Draws one view. `o`: { full, w, h (device pixels), blur, hit, time, sunDir, sunVisible, place() -> sets the canvas viewport }. */
   draw(R, scene, cam, fx, o) {
-    const s = this.set(o.w, o.h, o.full), n = cam.near, f = cam.far, P = [-(f + n) / (f - n), -2 * f * n / (f - n)], fin = o.full ? this.full : this.lite, u = fin.uniforms, g = this.g, fu = fx.u; fu.uClear.value = o.clear ?? 0.6;
+    const s = this.set(o.w, o.h, o.full), n = cam.near, f = cam.far, P = [-(f + n) / (f - n), -2 * f * n / (f - n)], fin = o.full ? this.full : this.lite, u = fin.uniforms, g = this.g, fu = fx.u; fu.uClear.value = o.focus ? 0.88 : 0; if (o.focus) { const v = this.v.copy(o.focus).applyMatrix4(cam.matrixWorldInverse), z = Math.max(1, -v.z), k = cam.projectionMatrix.elements[5] / z; fu.uGap.value = z; v.applyMatrix4(cam.projectionMatrix); fu.uFocus.value.set(v.x, v.y, (1.7 * k) / cam.aspect, 1.9 * k); }
     R.setRenderTarget(s.main); R.clear(); R.render(scene, cam);
     if (o.full) {
       const px = 1 / s.air.width, py = 1 / s.air.height, d = s.main.depthTexture; fu.tDepth.value = d; fu.uRes.value.set(s.air.width, s.air.height); fu.uProj.value.set(P[0], P[1], 0, 0);

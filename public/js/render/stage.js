@@ -14,7 +14,7 @@ const obj = (m) => (m.isObject3D ? { group: m, animate: m.userData.animate } : m
 const free = (m) => { if (m.dispose) m.dispose(); (m.group || m).removeFromParent(); };
 const within = (p, ms) => Promise.race([Promise.resolve(p).catch((e) => console.warn('Stage:', e)), new Promise((r) => setTimeout(r, ms))]);
 const PRE = Math.max(1.9, COUNT - 1.6); // seconds of fly-in before we settle behind the horse
-const FAR = 2600, SHADOW = 44, tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), axR = new THREE.Vector3(), axU = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), WARM = new THREE.Color('#ff9a50'), loc = {}, loc2 = {}, loc3 = {};
+const FAR = 2600, SHADOW = 44, tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), axR = new THREE.Vector3(), axU = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), WARM = new THREE.Color('#ff9a50'), focus = new THREE.Vector3(), loc = {}, loc2 = {}, loc3 = {};
 
 export class Stage {
   constructor(canvas, { quality = 'high' } = {}) {
@@ -129,7 +129,7 @@ export class Stage {
     if (!near || train) { h.lasso = null; return; }
     if (grounded && r.speed > 4 && h.m.strikes) for (let i = 0; i < 4; i++) if (h.m.strikes & (1 << i)) {
       const q = h.m.hooves[i], pw = clamp(pace, 0.3, 1.45) * (this.lite ? 0.8 : 1); fx.hoof(q.x, gy, q.z, vx, vz, pw, surf);
-      if (!noMark) { const ph = P.locate(q.x, q.z, o.near, loc3, 4); fx.mark(0, q.x, P.surface(ph.s, ph.d), q.z, fxX, slopeF, fxZ, bankR, 0.36, 0.4, 14); }
+      if (!noMark) { const ph = P.locate(q.x, q.z, o.near, loc3, 4); fx.mark(0, q.x, P.surface(ph.s, ph.d), q.z, fxX, slopeF, fxZ, bankR, 0.27, 0.31, 14); }
     }
     if (grounded && r.speed > 12) { h.wake = (h.wake || 0) + dt * (this.lite ? 14 : 24) * fx.dens * clamp(pace, 0.4, 1.4); while (h.wake > 1) { h.wake--; const b = 1.2 + Math.random() * 0.7; fx.wake(p.x - fxX * b, gy, p.z - fxZ * b, vx, vz, rx, rz, clamp(pace, 0.6, 1.25), surf); } }
     if (r.drift && grounded) { // hooves digging a furrow and throwing dirt to the outside
@@ -224,7 +224,7 @@ export class Stage {
     s.fov = damp(s.fov, 62 + clamp(sp, 0, 1.2) * 8 + (boost ? 8 : 0) + s.kick * 11, boost || s.kick > 0.5 ? 10 : 3.5, dt); if (r.boostT > 0) s.shake = Math.max(s.shake, 0.05);
     // Ride the stride: a share of the horse's own rise and fall, less of it in small views.
     const by = h?.m.mesh?.skeleton?.bones[0]?.position.y; if (by !== undefined) { s.byAvg = s.byAvg === undefined ? by : damp(s.byAvg, by, 1.5, dt); s.bob = damp(s.bob, r.air > 0 ? 0 : clamp((by - s.byAvg) * 0.8, -0.085, 0.085) / Math.sqrt(this.views.length), 24, dt); }
-    s.blur = damp(s.blur, clamp((sp - 0.6) * 0.06, 0, 0.03) + (r.boostT > 0 ? 0.035 : 0) + s.hit * 0.03, 6, dt);
+    s.blur = damp(s.blur, clamp((sp - 0.6) * 0.04, 0, 0.018) + (r.boostT > 0 ? 0.022 : 0) + s.hit * 0.03, 6, dt);
     const a = s.yaw + s.swing, sx = Math.sin(a), sz = Math.cos(a), fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), rx = -fz, rz = fx, up = r.trainT > 0 ? 4.3 : 2.85 + s.dip * 0.4 + s.bob;
     s.pos.set(p.x - sx * s.dist - rx * s.look * 0.6, s.y + up, p.z - sz * s.dist - rz * s.look * 0.6); this.clear(s.pos, r, 1.3);
     const g = T.along(pid, r.s, 14, 0, loc2), g1 = g.y + g.bank * clamp(r.d, -8, 8), base = lerp(s.y, g1, 0.45); s.pitch = s.init ? base : damp(s.pitch, base, 7, dt);
@@ -280,10 +280,10 @@ export class Stage {
       for (let i = 0; i < this.horses.length; i++) { const p = this.poses[i]; if (!p) continue; const d = Math.hypot(p.x - C.x, p.z - C.z), t = this.horses[i].tag; t.visible = i !== q.racer && d < 75 && d > 6.5 && !(this.world.phase === 'count' && this.world.count > COUNT - PRE); if (t.visible) { t.position.set(p.x, p.y + 3.5 + d * 0.012, p.z); const S = 0.22 + d * 0.019; t.scale.set(S * t.userData.aspect, S, 1); t.material.opacity = clamp((75 - d) / 20, 0, 1) * clamp((d - 6.5) / 2, 0, 1) * 0.9; } }
       // A rider squarely between the lens and your horse thins out in your view only. Your own horse is always solid.
       const me = q.racer !== undefined ? this.poses[q.racer] : null, dx = me ? me.x - C.x : 0, dz = me ? me.z - C.z : 0, L = Math.hypot(dx, dz) || 1;
-      for (let i = 0; i < this.horses.length; i++) { const p = this.poses[i], m = this.horses[i].m.material; if (!p || !m) continue; let o = 1; if (me && i !== q.racer) { const ax = p.x - C.x, az = p.z - C.z, al = (ax * dx + az * dz) / L, sd = Math.abs(ax * dz - az * dx) / L; if (al > -2 && al < L - 1.4) o = Math.max(0.2, smooth((sd - 0.6) / 0.7)); } fade(m, o); }
+      for (let i = 0; i < this.horses.length; i++) { const p = this.poses[i], m = this.horses[i].m.material; if (!p || !m) continue; let o = 1; if (me && i !== q.racer) { const ax = p.x - C.x, az = p.z - C.z, al = (ax * dx + az * dz) / L, sd = Math.abs(ax * dz - az * dx) / L; if (al > -2 && al < L - 1.4) o = Math.max(0.28, smooth((sd - 0.6) / 0.7)); } fade(m, o); }
       if (this.fill.parent) this.fill.position.copy(C).setY(C.y + 1.6);
       if (sun?.castShadow) this.aimSun(s.at, tmp.subVectors(s.at, s.pos).setY(0).normalize());
-      this.pic.draw(R, this.scene, v.cam, this.fx, { full, w: Math.max(2, Math.round(w * pr)), h: Math.max(2, Math.round(h * pr)), blur: s.blur, hit: s.hit, time: this.time, sun, sunDir: this.skyDir, clear: me ? 0.62 : 0.2, place: () => R.setViewport(x, y, w, h) });
+      this.pic.draw(R, this.scene, v.cam, this.fx, { full, w: Math.max(2, Math.round(w * pr)), h: Math.max(2, Math.round(h * pr)), blur: s.blur, hit: s.hit, time: this.time, sun, sunDir: this.skyDir, focus: me ? focus.set(me.x, me.y + 1.35, me.z) : null, place: () => R.setViewport(x, y, w, h) });
     }
     const st = this.stats; st.calls = R.info.render.calls; st.tris = R.info.render.triangles; st.ms = lerp(st.ms, performance.now() - t0 + (this.cpu || 0), 0.08); st.ratio = this.ratio;
   }
@@ -296,8 +296,8 @@ export class Stage {
   project(view, racer) { const v = this.views[view], p = this.poses?.[racer]; if (!v || !p) return null; tmp.set(p.x, p.y + 2, p.z).project(v.cam); const q = v.spec; return { x: (q.x + (tmp.x * 0.5 + 0.5) * q.w) * this.w, y: (q.y + (0.5 - tmp.y * 0.5) * q.h) * this.h, visible: tmp.z < 1 && Math.abs(tmp.x) < 1 && Math.abs(tmp.y) < 1 }; }
   dispose() { this.turn = (this.turn || 0) + 1; this.ready = false; this.unload(); this.dome?.dispose(); this.fx.dispose(); this.pic.dispose(); this.canvas.removeEventListener('webglcontextlost', this.onLost); this.canvas.removeEventListener('webglcontextrestored', this.onBack); this.renderer.dispose(); }
 }
-// Screen-door fade: the horse stays solid and correctly sorted, it just thins out. Never used on your own horse.
-const fade = (m, o) => { const h = o < 0.995; if (m.alphaHash !== h) { m.alphaHash = h; m.needsUpdate = true; } m.opacity = o; };
+// Thin a horse out through the picture's own multisampling: no noise, no sorting trouble. Never used on your own horse.
+const fade = (m, o) => { const h = o < 0.995; if (m.alphaToCoverage !== h) { m.alphaToCoverage = h; m.needsUpdate = true; } m.opacity = o; };
 
 function nameTag(name, color) {
   const c = document.createElement('canvas'), g = c.getContext('2d'), F = '700 44px "Barlow Condensed", sans-serif'; g.font = F; const w = Math.ceil(g.measureText(name).width) + 44; c.width = w; c.height = 72; const d = c.getContext('2d'); d.font = F;

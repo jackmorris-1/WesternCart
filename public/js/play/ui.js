@@ -241,12 +241,12 @@ function turnHint() { document.querySelector('.turn')?.remove(); if (!handheld |
 function closeDeck() { if (!deck) return; releaseAll(); deck.stage?.dispose?.(); snd?.music?.(null); deck = null; }
 function remode() { if (deck && race && screen_ === 'race') openDeck(); else if (screen_ === 'lobby') { /* redrawn when the panel closes */ } }
 
-function shout(text, sub, dur = 0.9) { const s = deck?.el.querySelector('.shout'); if (!s) return; s.firstChild.textContent = text; s.lastChild.textContent = sub || ''; s.style.setProperty('--dur', `${dur}s`); s.classList.remove('show'); void s.offsetWidth; s.classList.add('show'); }
+function shout(text, sub, dur = 0.9) { const s = deck?.el.querySelector('.shout'); if (!s) return; s.firstChild.textContent = text; s.classList.toggle('long', text.length > 11); s.onanimationend = () => s.classList.remove('show'); s.lastChild.textContent = sub || ''; s.style.setProperty('--dur', `${dur}s`); s.classList.remove('show'); void s.offsetWidth; s.classList.add('show'); }
 
 function onRace(m) { race = m; hud = {}; paint(m.riders?.[m.you]?.look ?? me.look); wake(); choosing = false; coach.reset(); openDeck(); turnHint(); }
 function onHud(m) { const was = hud; hud = m; if (!deck || deck.finish) return;
   if (m.phase === 'count') { const n = Math.ceil(m.count); if (n !== deck.n && n <= 3 && n > 0) { deck.n = n; shout(String(n), n > 1 ? 'Hold Jump when you see 1' : 'Hold Jump now', 1); buzz(30); } } else if (was.phase === 'count' && m.phase === 'race') { shout('Ride!', null, 0.8); buzz(90); }
-  if (m.fin && !was.fin) { releaseAll(); shout(`${m.place}${suffix(m.place)}`, 'Across the line. Waiting for the rest', 60); }
+  if (m.fin && !was.fin) { releaseAll(); deck.el.classList.add('done'); shout(`${m.place}${suffix(m.place)}`, 'Across the line. Waiting for the rest', 60); }
   deck.el.classList.toggle('counting', m.phase === 'count' && m.count <= 3); drawHud(was); }
 // First-race coaching: one plain instruction at a time, the control it means is ringed, gone once you've done it.
 const WORDS = { thumb: { steer: 'Slide your left thumb to steer', item: 'Tap here to use it', kick: 'Tap Kick to go faster', jump: 'Tap Jump now', slide: 'In a bend, steer and hold Jump' }, tilt: { steer: 'Tip the phone to steer' }, keys: { steer: 'Hold A or D to steer', item: 'Press E to use it', kick: 'Press W to go faster', jump: 'Tap Space to jump', slide: 'In a bend, steer and hold Space' } };
