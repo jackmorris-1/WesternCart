@@ -166,7 +166,7 @@ const briefed = new Set(); let briefT = 0;
 function brief() {
   const who = session.riders.filter((r) => r.kind !== 'bot'), fresh = who.some((r) => !briefed.has(r.id + r.kind)); if (!fresh) return false; who.forEach((r) => briefed.add(r.id + r.kind));
   hold = true; hud.root.hidden = true; const keys = locals().length ? keysFor()[0].label : null;
-  show('howto', quickCard({ keys, phones: who.some((r) => r.kind === 'phone'), kbd })); clearTimeout(briefT); briefT = setTimeout(briefDone, CARD_SECS * 1000); return true;
+  show('howto', quickCard({ keys, phones: who.some((r) => r.kind === 'phone'), kbd, icon })); clearTimeout(briefT); briefT = setTimeout(briefDone, CARD_SECS * 1000); return true;
 }
 function briefDone() { clearTimeout(briefT); if (screen === 'howto') raceScreen(); }
 function pause(on) {

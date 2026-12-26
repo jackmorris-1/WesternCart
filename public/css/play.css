@@ -234,3 +234,6 @@ p { text-wrap: pretty; }
 #deck:not(.keys):not(.view) .act .held { top: calc(9cqh + var(--pt)); } #deck:not(.keys):not(.view) .act .held i { width: min(26cqh, 120px); }
 #deck.view:not(.keys) .act .held { top: calc(84px + var(--pt)); } #deck.view:not(.keys) .coach { top: calc(6px + var(--pt)); font-size: min(5cqh, 20px); padding: 3px 12px; } #deck.view .act .pic u { text-shadow: 0 2px 0 var(--ink), 0 0 4px var(--ink); } #deck.view .act .pic u svg { filter: drop-shadow(0 2px 0 var(--ink)); }
 @media (prefers-reduced-motion: reduce) { .act .pic u { animation: none; } }
+
+/* Attack swipes, always on show at the two edges of the right side */
+#deck .act .sides { position: absolute; left: 17%; right: calc(var(--pr) + 4%); width: auto; top: 53cqh; display: flex; justify-content: space-between; pointer-events: none; font-weight: 800; font-size: min(6.4cqh, 24px); line-height: 1; } #deck .act .sides b { font: 800 min(6.4cqh, 24px)/1 Barlow, sans-serif; white-space: nowrap; width: auto; } #deck.view .act .sides, #deck.keys .act .sides, #deck.counting .act .sides, #deck.dragged .act .sides { display: none; }
