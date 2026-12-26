@@ -17,6 +17,7 @@ const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), dampA = (a,
 const obj = (m) => (m.isObject3D ? { group: m, animate: m.userData.animate } : m);
 const free = (m) => { if (m.dispose) m.dispose(); (m.group || m).removeFromParent(); };
 const PRE = Math.max(1.9, COUNT - 1.6); // seconds of fly-in before we settle behind the horse
+const CALM = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches; // asked for less motion: the view never tips
 const FAR = 2600, tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), loc = {}, loc2 = {};
 
 export class Stage {
@@ -172,7 +173,7 @@ export class Stage {
 
   syncProps(world, dt) {
     const fx = this.fx, T = this.track, t = this.time;
-    this.crates.forEach((c, i) => { const up = !(world.boxT[i] > 0); c.k = up ? Math.min(1, c.k + dt * 2.6) : 0; const g = c.m.group, k = c.k; g.visible = k > 0.01; if (!g.visible) return; const pop = k < 1 ? 1 + Math.sin(k * Math.PI) * 0.35 : 1; g.scale.setScalar(smooth(k) * pop); g.position.y = c.b.y + 0.35 + Math.sin(t * 2.4 + c.ph) * 0.14; g.rotation.y = t * 1.1 + c.ph; c.m.animate?.(t, dt); fx.shadow(c.b.x, c.b.y, c.b.z, 0, 1.6, 1.6, 0, 0, k * 0.9); });
+    this.crates.forEach((c, i) => { const up = !(world.boxT[i] > 0); c.k = up ? Math.min(1, c.k + dt * 2.6) : 0; const g = c.m.group, k = c.k; g.visible = k > 0.01; if (!g.visible) return; const pop = k < 1 ? 1 + Math.sin(k * Math.PI) * 0.35 : 1; g.scale.setScalar(smooth(k) * pop); g.position.set(c.b.x, c.b.y + 0.35 + Math.sin(t * 2.4 + c.ph) * 0.14, c.b.z); g.rotation.y = t * 1.1 + c.ph; c.m.animate?.(t, dt); fx.shadow(c.b.x, c.b.y, c.b.z, 0, 1.6, 1.6, 0, 0, k * 0.9); });
     for (const b of this.barrels) { const g = b.m.group; if (b.down > 0) { b.down -= dt; b.v.y -= 24 * dt; g.position.addScaledVector(b.v, dt); g.rotation.x += b.w.x * dt; g.rotation.z += b.w.z * dt; if (g.position.y < b.b.y + 0.35 && b.v.y < 0) { g.position.y = b.b.y + 0.35; b.v.y *= -0.4; b.v.x *= 0.7; b.v.z *= 0.7; b.w.multiplyScalar(0.8); } if (b.down <= 0) { g.position.set(b.b.x, b.b.y, b.b.z); g.rotation.set(0, 0, 0); b.k = 0; } } if (b.k < 1) { b.k = Math.min(1, b.k + dt * 3); g.scale.setScalar(smooth(b.k) * (1 + Math.sin(b.k * Math.PI) * 0.25)); } if (b.down <= 0) fx.shadow(b.b.x, b.b.y, b.b.z, 0, 1.5, 1.5, 0, 0, 1); }
     for (const z of this.hazards) { const parts = T.hazardParts(z.h, world.time); z.parts.forEach((q, i) => { const p = parts[i], g = q.m.group; q.p = p;
       if (p.type === 'train') { const front = p.front < p.span ? p.front : p.back + p.len; g.visible = p.running; if (p.running) { const rx = -Math.cos(z.h.yaw), rz = Math.sin(z.h.yaw); g.position.set(z.h.x + rx * front, z.h.y, z.h.z + rz * front); g.rotation.y = p.yaw; if (Math.abs(front - 3) < p.span) for (let k = fx.n(dt * 60); k--;) fx.smoke(z.h.x + rx * (front - 2.5), z.h.y + 5, z.h.z + rz * (front - 2.5), rx * 14, rz * 14, k % 3 === 0); if (this.near(g.position.x, g.position.z)) for (let k = fx.n(dt * 50); k--;) { const d = p.back + Math.random() * (p.front - p.back); fx.p(0, z.h.x + rx * d, z.h.y + 0.3, z.h.z + rz * d, rx * 9 + (Math.random() - 0.5) * 9, 1 + Math.random() * 2, rz * 9 + (Math.random() - 0.5) * 9, 1, 0.8, 3, fx.dust, 0.6, 2, 0.4); } } }
@@ -292,7 +293,7 @@ export class Stage {
       } else { s.orbit = 0; if (world.phase === 'count') fov = this.intro(s, world.count, r, p, fov); }
     }
     const a = s.shake, t = this.time; cam.position.copy(pos); if (a > 0.004) { cam.position.x += Math.sin(t * 71) * a * 0.3; cam.position.y += Math.sin(t * 83 + 1) * a * 0.34; cam.position.z += Math.sin(t * 67 + 2) * a * 0.3; }
-    cam.up.set(0, 1, 0); cam.lookAt(at); fov += 9 * s.wide * (2 - s.wide) - 13 * s.punch * s.punch; cam.rotateZ(roll + s.knock + Math.sin(t * 59) * a * 0.03);
+    cam.up.set(0, 1, 0); cam.lookAt(at); fov += 9 * s.wide * (2 - s.wide) - 13 * s.punch * s.punch; cam.rotateZ(roll + (CALM ? 0 : world.rule?.tilt?.(world) || 0) + s.knock + Math.sin(t * 59) * a * 0.03);
     const asp = cam.aspect, H = 59 * (Math.PI / 180); const need = (2 * Math.atan(Math.tan(H / 2) / asp) * 180) / Math.PI; cam.fov = Math.min(96, Math.max(fov, Math.min(need, 80) + (fov - 62) * 0.7)); cam.updateProjectionMatrix(); s.init = false;
   }
   chase(s, r, p, h, dt) {

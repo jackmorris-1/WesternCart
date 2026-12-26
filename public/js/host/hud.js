@@ -171,6 +171,7 @@ ${['left', 'mid', 'right'].map((k) => `<div class="v-warn ${k}"><i></i><b></b><s
     }
     // First time into new country, one line on how to ride it.
     if (!counting && !r.finT && T.gusty[r.idx % T.N] && this.seen?.has('Big wind! Drift to hold your line')) { const g = T.gust(w.time), n = Math.floor(w.time / 5.4); if (g.warn && this.gustN !== n) { this.gustN = n; this.say(g.side > 0 ? 'Wind blowing right!' : 'Wind blowing left!'); } }
+    { const q = counting || r.finT ? '' : w.rule?.say?.(w, r) || ''; if (q && q !== this.ruled) this.say(q); this.ruled = q; } // what this course's own rule wants to tell you
     if (!counting && !r.finT && r.prog > 0 && r.air <= 0) { const z = T.wet[r.idx % T.N] ? 'Stay in the bright water!' : T.gusty[r.idx % T.N] ? 'Big wind! Drift to hold your line' : T.icy(r.s, r.d) ? 'Ice! Drift to grip' : T.bio.green[r.idx % T.N] > 0.8 && T.def.id === 'river' ? 'Dodge the falling trees!' : (this.near(T, r) || ''); if (z && !(this.seen ||= new Set()).has(z)) { this.seen.add(z); this.say(z); } }
     const lap = w.lap(r); if (this.is('lap', lap)) this.lap.textContent = lap;
     const t = clock(counting ? 0 : r.finT || w.time); if (this.is('time', t)) this.time.textContent = t;
