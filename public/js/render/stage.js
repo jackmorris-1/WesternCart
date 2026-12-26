@@ -128,6 +128,7 @@ export class Stage {
     }
     if (r.boostT > 0 && r.spinT <= 0) { for (let i = Math.max(1, Math.round(dt * 60)); i--;) fx.boost(p.x - fxX * 1.3, p.y, p.z - fxZ * 1.3, vx, vz, r.boostV > 15.5); }
     if (r.rideT > 0 && !r.down) fx.jets(p.x, p.y + 1.6, p.z, fxX, fxZ, vx, vz, dt * (this.lite ? 0.6 : 1));
+    if (h.m.thud && grounded && this.near(p.x, p.z)) fx.poof(p.x - fxX * 1.9, gy + 0.3, p.z - fxZ * 1.9, wood ? rgb('#c9a06a') : fx.haze, 1.5); // the rider hits the dirt
     if (r.down > 0 && grounded && !wood && r.speed > 6) { const b = 2.9 - (r.grab || 0) * 1.1; for (let i = fx.n(dt * 40); i--;) fx.p(i % 2 ? 1 : 0, p.x - fxX * b + (Math.random() - 0.5), gy + 0.15, p.z - fxZ * b + (Math.random() - 0.5), vx * 0.5 + (Math.random() - 0.5) * 5, 1 + Math.random() * 3, vz * 0.5 + (Math.random() - 0.5) * 5, 0.55, i % 2 ? 0.13 : 0.4, 1.4, i % 2 ? fx.clod : fx.haze, 0.55, 1.5, i % 2 ? -18 : 0.4); } // the rider's own little furrow
     if (r.draft > 0) for (let i = fx.n(dt * 70); i--;) fx.wind(p.x, p.y, p.z, vx, vz, rx, rz);
     if (r.starT > 0) fx.star(p.x, p.y, p.z, vx, vz, this.time);

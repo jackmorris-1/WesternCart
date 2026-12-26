@@ -19,6 +19,7 @@ The six new courses (Neon Gallows, Bahia Tres Lunas, The Last Herd, Scrap Heaven
 - Path, rule and item: `public/js/shared/courses/<id>.js`. `guard` lets an item soak up a hit, `steer` tells bots what to keep out of.
 - Scenery and what the rule looks like: `public/js/render/env/<id>.js`, built from `env/courseKit.js` (plots clear of the road, houses, signs, water, lots-of-one-shape movers).
 - Dangers and dropped items: `MAKE` and `OWNS` in `render/perils.js`. Music: `tools/score/scores.py`, then `python tools/score/render.py <id>` (needs numpy and scipy).
+- How riders sit, lean, fall off and climb back: `render/ride.js` (`createRide` = seat, stirrups, reins, spare arm; `createUnseat` = fall and vault). Drifts: `render/slide.js`. Drawing only: never change handling to suit an animation. Rider size is `SIZE` and `HEAD` in ride.js. No bare faces: each rider's `veil` in the `CAST` list of `render/people.js` says what covers them. Check poses at `/dev/slide.html`.
 - To look at a trail: `/dev/env.html?t=dragon&us=0.1,0.5,0.9&cols=3&rows=1&h=4.2`; to watch bots race it: `/dev/stage.html?track=dragon`.
 
 Not checked: real phones on the new courses, the new sounds and music by ear, and balance with people (bots win in 1:55 to 2:15).

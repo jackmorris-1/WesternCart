@@ -3,6 +3,7 @@
 // banked body and bends the leg to reach it, so nothing floats or sinks however far over the animal is. Looks only: nothing here touches the race.
 //   d = +1 drifting right. `out` = towards the outside of the bend, `in` = towards the inside.
 import * as THREE from 'three';
+import { createReach, riderLimbs, SIZE } from './ride.js';
 const TAU = Math.PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t, sst = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), bump = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return Math.sin(t * Math.PI); };
 const HOOF = new THREE.Vector3(0, -0.17, 0.06), I = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0);
 
@@ -32,36 +33,27 @@ const AT = [0, 0.5, 0.25, 0.8]; // where each hoof is in its step: diagonal pair
 export function createSlide({ bones, B, rest, P, set, add, LEGS, mount = 'horse', move, look = 0, kit = 0 }) {
   const K = mount === 'horse' ? HORSES[look % 4] : SLIDE[mount] || BASE, style = STYLE[kit] || 'bronc', MV = move || {};
   const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), qp = new THREE.Quaternion(), qf = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ'), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), v = new THREE.Vector3(), pole = new THREE.Vector3(), M = new THREE.Matrix4(), Mt = new THREE.Matrix4(), MF = new THREE.Matrix4(), MH = new THREE.Matrix4(), Mi = new THREE.Matrix4();
-  const R = (n) => new THREE.Vector3(...rest[B[n]]);
   const legs = LEGS.map((L) => ({ L, r: new THREE.Vector3(...rest[L[0]]), v1: [rest[L[1]][1], rest[L[1]][2]], v2: [rest[L[2]][1], rest[L[2]][2]], v3: L[3] === undefined ? null : [rest[L[3]][1], rest[L[3]][2]], at: 0, down: true, x: 0, z: 0, y: 0, tip: 0 }));
-  const limbs = Object.fromEntries(['L', 'R'].flatMap((s) => [['a' + s, { up: 'au' + s, low: 'al' + s, r: R('au' + s), v1: R('al' + s), v2: R('ah' + s) }], ['l' + s, { up: 'lu' + s, low: 'll' + s, r: R('lu' + s), v1: R('ll' + s), v2: new THREE.Vector3(s === 'L' ? 0.035 : -0.035, -0.47, -0.19) }]]));
-  const st = { bank: 0, vel: 0, on: false, t: 0, pop: 0, popK: 0, lv: 0, hot: 0, d: 1, w: 0, rw: 0, sag: 0, hang: 0, strikes: 0, need: 0, mix: 0, side: 0 }, was = new Float32Array(P.length), wasO = { y: 0, pitch: 0, yaw: 0, ry: 0 };
+  const limbs = riderLimbs(B, rest), reach = createReach(set);
+  const st = { bank: 0, vel: 0, on: false, t: 0, pop: 0, popK: 0, lv: 0, hot: 0, d: 1, w: 0, rw: 0, sag: 0, hang: 0, strikes: 0, need: 0, mix: 0, side: 0, yaw: 0, yv: 0 }, was = new Float32Array(P.length), wasO = { y: 0, pitch: 0, yaw: 0, ry: 0 };
 
   const euler = (n, out) => { const k = B[n] * 3; return out.setFromEuler(eu.set(P[k], P[k + 1], P[k + 2])); };
-  // Two-bone reach for the rider. `to` is measured from the limb's root in its parent's space, `bend` is the way the elbow or knee points.
-  const reach = (limb, to, bend, w) => {
-    const { v1, v2 } = limb, l1 = v1.length(), l2 = v2.length(), D = clamp(to.length(), Math.abs(l1 - l2) + 0.03, (l1 + l2) * 0.995); a.copy(to).normalize(); pole.copy(bend).addScaledVector(a, -bend.dot(a)).normalize();
-    const along = (l1 * l1 - l2 * l2 + D * D) / (2 * D), side = Math.sqrt(Math.max(0, l1 * l1 - along * along)); b.copy(a).multiplyScalar(along).addScaledVector(pole, side); c.copy(a).multiplyScalar(D).sub(b).normalize(); // b = elbow, c = way the forearm points
-    q0.setFromUnitVectors(v.copy(v1).normalize(), b.normalize()); c.applyQuaternion(q1.copy(q0).invert()); q1.setFromUnitVectors(v.copy(v2).normalize(), c);
-    eu.setFromQuaternion(q0); set(limb.up, eu.x, eu.y, eu.z, w); eu.setFromQuaternion(q1); set(limb.low, eu.x, eu.y, eu.z, w);
-  };
   const to = new THREE.Vector3(), bend = new THREE.Vector3();
 
   return {
     st,
     // o = { y, pitch, roll, yaw, z, ry } from the gallop; returns it with the drift laid on top.
     pose(s, dt, m, o) {
-      const on = !!s.drift && !(s.air > 0.03) && !(s.spinT > 0), t = m.t, sp = s.speed || 0; st.strikes = 0;
-      if (on && !st.on) { const d = Math.sign(s.drift); if (d !== st.d) { if (m.slide > 0.04) st.mix = 1; else st.side = d; } st.t = 0; st.d = d; st.vel -= st.d * 2.6; st.pop = 0; } // dig in: a flick the wrong way first, then over she goes
+      const on = !!s.drift && !(s.air > 0.03) && !(s.spinT > 0), t = m.t, held = o.roll, sp = s.speed || 0; st.strikes = 0;
+      if (on && !st.on) { const d = Math.sign(s.drift); if (d !== st.d) { if (m.slide > 0.04) st.mix = 1; else st.side = d; } st.t = 0; st.d = d; if (m.slide < 0.04) { st.bank = held; st.vel = 0; st.yaw = o.yaw; st.yv = 0; for (let i = 0; i < 4; i++) legs[i].at = i > 1 ? 0.02 : 0; } st.vel -= st.d * 1.7; st.pop = 0; } // starts from the lean they already have; a flick the wrong way, then over she goes
       if (!on && st.on && !(s.spinT > 0) && !(s.stumbT > 0) && !(s.air > 0.03)) { st.pop = 1; st.popK = 0.55 + st.lv * 0.17; }
       st.on = on; st.t += dt; if (on) st.lv = s.level || 0; st.hot = damp(st.hot, on ? st.lv : 0, 6, dt); st.pop = Math.max(0, st.pop - dt * 1.9);
       const d = st.d, tight = clamp((s.steer || 0) * d, -1, 1), hot = st.hot, W = K.wobHz, w = (st.w = sst(0, 1, m.slide)); st.mix = Math.max(0, st.mix - dt * 5); st.side = damp(st.side, st.d, 16, dt);
-      const goal = on ? d * (K.bank + hot * K.more + tight * 0.07) : 0; for (let n = Math.max(1, Math.ceil(dt * 90)), h = dt / n; n--;) { st.vel += ((goal - st.bank) * 170 - st.vel * 16.5) * h; st.bank += st.vel * h; } // a spring, so it overshoots and settles
-      { const g = sst(9, 18, sp) * (1 - w) * (1 - m.air); o.roll += m.lean * 0.07 * g; add('neck1', 0, -m.lean * 0.09 * g, -m.lean * 0.1 * g); add('hips', 0, m.lean * 0.07 * g); add('ribs', 0, 0, m.lean * 0.05 * g); } // a bit more bend in an ordinary corner, so one flows into the other
+      const goal = on ? d * (K.bank + hot * K.more + tight * 0.07) : held, yg = on ? -d * (K.yaw + 0.02 * hot + 0.09 * tight) : o.yaw; for (let n = Math.max(1, Math.ceil(dt * 90)), h = dt / n; n--;) { st.vel += ((goal - st.bank) * 130 - st.vel * 15) * h; st.bank += st.vel * h; st.yv += ((yg - st.yaw) * 95 - st.yv * 10.5) * h; st.yaw += st.yv * h; } // a spring, so it overshoots and settles
       if (w > 0.004 || Math.abs(st.bank) > 0.004) {
-        const dig = on ? bump(0, 0.24, st.t) : 0, wob = K.wob * w * Math.min(1, st.t * 3), slow = Math.sin(t * 5.3 * W), quick = Math.sin(t * 11.7 * W + 1), hop = K.hop * Math.abs(Math.sin(t * K.hz * Math.PI)) * w;
-        const bank = st.bank + (slow * 0.032 + quick * 0.014) * wob; o.roll = o.roll * (1 - w) + bank; o.yaw = lerp(o.yaw, -d * (K.yaw + 0.02 * hot + 0.09 * tight - 0.12 * dig) + Math.sin(t * 3.4 * W) * 0.035 * wob, w);
-        o.pitch = lerp(o.pitch, K.pitch - hot * 0.018 + quick * 0.012 * wob + dig * 0.1, w); o.y = lerp(o.y, -K.drop - hot * 0.02 - dig * 0.07 + slow * 0.014 * wob + hop, w); o.z = lerp(o.z, -0.04, w);
+        const dig = on ? bump(0, 0.3, st.t) : 0, wob = K.wob * w * Math.min(1, st.t * 3), slow = Math.sin(t * 5.3 * W), quick = Math.sin(t * 11.7 * W + 1), hop = K.hop * Math.abs(Math.sin(t * K.hz * Math.PI)) * w;
+        const bank = st.bank + (slow * 0.032 + quick * 0.014) * wob; o.roll = lerp(held, bank, sst(0, 0.35, m.slide)); o.yaw = lerp(o.yaw, st.yaw + Math.sin(t * 3.4 * W) * 0.035 * wob, w);
+        o.pitch = lerp(o.pitch, K.pitch - hot * 0.018 + quick * 0.012 * wob + dig * 0.16, w); o.y = lerp(o.y, -K.drop - hot * 0.02 - dig * 0.1 + slow * 0.014 * wob + hop, w); o.z = lerp(o.z, -0.04, w);
         const lean = Math.abs(bank);
         // spine bent round the inside, rump tucked under; the neck stands up out of the bank on opposite lock, like a front wheel (and out of the rider's way, seen from the front), and the head looks where it's going
         set('hips', -0.16 - dig * 0.14, d * (0.14 + 0.03 * hot), -d * 0.06, w); set('chest', 0.04 + K.chest * 0.6, -d * 0.04, d * K.chest, w);
@@ -83,40 +75,43 @@ export function createSlide({ bones, B, rest, P, set, add, LEGS, mount = 'horse'
 
     // Off the side of the saddle: seat across, torso low and in, outside boot hooked on its stirrup, inside knee out, one hand on the reins, eyes through the bend.
     rider(s, m, o, d, w, hot, t) {
-      const rw = (st.rw = w * (m.jab >= 0 ? 0.12 : 1)), big = sst(2.3, 3, hot), oS = d > 0 ? 'L' : 'R', iS = d > 0 ? 'R' : 'L', out = d, sway = Math.sin(t * 5.3 * K.wobHz - 0.5) * 0.05, low = style === 'drag' ? 1 : style === 'hat' ? 0.6 : 0.25;
-      st.hang = lerp(0.33, 0.4, hot / 3) + big * low * 0.04; o.ry = lerp(o.ry, -0.01 - 0.03 * big * low, rw);
+      const rw = (st.rw = w * (m.jab >= 0 ? 0.12 : 1)), go = st.on ? st.t : 9, wind = bump(0, 0.26, go), show = rw * sst(0.16, 0.5, go), // drops their weight, then swings in under it; the showing off comes once it's settled
+        big = sst(2.3, 3, hot), oS = d > 0 ? 'L' : 'R', iS = d > 0 ? 'R' : 'L', out = d, sway = Math.sin(t * 5.3 * K.wobHz - 0.5) * 0.05, low = style === 'drag' ? 1 : style === 'hat' ? 0.6 : 0.25;
+      st.hang = (lerp(0.33, 0.4, hot / 3) + big * low * 0.04) * sst(0.02, 0.3, go); o.ry = lerp(o.ry, -0.01 - 0.03 * big * low, rw);
       const back = style === 'wings' ? big * -0.34 : 0, roll = 0.17 + hot * lerp(-0.01, 0.02, low) + big * low * 0.05, twist = -d * 0.16;
-      set('seat', 0.04, twist * 0.5, d * (0.12 + big * low * 0.08), rw); set('spine', 0.1 + back, twist, d * roll + sway, rw); set('ribs', 0.08 + back * 0.6, twist, d * roll * 0.9 + sway, rw);
-      set('rhead', -0.18 - back * 0.5, -d * 0.42, -d * (0.34 + roll * 0.75), rw);
+      set('seat', 0.04, twist * 0.5, d * (0.12 + big * low * 0.08), rw); set('spine', 0.2 + back + wind * 0.3, twist, d * (roll - wind * 0.22) + sway, rw); set('ribs', 0.16 + back * 0.6 + wind * 0.16, twist, d * (roll * 0.9 - wind * 0.16) + sway, rw);
+      set('rhead', -0.34 - back * 0.5 - wind * 0.4, -d * 0.42, -d * (0.34 + roll * 0.75), rw);
       // legs: the outside boot stays home, so that leg stretches over the saddle; the inside knee points at the dirt
-      { const L = limbs['l' + oS]; euler('seat', qp).invert(); to.set(out * 0.4 + d * st.hang, 0.98 - 1.66 - o.ry, 0.12).applyQuaternion(qp).sub(L.r); bend.set(out * 0.7, 0.35, 1); reach(L, to, bend, rw); }
+      { const L = limbs['l' + oS]; euler('seat', qp).invert(); to.set(out * 0.4 + d * st.hang, 1.04 - 1.66 - o.ry, 0.12).multiplyScalar(1 / SIZE).applyQuaternion(qp).sub(L.r); bend.set(out * 0.7, 0.35, 1); reach(L, to, bend, rw); }
       { const L = limbs['l' + iS]; to.set(-out * (0.3 + 0.05 * hot), -0.5, 0.02 - 0.03 * hot); bend.set(-out * 1.0, 0.25 - 0.12 * hot, 0.75); reach(L, to, bend, rw); }
       // arms, worked out from the shoulders. qp takes the saddle's space into the ribs'
       euler('seat', qp).multiply(euler('spine', q0)).multiply(euler('ribs', q0)); qp.invert(); const oA = limbs['a' + oS], iA = limbs['a' + iS], beat = Math.sin(t * 8.2), beat2 = Math.cos(t * 8.2);
-      const rein = (A, x) => { to.set(x + d * st.hang, 0.22 - o.ry, 0.5); to.y -= rest[B.spine][1]; to.z -= rest[B.spine][2]; to.applyQuaternion(euler('seat', q0).invert()); to.applyQuaternion(euler('spine', q0).invert()); to.y -= rest[B.ribs][1]; to.z -= rest[B.ribs][2]; to.applyQuaternion(euler('ribs', q0).invert()); to.sub(A.r); bend.set(Math.sign(A.r.x) * 0.8, -0.7, -0.4); reach(A, to, bend, rw); };
-      const throwUp = (A, x, y, z) => { to.set(x, y, z); bend.set(Math.sign(A.r.x) * 0.4, -0.5, -0.8); reach(A, to, bend, rw); };
-      if (style === 'hat') { euler('rhead', q0); to.set(out * 0.3, 0.33, 0.12).applyQuaternion(q0); to.y += rest[B.rhead][1]; to.z += rest[B.rhead][2]; to.sub(oA.r); bend.set(out, 0.35, -0.2); reach(oA, to, bend, rw); }
+      const rein = (A, x) => { to.set(x + d * st.hang, 0.22 - o.ry, 0.5).multiplyScalar(1 / SIZE); to.y -= rest[B.spine][1]; to.z -= rest[B.spine][2]; to.applyQuaternion(euler('seat', q0).invert()); to.applyQuaternion(euler('spine', q0).invert()); to.y -= rest[B.ribs][1]; to.z -= rest[B.ribs][2]; to.applyQuaternion(euler('ribs', q0).invert()); to.sub(A.r); bend.set(Math.sign(A.r.x) * 0.8, -0.7, -0.4); reach(A, to, bend, rw); };
+      if (show < rw) rein(oA, out * 0.09);
+      const throwUp = (A, x, y, z) => { to.set(x, y, z); bend.set(Math.sign(A.r.x) * 0.4, -0.5, -0.8); reach(A, to, bend, show); };
+      if (style === 'hat') { euler('rhead', q0); to.set(out * 0.3, 0.33, 0.12).applyQuaternion(q0); to.y += rest[B.rhead][1]; to.z += rest[B.rhead][2]; to.sub(oA.r); bend.set(out, 0.35, -0.2); reach(oA, to, bend, show); }
       else if (style === 'drag') throwUp(oA, out * lerp(0.42, 0.5, big), lerp(0.16, 0.34, big) + beat * 0.05, -0.12 + beat2 * 0.05);
       else if (style === 'wings') throwUp(oA, out * 0.5, lerp(0.2, 0.3, big) + beat * 0.06, -0.1 - 0.12 * big);
       else throwUp(oA, out * (lerp(0.36, 0.2, big) + beat2 * lerp(0.04, 0.16, big)), 0.44 + beat * 0.05 + big * 0.06, -0.05 + beat * lerp(0.03, 0.2, big));
       const free = big * (style === 'bronc' ? 0 : 1); if (free < 1) rein(iA, -out * 0.03);
-      if (free > 0) { if (style === 'wings') throwUp(iA, -out * 0.5, 0.2 + beat2 * 0.06, 0.1); else { to.set(-out * 0.2, -0.52 + beat * 0.03, 0.12 + beat2 * 0.06); bend.set(-out * 0.3, 0.2, -1); reach(iA, to, bend, rw * free); } } // hands off, or a glove trailing in the dirt
+      if (free > 0) { if (style === 'wings') throwUp(iA, -out * 0.5, 0.2 + beat2 * 0.06, 0.1); else { to.set(-out * 0.2, -0.52 + beat * 0.03, 0.12 + beat2 * 0.06); bend.set(-out * 0.3, 0.2, -1); reach(iA, to, bend, show * free); } } // hands off, or a glove trailing in the dirt
     },
 
     // Where each hoof wants to be: planted and dragging, then a quick low step back under.
     steps(d, w, hot, dt, on, t) {
+      const dig = on ? bump(0, 0.34, st.t) : 0; // both hinds jab in under the belly and the forelegs brace, like a sliding stop, before it settles into steps
       for (let i = 0; i < 4; i++) {
         const G = legs[i], left = i % 2 === 0, outer = left === d > 0, F = K.feet[(i < 2 ? 0 : 2) + (outer ? 0 : 1)], scr = i > 1 && outer ? 1.5 : 1, stance = i > 1 && outer ? 0.62 : 0.74;
         G.at += dt * K.hz * scr * (1 + 0.08 * hot); const p = (G.at + AT[i]) % 1, was = G.down; G.down = p < stance; if (G.down && !was && on) st.strikes |= 1 << i;
         const k = G.down ? p / stance : 1 - sst(0, 1, (p - stance) / (1 - stance)), up = G.down ? 0 : Math.sin(((p - stance) / (1 - stance)) * Math.PI), dr = K.drag * (outer && i > 1 ? 1.25 : 1), chat = G.down ? Math.sin(t * 61 + i * 2.1) * 0.008 : 0;
-        G.x = lerp(st.side * (F[0] + (k - 0.5) * dr * 0.35 + hot * 0.015) + chat, G.x, sst(0, 1, st.mix) * 0.8); G.z = F[1] + (0.5 - k) * dr; G.y = up * K.lift / 1.16; G.tip = G.down ? lerp(-0.12, 0.12, k) : up * 0.5; G.w = w;
+        G.x = lerp(st.side * (F[0] + (k - 0.5) * dr * 0.35 + hot * 0.015) + chat, G.x, sst(0, 1, st.mix) * 0.8); G.z = F[1] + (0.5 - k) * dr + dig * (i > 1 ? 0.34 : 0.14); G.y = up * K.lift / 1.16; G.tip = G.down ? lerp(-0.12, 0.12, k) : up * 0.5; G.w = w;
       }
     },
 
     // Once the body is where it's going to be: bend the legs so the hooves land on y = 0. weight fades it out for jumps, falls and stumbles.
     plant(m, dt, roll, yaw) {
       const W = st.w * (1 - m.air) * (1 - m.spin) * (1 - m.stumb) * (1 - m.rear), seat = bones[B.seat]; if (st.rw > 0.001) seat.position.x -= st.side * st.hang * st.rw * (1 - m.air);
-      const guard = m.land > 0 || st.pop > 0 || Math.abs(st.bank) > 0.03; if (W < 0.004 && !guard) { st.sag = 0; return; } if (m.air > 0.6 || m.spin > 0.6) return;
+      const guard = m.land > 0 || st.pop > 0 || Math.abs(roll) > 0.12; if (W < 0.004 && !guard) { st.sag = 0; return; } if (m.air > 0.6 || m.spin > 0.6) return;
       const lean = bones[0], piv = bones[1], body = bones[2]; piv.position.y -= st.sag * W; for (const n of [lean, piv, body, bones[B.hips], bones[B.chest]]) n.updateMatrix(); M.multiplyMatrices(lean.matrix, piv.matrix).multiply(body.matrix); MF.multiplyMatrices(M, bones[B.chest].matrix); MH.multiplyMatrices(M, bones[B.hips].matrix);
       let short = 0; const cy = Math.cos(yaw), sy = Math.sin(yaw);
       for (let i = 0; i < 4; i++) {

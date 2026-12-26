@@ -19,6 +19,7 @@ import { claim } from './riderForge.js';
 import { inkSkin } from './hides.js';
 import { Cloak } from './cloth.js';
 import { createSlide } from './slide.js';
+import { createRide, createUnseat, SIZE, HEAD } from './ride.js';
 import { gait, advance, createPose, chooseLead } from './gait.js';
 
 const TAU = Math.PI * 2, SCALE = 1.16;
@@ -43,6 +44,7 @@ export function createHorse(look = 0) {
   const bones = BONES.map(([n]) => { const b = new THREE.Bone(); b.name = n; b.rotation.order = 'YXZ'; return b; }), rest = [];
   BONES.forEach(([, par, x, y, z], i) => { const p = par ? BONES[B[par]] : null; rest.push([x - (p ? p[2] : 0), y - (p ? p[3] : 0), z - (p ? p[4] : 0)]); bones[i].position.set(...rest[i]); if (p) bones[B[par]].add(bones[i]); });
   mesh.add(bones[0]); mesh.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(bones));
+  bones[B.seat].scale.setScalar(SIZE); bones[B.rhead].scale.setScalar(HEAD);
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.3, 0), 3.2); mesh.boundingBox = new THREE.Box3(new THREE.Vector3(-2.5, -1, -3), new THREE.Vector3(2.5, 4.4, 3));
   const group = new THREE.Group(); group.add(mesh); const cloak = new Cloak(look); mesh.add(cloak.group);
   const drop = claim(look, (m) => { mesh.geometry = m.g; parts = m.parts; paint(m.tex); mesh.visible = true; }); // at once if it's built, a moment later if a worker is still on it
@@ -65,7 +67,9 @@ export function createHorse(look = 0) {
 
   const stunts = createStunts(bones, B, rest);
   const slide = createSlide({ bones, B, rest, P, set, add, LEGS, mount: RIDERS[look].mount, move: MV, look, kit: RIDERS[look].kit });
+  const ride = createRide({ B, rest, P, set, add, look, kit: RIDERS[look].kit }), off = createUnseat({ bones, B }), O = { y: 0, pitch: 0, roll: 0, yaw: 0, z: 0, ry: 0 };
   const api = {
+    get thud() { return off.st.thud; }, // true for the one frame a thrown rider hits the ground
     stunt(i, secs) { m.told = 3; stunts.start(i, secs); }, // 3 = frames to ignore the trick counter for, so one trick isn't started twice
     group, mesh, hooves, hand, strikes: 0, material: mat, look,
     setTrailItem(id) { if (typeof id === 'number') id = ITEMS[id]?.id || null; if (id === trailId) return; trailId = id; trail.clear(); if (id) { const it = createItemModel(id === 'carrots' ? 'carrot' : id); it.scale.setScalar(1.15); trail.add(it); } },
@@ -91,7 +95,7 @@ export function createHorse(look = 0) {
       let y = pose.body.lift, pitch = pose.body.pitch, roll = pose.body.roll, yaw = pose.body.yaw, z = pose.body.surge;
       add('hips', pose.hips.x, pose.hips.y, pose.hips.z); add('chest', pose.chest.x, pose.chest.y, pose.chest.z);
       add('neck1', pose.neck[0] + wG * 0.3 + m.boost * 0.1 - m.surge * 0.2 + 0.03 * Math.sin(t * 1.3) * wI); add('neck2', pose.neck[1] + wG * 0.16 + m.boost * 0.06); add('head', pose.head - wG * 0.4 - m.boost * 0.12 + wI * 0.05 * Math.sin(t * 0.9));
-      add('neck2', 0, wI * Math.sin(t * 0.6) * 0.16 - steer * 0.12 * (1 - m.slide)); add('head', 0, -steer * 0.14);
+      add('neck2', 0, wI * Math.sin(t * 0.6) * 0.16);
       // hair in the wind
       const wind = clamp(sp / 36, 0, 1.5), fl = Math.sin(t * 17), fl2 = Math.sin(t * 21 + 1.3);
       add('mane1', wind * 0.75 + fl * 0.13 * wind, 0, fl2 * 0.1 * wind); add('mane2', wind * 0.85 + fl2 * 0.17 * wind, 0, fl * 0.12 * wind);
@@ -105,16 +109,10 @@ export function createHorse(look = 0) {
         add('neck1', (MV.neck || 0) * (1 - 0.35 * m.air) + (MV.nod || 0) * S2 * (wG + wT * 0.6)); add('neck2', MV.neck2 || 0); add('head', (MV.head || 0) - (MV.nod || 0) * 0.6 * S2 * wG);
         if (wI > 0.01) { add('neck1', (Math.max(0, Math.sin(t * 0.7)) * 0.16 + (MV.rest || 0)) * wI, Math.sin(t * 0.9) * 0.22 * wI); add('head', 0, Math.sin(t * 1.1 + 1) * 0.16 * wI); }
         if (MV.paw && wI > 0.01) { const p = Math.max(0, Math.sin(t * 1.1)), k = Math.sin(t * 7) * p; leg(1, wI * sst(0, 0.3, p), -0.05, -0.35 + k * 0.45, 0.75 - k * 0.3, 0.35); add('neck1', 0.2 * p * wI); } } // pawing the dirt
-      // --- rider base ---
-      const crouch = wG * lerp(0.3, 0.4, sst(20, 42, sp)) + m.boost * 0.14;
-      let ry = wG * 0.17 + pose.rider.lift; // standing in the stirrups, hat well clear of the horse
-      add('seat', wG * 0.08 + pose.rider.pitch, 0, pose.rider.roll); add('spine', crouch * 0.75 - m.surge * 0.4); add('ribs', crouch * 0.4); add('rhead', -crouch * 1.05);
-      for (const [q, x] of [['L', 1], ['R', -1]]) { add('au' + q, -0.12 * wG + pose.rider.arms, 0, x * 0.16 * wG); add('al' + q, 0.12 * wG + pose.rider.elbows, x * 0.1 * wG); add('lu' + q, -wG * 0.04); add('ll' + q, wG * 0.22, 0, x * 0.05); }
+      // --- the rider, and how the pair of them take a bend: ride.js ---
+      let ry = 0; { O.y = y; O.pitch = pitch; O.roll = roll; O.ry = 0; ride.pose(s, dt, m, O, pose, { wG, wT, ph }); off.horse(O, add, s, dt); ({ y, pitch, roll, ry } = O); }
       add('scarf', wind * 0.75 + fl * 0.18 * wind, fl2 * 0.2 * wind, 0); add('scarf2', fl2 * 0.35 * wind + 0.1, fl * 0.3 * wind, 0);
 
-      // --- steering lean ---
-      roll += m.lean * 0.3 * wG * (1 - m.slide); add('spine', 0, -m.lean * 0.1, m.lean * 0.26 * (1 - m.slide)); add('ribs', 0, 0, m.lean * 0.12 * (1 - m.slide)); add('rhead', 0, -m.lean * 0.3, -m.lean * 0.22); add('seat', 0, 0, -m.lean * 0.04);
-      add(m.lean > 0 ? 'luR' : 'luL', 0, 0, -m.lean * 0.3 * wG); // inside knee drops into the bend
       // --- heels in: arms and reins snap forward, legs flare out and clap back ---
       if ((s.hopT || 0) > (m.hopWas || 0) + 0.1) m.whip = 1; m.hopWas = s.hopT || 0; m.whip = Math.max(0, (m.whip || 0) - dt * 2.6);
       if (m.whip > 0) { const u = 1 - m.whip, out = Math.sin(clamp(u / 0.4, 0, 1) * Math.PI), w = Math.sin(u * Math.PI); for (const [q, x] of [['L', 1], ['R', -1]]) { add('lu' + q, -0.25 * out, 0, x * 0.75 * out); add('ll' + q, 0.5 * out, 0, 0); } set('auR', -1.3, 0, -1.5, out); add('auL', -0.6 * w); add('spine', 0.35 * w); ry += 0.14 * out; pitch -= 0.1 * out; add('neck1', 0.2 * w); }
@@ -183,28 +181,10 @@ export function createHorse(look = 0) {
       // rolling about the ground point would sink the inside hooves, so lift a touch
       piv.position.set(rest[1][0] - Math.sin(roll) * 1.15 * 0.75, rest[1][1] * lerp(1, Math.cos(roll), 0.9) + y + fy + Math.abs(roll) * 0.04 + Math.max(0, -pitch - 0.3) * 0.62, rest[1][2] + z);
       piv.rotation.set(pitch + flip, 0, roll);
-      bones[B.seat].position.set(rest[B.seat][0], rest[B.seat][1] + ry, rest[B.seat][2]);
+      bones[B.seat].position.set(rest[B.seat][0] - ride.st.hip * (1 - m.air), rest[B.seat][1] + ry, rest[B.seat][2]);
       slide.plant(m, dt, roll, yaw);
       if (s.down || s.spinT > 0 || s.trainT > 0 || m.jab >= 0) stunts.stop(); stunts.pose(dt, !inAir, s.left);
-      // THE FALL. Worked out in the horse's space, not the saddle's, so the gallop can't swing the rider about on the end of the rope.
-      // Off: slips over the tail, no somersault. The horse never notices and keeps cantering. The rider skips along on the rope on their belly,
-      // and as grab goes 0..1 hauls in hand over hand, gets their boots under them and water-skis up behind the tail. Back on: one quick hop.
-      if (s.down) { if (!m.wasDown) { m.fall = 0; m.reach = 0; m.twist = Math.random() < 0.5 ? -1 : 1; m.grabWas = 0; m.pull = 0; } m.fall = (m.fall || 0) + dt; m.climb = 0; } else if (m.wasDown) m.climb = 0.26; else m.climb = Math.max(0, (m.climb || 0) - dt); m.wasDown = !!s.down;
-      m.reach = damp(m.reach || 0, s.down ? s.grab || 0 : 1, 7, dt); m.sway = damp(m.sway || 0, s.down ? -steer : 0, 3.2, dt);
-      if (s.down) { if ((s.grab || 0) > m.grabWas + 0.05) m.pull = 1; m.grabWas = s.grab || 0; } m.pull = Math.max(0, (m.pull || 0) - dt * 4.5);
-      if (s.down || m.climb > 0) {
-        const T = 0.4, u = s.down ? clamp(m.fall / T, 0, 1) : 1, up = sst(0.15, 0.8, m.reach), tug = Math.sin(m.pull * Math.PI), far = lerp(-2.75, -1.65, m.reach) + tug * 0.16, back = s.down ? 0 : sst(0, 1, 1 - m.climb / 0.26), b = bones[B.seat], go = clamp(sp / 24, 0, 1.2), hopq = Math.abs(Math.sin(t * 8.2)), bump = hopq * lerp(0.34, 0.12, up) * go * sst(0.7, 1, u), rub = Math.sin(t * 9) * 0.025 + Math.sin(t * 15.7) * 0.015;
-        lean.updateMatrix(); piv.updateMatrix(); bones[B.body].updateMatrix(); M.multiplyMatrices(lean.matrix, piv.matrix).multiply(bones[B.body].matrix); Mi.copy(M).invert();
-        v0.copy(b.position).applyMatrix4(M); q0.setFromRotationMatrix(M).multiply(q1.setFromEuler(b.rotation)); // where the saddle would put them
-        const ease = 1 - (1 - u) ** 2, floor = lerp(0.3, 0.86, up), drop = 1.75 + 1.3 * u - (1.3 + 1.75 - floor) * u * u, tip = lerp(1.32, -0.2, up); // slides off the back rather than being thrown
-        v1.set(m.sway * 1.3 * ease + Math.sin(t * 2.3) * 0.16 * ease, Math.max(floor, drop) + bump + rub, lerp(-0.1, far, ease));
-        eu.set(tip * ease + (hopq - 0.5) * 0.2 * go * (1 - up) - tug * 0.12, -m.sway * 0.35 * ease, m.twist * Math.sin(u * Math.PI) * 0.35 + m.sway * 0.3 + Math.sin(t * 5.1) * 0.13 * ease); q1.setFromEuler(eu);
-        const stay = s.down ? 1 - sst(0, 0.12, m.fall) : back; if (!s.down) v1.y += Math.sin(back * Math.PI) * 0.85;
-        v1.lerp(v0, stay); q1.slerp(q0, stay); b.position.copy(v1).applyMatrix4(Mi); q0.setFromRotationMatrix(Mi); b.quaternion.copy(q0.multiply(q1));
-        const w = 1 - stay, ragd = 1 - sst(0.3, 1, u), kickq = Math.sin(t * 13), limb = (n, x, y, z) => { const e = bones[B[n]].rotation; e.set(lerp(e.x, x, w), lerp(e.y, y, w), lerp(e.z, z, w)); }, armx = -1.5 - tip * ease - 0.12, side = Math.floor(m.reach * 6.5) % 2 ? 1 : -1; // arms stay on the rope whatever the body does; each tug swaps hands
-        for (const [k, x] of [['L', 1], ['R', -1]]) { const own = x === side ? tug : -tug * 0.4; limb('au' + k, lerp(armx + own * 0.75, armx + 0.4, ragd), 0, x * lerp(0.1, 0.9, ragd)); limb('al' + k, lerp(0.35 - own * 0.9, -0.3, ragd), 0, 0); limb('lu' + k, lerp(lerp(1.35, 0.72, up) + kickq * lerp(0.16, 0.1, up) * x, 0.7, ragd), 0, x * lerp(0.2, 0.12, up)); limb('ll' + k, lerp(lerp(0.3, 0.12, up) - kickq * lerp(0.3, 0.1, up) * x, 0.6, ragd), 0, 0); }
-        limb('spine', lerp(-0.14, 0.12, up) - tug * 0.15, 0, m.sway * 0.2); limb('ribs', lerp(-0.2, 0.1, up), 0, 0); limb('rhead', lerp(-0.6, 0, up), Math.sin(t * 2.6) * 0.12, 0);
-      }
+      off.pose(s, dt, m, sp, t); m.wasDown = !!s.down; // the fall, the rope, and the vault back on: ride.js
 
       // Sheriff's star: molten shimmer
       m.star = damp(m.star, s.starT > 0 ? 1 : 0, 8, dt);
