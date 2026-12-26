@@ -18,13 +18,13 @@ import { jungle, storm, abyss, crag } from './env/heights.js';
 import { peakland, massif } from './env/peak.js';
 
 // The big maps: how each one shapes its land, what gets built on it, and which stock scenery it keeps.
-const BIG = { wonders: { build: wonders, mesas: true, wild: { locals: false, range: false } }, dunes: { build: dunes, land: duneLand }, mine: { build: mine, land: cavern }, falls: { build: jungle, land: abyss }, storm: { build: storm, land: crag, wild: { locals: false, range: false } }, peak: { build: peakland, land: massif } };
+const BIG = { wonders: { build: wonders, mesas: true, wild: { locals: false, range: false } }, dunes: { build: dunes, land: duneLand }, mine: { build: mine, land: cavern }, falls: { build: jungle, land: abyss }, storm: { build: storm, land: crag, wild: { locals: false, range: false } }, peak: { build: peakland, land: massif, cell: 330 } };
 
 export { THEMES };
 
 export function buildEnvironment(track, { quality = 'high' } = {}) {
   const th = THEMES[track.def.theme] || THEMES.sunset, hi = quality !== 'low', group = new THREE.Group(), trash = [], keep = (o) => { trash.push(o); return o; }, r = rng(track.def.seed * 13 + 1); group.name = 'environment';
-  const T = templates(track.def.seed), M = new Mesher(190), Far = new Mesher(700), Rk = new Mesher(230), ink = (m, k) => (hi ? inked(m, k, { inkA: new THREE.Color(th.paint), inkB: new THREE.Color(th.accent) }) : m), Sg = new Mesher(Infinity), Gl = new Mesher(Infinity), glow = [], lamps = [], people = [], blades = [], rails = track.hazards.filter((h) => h.type === 'train');
+  const T = templates(track.def.seed), M = new Mesher(BIG[track.def.id]?.cell || 190), Far = new Mesher(700), Rk = new Mesher(BIG[track.def.id]?.cell || 230), ink = (m, k) => (hi ? inked(m, k, { inkA: new THREE.Color(th.paint), inkB: new THREE.Color(th.accent) }) : m), Sg = new Mesher(Infinity), Gl = new Mesher(Infinity), glow = [], lamps = [], people = [], blades = [], rails = track.hazards.filter((h) => h.type === 'train');
   const big = BIG[track.def.id], live = [], drops = [], pools = [], land = buildLand(track, th, hi, big?.land?.(track));
 
   const river = track.def.id === 'river'; if (!big || big.mesas) nature.mesas(Rk, Far, track, th, land, hi, river ? (x, z, R) => land.bio(x, z).every((v) => v < 0.2) && land.stream(x, z) > R * 1.8 : null); if (river) wilds(M, Gl, Rk, Far, track, th, land, T, hi); if (big?.wild) wilds(M, Gl, Rk, Far, track, th, land, T, hi, big.wild); nature.canyons(Rk, track, th, land, hi); nature.tunnels(Rk, glow, track, th, land, hi, lamps);

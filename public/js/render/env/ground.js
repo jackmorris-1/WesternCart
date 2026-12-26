@@ -82,14 +82,19 @@ export function buildLand(track, th, hi, shape = null) { // shape(x, z, y, gap, 
 }
 
 export function dirtTexture(kind, hi) {
-  const S = hi ? 512 : 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d'), nz = noise2(kind === 'road' ? 5 : 11), im = g.createImageData(S, S);
+  const S = hi ? 512 : 256, id = kind + S; if (!dirt[id]) dirt[id] = paintDirt(kind, S); /* drawn once, shared by every trail */ const t = new THREE.CanvasTexture(dirt[id]); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = hi ? 8 : 4; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const dirt = {};
+function paintDirt(kind, S) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d'), nz = noise2(kind === 'road' ? 5 : 11), im = g.createImageData(S, S);
   const per = (x, y, f) => { const a = x / S, b = y / S, q = (u, v) => nz.fbm(u * f, v * f, 4); return lerp(lerp(q(a, b), q(a - 1, b), a), lerp(q(a, b - 1), q(a - 1, b - 1), a), b); };
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const n = per(x, y, 9), f = nz(x * 0.9, y * 0.9), v = 188 + (n - 0.5) * 95 + (f - 0.5) * 34; im.data.set([v, v, v, 255], (y * S + x) * 4); }
+  const h = S / 2, half = new Float32Array(h * h); for (let y = 0; y < h; y++) for (let x = 0; x < h; x++) half[y * h + x] = per(x * 2, y * 2, 9); // the soft blotches, at half size
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const a = x >> 1, b = y >> 1, a2 = (a + (x & 1)) % h, b2 = ((b + (y & 1)) % h) * h, n = (half[b * h + a] + half[b * h + a2] + half[b2 + a] + half[b2 + a2]) / 4, f = nz(x * 0.9, y * 0.9), v = 188 + (n - 0.5) * 95 + (f - 0.5) * 34; im.data.set([v, v, v, 255], (y * S + x) * 4); }
   g.putImageData(im, 0, 0); const k = S / 512, wrap = (x, y, fn) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) if (x + ox > -60 && x + ox < S + 60 && y + oy > -60 && y + oy < S + 60) { g.save(); g.translate(x + ox, y + oy); fn(); g.restore(); } }; let r = 7; const rand = () => (r = (r * 16807) % 2147483647) / 2147483647;
   if (kind === 'road') {
     for (let i = 0; i < 130; i++) { const x = rand() * S, y = rand() * S, l = (40 + rand() * 130) * k; g.globalAlpha = 0.1; g.strokeStyle = rand() < 0.6 ? '#5a4a40' : '#fff'; g.lineWidth = (1 + rand() * 4) * k; wrap(x, y, () => { g.beginPath(); g.moveTo(0, -l / 2); g.lineTo((rand() - 0.5) * 5, l / 2); g.stroke(); }); }
     for (let i = 0; i < 120; i++) { const x = rand() * S, y = rand() * S, a = (rand() - 0.5) * 0.7, s = (3.4 + rand() * 1.4) * k; wrap(x, y, () => { g.rotate(a); g.globalAlpha = 0.26; g.strokeStyle = '#4a382c'; g.lineWidth = 2.2 * k; g.beginPath(); g.arc(0, 0, s, Math.PI * 0.8, Math.PI * 2.2); g.stroke(); g.globalAlpha = 0.25; g.strokeStyle = '#fff'; g.lineWidth = k; g.beginPath(); g.arc(0, 0, s + 1.8 * k, Math.PI * 0.8, Math.PI * 2.2); g.stroke(); }); }
   }
   g.globalAlpha = 0.5; for (let i = 0; i < (kind === 'road' ? 160 : 420); i++) { const x = rand() * S, y = rand() * S, s = (0.8 + rand() * 2.4) * k, dk = rand() < 0.5; g.fillStyle = dk ? '#5d4c42' : '#fff'; wrap(x, y, () => { g.beginPath(); g.ellipse(0, 0, s, s * 0.7, 0, 0, 7); g.fill(); }); }
-  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = hi ? 8 : 4; t.colorSpace = THREE.SRGBColorSpace; return t;
+  return cv;
 }
