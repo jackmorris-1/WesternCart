@@ -2,7 +2,7 @@
 // the CPU writes 16 floats at birth and the GPU does all the motion after that.
 import * as THREE from 'three';
 
-export const K = { PUFF: 0, CHUNK: 1, STREAK: 2, FIRE: 3, RING: 4, CONFETTI: 5, STAR: 6, GLOW: 7 };
+export const K = { PUFF: 0, CHUNK: 1, STREAK: 2, FIRE: 3, RING: 4, CONFETTI: 5, STAR: 6, GLOW: 7, BLAST: 8, BURST: 9 };
 const rnd = (a = 1, b) => (b === undefined ? (Math.random() - 0.5) * 2 * a : a + Math.random() * (b - a));
 const lin = new Map();
 export const rgb = (hex) => { let c = lin.get(hex); if (!c) { const k = new THREE.Color(hex); c = [k.r, k.g, k.b]; lin.set(hex, c); } return c; };
@@ -22,6 +22,9 @@ varying vec2 vUv; varying vec4 vCol; varying float vKind; varying float vT; vary
 void main() {
   float age = uTime - a0.w, t = age / a1.w; vT = t; vUv = position.xy;
   if (t < 0.0 || t >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  #ifdef INKED
+    if (a3.w < 8.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  #endif
   float kind = floor(a3.w + 0.001), alpha = clamp((a3.w - kind) * 1.0101, 0.0, 1.0); vKind = kind; vSeed = fract(a0.w * 7.31 + a0.x * 1.7 + a1.x * 3.3);
   float k = max(a3.y, 0.001), e = exp(-k * age);
   vec3 vel = a1.xyz * e + vec3(0.0, a3.z * age, 0.0);
@@ -37,10 +40,10 @@ void main() {
   } else {
     float spin = vSeed * 6.283 + (kind == 1.0 ? age * (8.0 + vSeed * 14.0) : kind == 5.0 ? age * 3.0 * (vSeed - 0.5) : kind == 6.0 ? age * 1.5 : age * (vSeed - 0.5) * 1.1);
     float c = cos(spin), s = sin(spin); vec2 q = mat2(c, s, -s, c) * position.xy; if (kind == 5.0) q.y *= cos(age * (7.0 + vSeed * 9.0));
-    mvPosition = modelViewMatrix * vec4(p, 1.0); mvPosition.xy += q * size;
+    mvPosition = modelViewMatrix * vec4(p, 1.0); if (kind > 7.5) size *= mix(0.22, 1.0, smoothstep(4.0, 15.0, -mvPosition.z)); /* right on the lens it stays small, so you can still see the trail */ mvPosition.xy += q * size;
   }
   vec3 col = a2.xyz; if (kind == 0.0 || kind == 1.0 || kind == 5.0) col *= uLight;
-  float near = kind == 0.0 || kind == 3.0 ? smoothstep(0.8, 3.0, -mvPosition.z) : smoothstep(0.3, 1.2, -mvPosition.z);
+  float near = kind == 0.0 || kind == 3.0 || kind == 8.0 ? smoothstep(0.8, 3.0, -mvPosition.z) : smoothstep(0.3, 1.2, -mvPosition.z);
   vCol = vec4(col, alpha * near);
   #include <fog_vertex>
   gl_Position = projectionMatrix * mvPosition;
@@ -61,7 +64,14 @@ void main() {
   else if (vKind < 4.5) { float n = texture2D(uNoise, vUv * 1.3 + vSeed).r, w = 0.10 + 0.22 * (1.0 - vT); a = smoothstep(w, 0.0, abs(r - 0.86 + (n - 0.5) * 0.16)) * vCol.a * (1.0 - vT); add = 0.35; }
   else if (vKind < 5.5) { if (abs(q.x) > 0.55) discard; a = vCol.a * (1.0 - smoothstep(0.85, 1.0, vT)); }
   else if (vKind < 6.5) { float s = max(0.0, 1.0 - r); a = (pow(s, 3.0) + 0.05 * s / (abs(q.x * q.y) * 14.0 + 0.05)) * vCol.a * sin(vT * 3.1416); add = 1.0; }
-  else { a = pow(max(0.0, 1.0 - r), 2.0) * vCol.a * (1.0 - vT); add = 1.0; }
+  else if (vKind < 7.5) { a = pow(max(0.0, 1.0 - r), 2.0) * vCol.a * (1.0 - vT); add = 1.0; }
+  else if (vKind < 8.5) { // drawn fireball: flat steps from white hot to soot, an ink edge, and holes eaten through it at the end
+    float n = texture2D(uNoise, vUv * 0.5 + vec2(vSeed, vSeed * 2.7) + vT * 0.12).r, an = atan(q.y, q.x), R = 0.72 + 0.13 * abs(sin(an * 3.5 + vSeed * 9.0)) + (n - 0.5) * 0.22, hole = n - (vT - 0.5) * 1.7; if (r > R || (vT > 0.5 && hole < 0.12)) discard;
+    float heat = 1.12 - vT * 1.75 - r / R * 0.5 + (n - 0.5) * 0.75; col = heat > 0.62 ? vec3(2.4, 2.2, 1.6) : heat > 0.3 ? vec3(1.9, 1.15, 0.14) : heat > 0.0 ? vCol.rgb * 1.5 : heat > -0.3 ? vCol.rgb * vec3(0.5, 0.2, 0.25) : vec3(0.05, 0.03, 0.045);
+    if (r > R - 0.085 || (vT > 0.5 && hole < 0.19)) col = vec3(0.012, 0.003, 0.012); a = vCol.a * (1.0 - smoothstep(0.9, 1.0, vT)); }
+  else { // comic flash: a jagged star, ink outside, white inside
+    float w = fract((atan(q.y, q.x) / 6.28318 + 0.5) * 12.0), id = floor((atan(q.y, q.x) / 6.28318 + 0.5) * 12.0), R = 0.4 + 0.58 * (1.0 - 2.0 * abs(w - 0.5)) * (0.55 + 0.45 * fract(sin(id * 91.7 + vSeed * 40.0) * 437.5)); if (r > R) discard;
+    col = r > R * 0.86 ? vec3(0.012, 0.003, 0.012) : r > R * 0.62 ? vCol.rgb * 1.5 : r > R * 0.4 ? vec3(1.9, 1.3, 0.2) : vec3(2.4, 2.3, 2.0); a = vCol.a * (1.0 - smoothstep(0.75, 1.0, vT)); }
   if (a < 0.004) discard; a = min(a, 1.0);
   #ifdef USE_FOG
     #ifdef FOG_EXP2
@@ -93,6 +103,8 @@ export class FX {
     this.pm = new THREE.ShaderMaterial({ vertexShader: PV, fragmentShader: PF, fog: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
       uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: { value: 0 }, uLight: { value: this.light }, uNoise: { value: this.noise } } });
     const m = new THREE.Mesh(this.parts.geo, this.pm); m.frustumCulled = false; m.renderOrder = 20; this.group.add(m);
+    // Fireballs also leave their shape in the depth picture, so the ink pass outlines them instead of drawing the scenery through them. Only runs while one is burning.
+    this.solid = new THREE.Mesh(this.parts.geo, new THREE.ShaderMaterial({ defines: { INKED: 1 }, vertexShader: PV, fragmentShader: PF, fog: true, side: THREE.DoubleSide, transparent: true, colorWrite: false, depthWrite: true, uniforms: this.pm.uniforms })); this.solid.frustumCulled = false; this.solid.renderOrder = 21; this.solid.visible = false; this.inkT = 0; this.group.add(this.solid);
 
     // Hoofprints and slide furrows pressed into the trail.
     this.marks = new Ring(low ? 400 : 1800, 12);
@@ -140,14 +152,15 @@ export class FX {
     this.haze = this.dust.map((c) => c + (1 - c) * 0.3); // airborne dust catches more light than the ground
     if (sun && hemi) { const s = sun.color, si = sun.intensity * 0.55 / Math.PI, h = hemi.color, hi = hemi.intensity / Math.PI; this.light.set(s.r * si + h.r * hi, s.g * si + h.g * hi, s.b * si + h.b * hi); }
   }
-  update(dt) { this.time += dt; this.pm.uniforms.uTime.value = this.time; if (this.time > 3000) this.rebase(); }
-  rebase() { const s = this.time - 100; this.time = 100; for (const r of [this.parts, this.marks]) { for (let i = 0; i < r.n; i++) r.data[i * r.stride + 3] -= s; r.buf.addUpdateRange(0, r.data.length); r.buf.needsUpdate = true; } }
+  update(dt) { this.time += dt; this.solid.visible = !this.low && this.time < this.inkT; this.pm.uniforms.uTime.value = this.time; if (this.time > 3000) this.rebase(); }
+  rebase() { const s = this.time - 100; this.time = 100; this.inkT -= s; for (const r of [this.parts, this.marks]) { for (let i = 0; i < r.n; i++) r.data[i * r.stride + 3] -= s; r.buf.addUpdateRange(0, r.data.length); r.buf.needsUpdate = true; } }
   flush() { this.parts.flush(); this.marks.flush(); }
 
   p(kind, x, y, z, vx, vy, vz, life, s0, s1, c, alpha, drag, grav) {
-    const d = this.parts.data, k = this.parts.next();
+    const d = this.parts.data, k = this.parts.next(); if (kind > 7) this.inkT = Math.max(this.inkT, this.time + life + 0.2);
     d[k] = x; d[k + 1] = y; d[k + 2] = z; d[k + 3] = this.time; d[k + 4] = vx; d[k + 5] = vy; d[k + 6] = vz; d[k + 7] = life; d[k + 8] = c[0]; d[k + 9] = c[1]; d[k + 10] = c[2]; d[k + 11] = s0; d[k + 12] = s1; d[k + 13] = drag; d[k + 14] = grav; d[k + 15] = kind + Math.min(0.99, Math.max(0, alpha) * 0.99);
   }
+  wait(s) { const d = this.parts.data; d[((this.parts.head - 1 + this.parts.n) % this.parts.n) * 16 + 3] += s; } // hold the last particle back a moment
   n(v) { v = Math.max(0, v * this.dens) || 0; const i = Math.floor(v); return i + (Math.random() < v - i ? 1 : 0); }
   mark(type, x, y, z, fx, fy, fz, bank, w, l, life) { const d = this.marks.data, k = this.marks.next(); d[k] = x; d[k + 1] = y + 0.09; d[k + 2] = z; d[k + 3] = this.time; d[k + 4] = fx; d[k + 5] = fy; d[k + 6] = fz; d[k + 7] = bank; d[k + 8] = w; d[k + 9] = l; d[k + 10] = type; d[k + 11] = life; }
 
@@ -188,13 +201,38 @@ export class FX {
     for (const [t, a, b, q] of [[0.32, 0.6, 9, FLASH], [0.5, 0.4, 13, c]]) this.p(K.RING, x, y + 0.3, z, vx * 0.7, 0, vz * 0.7, t, a, b * k, q, 1, 0.4, 0);
     for (let i = this.n(46 * k); i--;) { const w = rnd(4, 20), a = Math.random() * 6.283; this.p(K.STREAK, x, y + rnd(0.7, 2), z, vx * 0.7 + sx * w + Math.cos(a) * 6, rnd(-1, 9), vz * 0.7 + sz * w + Math.sin(a) * 6, rnd(0.2, 0.5), 0.13, rnd(1.1, 2.6), i % 3 ? c : FLASH, 1, 1.6, -9); }
     for (let i = this.n(16 * k); i--;) this.p(K.CHUNK, x, y + 0.5, z, vx * 0.6 + sx * rnd(2, 9) + rnd(4), rnd(4, 10), vz * 0.6 + sz * rnd(2, 9) + rnd(4), rnd(0.6, 1), 0.2, 0, i % 2 ? c : SOOT, 1, 0.4, -22); this.poof(x, y, z, this.dust, 0.9 * k); }
-  explode(x, y, z) {
-    this.p(K.GLOW, x, y + 1.6, z, 0, 0, 0, 0.35, 16, 24, FLASH, 1, 1, 0); this.p(K.RING, x, y + 0.3, z, 0, 0, 0, 0.6, 2, 21, FLASH, 1, 1, 0); this.p(K.RING, x, y + 0.4, z, 0, 0, 0, 0.9, 1, 15, this.dust, 0.9, 1, 0);
-    for (let i = this.n(34); i--;) { const a = Math.random() * 6.283, u = rnd(0.1, 1), s = rnd(5, 17); this.p(K.FIRE, x, y + 0.8, z, Math.cos(a) * s * (1 - u * 0.5), u * s * 0.9, Math.sin(a) * s * (1 - u * 0.5), rnd(0.35, 0.8), rnd(1.2, 2), rnd(3, 5), FLAME, 0.95, 4, 1); }
-    for (let i = this.n(30); i--;) { const a = Math.random() * 6.283, s = rnd(3, 13); this.p(K.PUFF, x, y + 0.6, z, Math.cos(a) * s, rnd(2, 11), Math.sin(a) * s, rnd(1.2, 2.6), rnd(1.2, 2), rnd(4, 7), i % 3 ? this.dust : SOOT, 0.8, 2.6, 0.8); }
-    for (let i = this.n(46); i--;) { const a = Math.random() * 6.283, s = rnd(4, 17); this.p(K.CHUNK, x, y + 0.4, z, Math.cos(a) * s, rnd(6, 17), Math.sin(a) * s, rnd(0.9, 1.7), rnd(0.12, 0.42), 0, this.clod, 1, 0.3, -21); }
-    for (let i = this.n(26); i--;) { const a = Math.random() * 6.283, s = rnd(10, 26); this.p(K.STREAK, x, y + 1, z, Math.cos(a) * s, rnd(3, 17), Math.sin(a) * s, rnd(0.3, 0.65), 0.14, rnd(1.5, 3), GOLD, 1, 1.4, -12); }
+  // Flash, inked fireball that pops twice, shock ring along the ground, debris on arcs, then a column of smoke. k = 1 dynamite, 1.6 keg.
+  explode(x, y, z, k = 1, lite = false) {
+    const N = lite ? 0.6 : 1, dir = () => Math.random() * 6.283;
+    for (let i = this.n(26 * k * N); i--;) { const a = dir(), s = rnd(2, 9) * k; this.p(K.PUFF, x, y + 0.8, z, Math.cos(a) * s, rnd(3, 12) * k, Math.sin(a) * s, rnd(1.4, 2.6), rnd(1.2, 2), rnd(4, 6.5) * k, i % 3 ? SOOT : this.dust, 0.75, 2.4, 0.9); }
+    for (let i = this.n(20 * k * N); i--;) { const a = dir(), s = rnd(13, 24) * k; this.p(K.PUFF, x, y + 0.4, z, Math.cos(a) * s, rnd(0.4, 2), Math.sin(a) * s, rnd(0.7, 1.2), 0.9, rnd(2.8, 4.4) * k, this.dust, 0.8, 3.4, 0.4); } // dust skirt
+    this.p(K.RING, x, y + 0.35, z, 0, 0, 0, 0.55, 2, 25 * k, FLASH, 1, 1, 0); this.p(K.RING, x, y + 0.45, z, 0, 0, 0, 0.8, 1, 17 * k, FLAME, 1, 1, 0); this.p(K.GLOW, x, y + 1.6, z, 0, 0, 0, 0.3, 15 * k, 24 * k, FLASH, 0.9, 1, 0);
+    const C = lite ? 5 : 9; for (let i = C; i--;) { const a = (i / C) * 6.283 + rnd(0.4), s = rnd(5, 11) * k, late = i % 3 ? 0 : rnd(0.07, 0.17); this.p(K.BLAST, x + Math.cos(a) * k * (late ? 1.3 : 0.4), y + 1.2 + (late ? k * rnd(0.4, 1.8) : 0), z + Math.sin(a) * k * (late ? 1.3 : 0.4), Math.cos(a) * s, rnd(1, 9) * k, Math.sin(a) * s, rnd(0.55, 0.95), rnd(1, 1.8) * k, rnd(3.6, 5.6) * k, FLAME, 1, 4.2, 2); if (late) this.wait(late); }
+    this.p(K.BLAST, x, y + 1.4 * k, z, 0, 5 * k, 0, 0.8, 2.4 * k, 6.6 * k, FLAME, 1, 2.6, 2); this.p(K.BURST, x, y + 1.6 * k, z, 0, 0, 0, 0.17, 6 * k, 11 * k, FLAME, 1, 1, 0);
+    for (let i = this.n(44 * k * N); i--;) { const a = dir(), s = rnd(4, 17) * k; this.p(K.CHUNK, x, y + 0.5, z, Math.cos(a) * s, rnd(6, 18) * (0.6 + k * 0.4), Math.sin(a) * s, rnd(0.9, 1.7), rnd(0.12, 0.42) * k, 0, k > 1.2 && i % 2 ? (i % 4 ? WOOD : WOOD2) : i % 5 ? this.clod : SOOT, 1, 0.3, -21); }
+    for (let i = this.n(34 * k * N); i--;) { const a = dir(), s = rnd(12, 30) * k; this.p(K.STREAK, x, y + 1, z, Math.cos(a) * s, rnd(3, 19), Math.sin(a) * s, rnd(0.3, 0.7), 0.17, rnd(1.6, 3.4), i % 3 ? GOLD : FLAME, 1, 1.4, -12); }
   }
+  // Rocket exhaust, laid along the stretch it covered this frame so it never breaks into dots.
+  rocket(x, y, z, dx, dy, dz, vx, vz, rate) { const l = Math.hypot(vx, vz) || 1, bx = -vx / l, bz = -vz / l, ex = x + bx * 1.5, ez = z + bz * 1.5;
+    for (let i = this.n(4 * rate); i--;) { const u = Math.random(); this.p(K.PUFF, ex - dx * u, y - dy * u, ez - dz * u, bx * 5 + rnd(1.2), rnd(0.2, 1.4), bz * 5 + rnd(1.2), rnd(0.6, 1.1), 0.35, rnd(1.4, 2.3), i % 3 ? STEAM : this.dust, 0.75, 2, 0.6); }
+    for (let i = this.n(5 * rate); i--;) { const u = Math.random(); this.p(K.STREAK, ex - dx * u, y - dy * u, ez - dz * u, vx * 0.35 + rnd(7), rnd(-2, 6), vz * 0.35 + rnd(7), rnd(0.25, 0.55), 0.12, rnd(0.8, 1.7), PARTY[i % 4], 1, 1.2, -9); }
+    this.p(K.FIRE, ex, y, ez, vx * 0.6, 0.3, vz * 0.6, 0.18, 0.9, 0.5, FLAME, 0.9, 1, 0); }
+  // One gatling round: flash at the muzzle, a hot line down the trail, a brass shell out of the side.
+  gat(x, y, z, dx, dz, vx, vz, lite, k = 1) {
+    this.p(K.BURST, x + dx * 0.3, y, z + dz * 0.3, vx, 0, vz, 0.065, rnd(0.9, 1.5) * k, 1.7 * k, FLAME, 1, 0.2, 0); this.p(K.STREAK, x + dx * 3, y, z + dz * 3, vx + dx * 85, 0, vz + dz * 85, 0.16, 0.15, 5, GOLD, 1, 0.1, 0);
+    this.p(K.CHUNK, x - dx * 1.2, y + 0.1, z - dz * 1.2, vx * 0.95 - dz * rnd(3, 6), rnd(3, 6), vz * 0.95 + dx * rnd(3, 6), 0.75, 0.15, 0, GOLD, 1, 0.2, -20);
+    if (!lite && Math.random() < 0.5) this.p(K.PUFF, x, y, z, vx * 0.9 + dx * 5, 1, vz * 0.9 + dz * 5, 0.5, 0.3, 1.3, STEAM, 0.5, 2, 0.8); }
+  // Rocket Saddle: a flame out of each side and smoke trailing off.
+  jets(x, y, z, fx, fz, vx, vz, dt) { for (const e of [-0.6, 0.6]) { const jx = x - fz * e - fx * 1.15, jz = z + fx * e - fz * 1.15;
+    for (let i = this.n(dt * 150); i--;) this.p(K.FIRE, jx, y, jz, vx * 0.8 - fx * 7 + rnd(0.6), rnd(-0.8, 0.6), vz * 0.8 - fz * 7 + rnd(0.6), rnd(0.14, 0.26), 0.8, 0.35, Math.random() < 0.4 ? GOLD : FLAME, 0.9, 0.6, 0);
+    for (let i = this.n(dt * 60); i--;) this.p(K.PUFF, jx - fx, y - 0.2, jz - fz, vx * 0.45 + rnd(1) - fz * e * 4, rnd(0.2, 1.4), vz * 0.45 + rnd(1) + fx * e * 4, rnd(0.6, 1.1), 0.4, rnd(1.7, 2.7), i % 2 ? STEAM : SOOT, 0.55, 1.4, 0.5);
+    for (let i = this.n(dt * 70); i--;) this.p(K.STREAK, jx, y, jz, vx * 0.6 - fx * 9 + rnd(4), rnd(-1, 4), vz * 0.6 - fz * 9 + rnd(4), rnd(0.2, 0.4), 0.1, rnd(0.8, 1.6), GOLD, 1, 0.8, -9); } }
+  // Two side attacks meet in the middle and nobody wins.
+  clang(x, y, z, vx, vz, sx, sz) { this.p(K.RING, x, y - 1.2, z, vx, 0, vz, 0.4, 0.6, 9, FLASH, 1, 0.3, 0); this.p(K.BURST, x, y, z, vx, 0, vz, 0.24, 2.6, 5, FLAME, 1, 0.2, 0);
+    for (let i = this.n(54); i--;) { const e = i % 2 ? 1 : -1, w = rnd(5, 20), a = rnd(9); this.p(K.STREAK, x, y, z, vx * 0.85 + sx * e * w + sz * a, rnd(-1, 12), vz * 0.85 + sz * e * w - sx * a, rnd(0.25, 0.55), 0.13, rnd(1, 2.4), i % 3 ? GOLD : FLASH, 1, 1, -16); }
+    for (let i = this.n(10); i--;) this.p(K.STAR, x, y, z, vx * 0.85 + rnd(7), rnd(0, 6), vz * 0.85 + rnd(7), rnd(0.35, 0.6), rnd(0.7, 1.2), 0.2, FLASH, 1, 1, -6); }
+  // Hooves clip the river on the way over a log.
+  spray(x, y, z, vx, vz, rx, rz, c) { this.p(K.RING, x, y + 0.2, z, vx * 0.2, 0, vz * 0.2, 0.6, 0.8, 6, c[0], 0.9, 1, 0); for (let i = this.n(50); i--;) { const e = rnd(1); this.p(K.CHUNK, x + rx * e, y + 0.1, z + rz * e, vx * rnd(0.35, 0.85) + rx * e * 8, rnd(3, 10), vz * rnd(0.35, 0.85) + rz * e * 8, rnd(0.45, 0.85), rnd(0.1, 0.27), 0, c[i % 4 ? 0 : 1], 1, 0.4, -22); } for (let i = this.n(12); i--;) { const e = rnd(1); this.p(K.PUFF, x + rx * e, y + 0.3, z + rz * e, vx * 0.55 + rx * e * 6, rnd(1.5, 4), vz * 0.55 + rz * e * 6, rnd(0.4, 0.7), 0.4, rnd(1.6, 2.6), c[0], 0.6, 2, -2); } }
   poof(x, y, z, c = this.dust, k = 1) { for (let i = this.n(14 * k); i--;) { const a = Math.random() * 6.283, s = rnd(1.5, 6); this.p(K.PUFF, x, y + 0.6, z, Math.cos(a) * s, rnd(0.5, 4), Math.sin(a) * s, rnd(0.5, 1), 0.7, rnd(2, 3.2), c, 0.75, 3, 0.5); } }
   land(x, y, z, vx, vz, k = 1) { this.p(K.RING, x, y + 0.15, z, vx * 0.75, 0, vz * 0.75, 0.5, 1, 7 * k, this.dust, 0.85, 1.2, 0); for (let i = this.n(22 * k); i--;) { const a = Math.random() * 6.283, s = rnd(4, 9); this.p(K.PUFF, x + Math.cos(a) * 0.6, y + 0.2, z + Math.sin(a) * 0.6, vx * rnd(0.5, 0.8) + Math.cos(a) * s, rnd(0.4, 2), vz * rnd(0.5, 0.8) + Math.sin(a) * s, rnd(0.6, 1.2), 0.7, rnd(2.2, 3.6), this.dust, 0.8, 3, 0.4); } for (let i = this.n(12 * k); i--;) this.p(K.CHUNK, x, y + 0.1, z, vx * 0.7 + rnd(6), rnd(3, 8), vz * 0.7 + rnd(6), rnd(0.5, 1), rnd(0.1, 0.24), 0, this.clod, 1, 0.3, -21); }
   impact(x, y, z, vx, vz, k = 1) { this.p(K.GLOW, x, y + 1.3, z, vx * 0.4, 0, vz * 0.4, 0.18, 2 * k, 4 * k, FLASH, 0.8, 1, 0); for (let i = this.n(10 * k); i--;) this.p(K.STREAK, x, y + 1.2, z, vx * 0.5 + rnd(9), rnd(6), vz * 0.5 + rnd(9), rnd(0.15, 0.35), 0.1, rnd(0.7, 1.4), FLASH, 1, 1.5, -8); this.poof(x, y, z, this.dust, 0.6 * k); }

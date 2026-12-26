@@ -1,9 +1,10 @@
 // Race HUD. One block per split-screen view. Text and classes are only written when the value changes,
 // and everything that moves each frame moves by transform.
-import { icon } from '../shared/icons.js';
-import { ITEMS } from '../shared/items.js';
+import { icon, ICONS } from '../shared/icons.js';
+import { ITEMS, BACKWARD } from '../shared/items.js';
+import { threats } from '../shared/threats.js';
 import { RIDERS, ARMS } from '../shared/riders.js';
-import { DRIFT_LV, OVERCOOK, E } from '../shared/world.js';
+import { DRIFT_LV, OVERCOOK } from '../shared/world.js';
 import { wrapAngle } from '../shared/track.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -44,6 +45,11 @@ const OUT = 'cubic-bezier(.16,1,.3,1)';
 // The first time each big danger is coming up, say what to do about it.
 const WARN = { axe: 'Time the axes!', chariot: 'Chariots! Dodge or jump!', moai: 'The heads fall over!', chomp: 'Dodge the snapping plants!', ballbug: 'Dodge the rolling bugs!', rock: 'Rolling rocks!', worm: 'Worms! Stay off the red ring!', bolt: 'Lightning! Stay off the rings!', stalactite: 'Falling rock! Stay off the rings!' };
 const HIT = { snake: 'Snakebit!', tumble: 'Tumbleweed!', shoe: 'Horseshoe!', boom: 'Kaboom!', devil: 'Dust devil!', ram: 'Flattened!', train: 'Hit by the train!', cow: 'Holy cow!', cart: 'Mine cart!', goat: 'The goat got you!', bull: 'Bull!', ball: 'Wrecked!', wall: 'Splat!', kick: 'Kicked off!', slam: 'Slammed!', tree: 'Timber!', snowball: 'Snowballed!', axe: 'Chopped!', chariot: 'Run over!', moai: 'Head butted!', chomp: 'Chomped!', ballbug: 'Bug bowled!', rock: 'Rocked!', stalactite: 'Skewered!', bolt: 'Zapped!', worm: 'Wormed!' };
+// Name tags for whatever is about to reach you. Hazards have no item art, so these are drawn here in the same thick ink.
+const HAZ = { ball: '<circle cx="32" cy="34" r="22" fill="#9a8fa6"/><path d="M20 26l10 6-4 9M44 22l-6 9 8 8" fill="none"/>', beast: '<path d="M14 24C4 22 2 10 8 4c4 9 12 11 24 11S52 13 56 4c6 6 4 18-6 20l-4 22-14 14-14-14z" fill="#b5532a"/><path d="M22 28l6 4M42 28l-6 4M27 48h10" fill="none"/>', drop: '<path d="M38 3L12 36h16l-6 25 30-36H35z" fill="#ffe14a"/>', tree: '<path d="M32 3L54 42H10z" fill="#3f9a4a"/><path d="M27 42h10v18H27z" fill="#8a4a24"/>' };
+const HAZ_AS = { snowball: 'ball', boulder: 'ball', ball: 'ball', bull: 'beast', cow: 'beast', cart: 'beast', worm: 'beast', strike: 'drop', tree: 'tree', log: 'tree' };
+const CALLED = { devil: 'Dust devil', sixshooter: 'Bullets', gatling: 'Bullets', horseshoe: 'Horseshoe', tumbleweed: 'Tumbleweed', dynamite: 'Dynamite', goat: 'Goat', rocket: 'Rocket', keg: 'Powder keg', snowball: 'Snowball', boulder: 'Boulder', bull: 'Bull', cow: 'Cow', cart: 'Mine cart', ball: 'Wrecking ball', log: 'Log', tree: 'Falling tree', worm: 'Sandworm', strike: 'Lightning', axe: 'Axe', chariot: 'Chariot', moai: 'Stone head', chomp: 'Snapping plant', ballbug: 'Rolling bug', rock: 'Rolling rock', stalactite: 'Falling rock' };
+const hazIcon = (id) => (ICONS.includes(id) ? icon(id) : `<svg class="ico" viewBox="-1 -1 66 66" aria-hidden="true"><g stroke="#24130c" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round">${HAZ[HAZ_AS[id]] || HAZ.ball}</g></svg>`);
 const short = (n) => String(n || '').split(' ')[0];
 
 class Map2 {
@@ -71,19 +77,19 @@ class View {
     this.hud = hud; this.i = v.racer; this.c = {}; this.wrongT = 0; this.opt = opt;
     const rider = hud.riders[this.i], keys = opt.keys;
     this.el = el(`<section class="view" style="left:${v.x * 100}%;top:${v.y * 100}%;width:${v.w * 100}%;height:${v.h * 100}%;--c:${RIDERS[rider.look]?.color}">
-<div class="v-item"><div class="slot"><div class="reel"></div><div class="got"></div><b class="qty"></b></div>${keys ? `<kbd>${esc(keys.item)}</kbd>` : ''}</div>
+<div class="v-item"><div class="slot"><div class="reel"></div><div class="got"></div><b class="qty"></b></div><div class="use">${[['up', 'item', 'ahead'], ['dn', 'back', 'behind']].map(([way, k, word]) => `<p class="${way}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${way === 'up' ? 'M12 21V5M5 11l7-7 7 7' : 'M12 3v16M5 13l7 7 7-7'}"/></svg>${keys ? `<kbd>${esc(keys[k])}</kbd>${word}` : `Swipe ${way === 'up' ? 'up' : 'down'}`}</p>`).join('')}</div></div>
 <div class="v-info"><div class="lap"><span>Lap</span> <b>1</b><i>/${hud.world.laps}</i></div><div class="time">0:00.0</div></div>
 ${opt.tag ? `<div class="v-tag">${portrait(rider.look)}<b>${esc(rider.name)}</b></div>` : ''}
 <div class="v-place"><b></b><sup></sup></div>
 <div class="v-map"></div>
 <div class="v-count"></div><div class="v-banner"><b></b><span></span></div><div class="v-call"></div>
 <div class="v-wrong">Wrong way! Turn around</div>
-<div class="v-warn"><i></i><span></span></div><div class="v-ahead"><i></i><span></span></div>
+${['left', 'mid', 'right'].map((k) => `<div class="v-warn ${k}"><i></i><b></b><span></span></div>`).join('')}<div class="v-ahead"><i></i><span></span></div>
 <div class="v-slide"><div class="bar"><u><i></i></u><u><i></i></u><u><i></i></u></div><span></span></div>
-<div class="v-chain"></div><div class="v-kick"><span>${keys ? `Tap ${esc(keys.spur)} to kick` : 'Kick'}</span><u><i></i></u><u><i></i></u><u><i></i></u></div><div class="v-tap"><b>${keys ? `Tap ${esc(keys.spur)}!` : 'Tap! Tap! Tap!'}</b><div><i></i></div></div>
+<div class="v-chain"></div><div class="v-kick"><span>${keys ? `Tap ${esc(keys.spur)} to kick` : 'Kick'}</span><u><i></i></u><u><i></i></u><u><i></i></u></div><div class="v-tap"><b>${keys ? `Tap ${esc(keys.spur)} to climb on!` : 'Tap to climb back on!'}</b><div><i></i></div></div>
 <div class="v-rev"><div class="gauge"><u></u><i></i></div><span></span></div></section>`);
     const q = (s) => this.el.querySelector(s);
-    Object.assign(this, { slot: q('.slot'), got: q('.got'), qty: q('.qty'), lap: q('.lap b'), time: q('.time'), place: q('.v-place'), placeN: q('.v-place b'), placeS: q('.v-place sup'), count: q('.v-count'), banner: q('.v-banner'), call: q('.v-call'), wrong: q('.v-wrong'), warn: q('.v-warn'), ahead: q('.v-ahead'), slide: q('.v-slide'), kicks: [...this.el.querySelectorAll('.v-kick i')], segs: [...this.el.querySelectorAll('.v-slide .bar i')], slideTx: q('.v-slide span'), rev: q('.v-rev'), revI: q('.gauge i'), revTx: q('.v-rev span') });
+    Object.assign(this, { slot: q('.slot'), got: q('.got'), qty: q('.qty'), lap: q('.lap b'), time: q('.time'), place: q('.v-place'), placeN: q('.v-place b'), placeS: q('.v-place sup'), count: q('.v-count'), banner: q('.v-banner'), call: q('.v-call'), wrong: q('.v-wrong'), tags: [...this.el.querySelectorAll('.v-warn')].map((node) => ({ node, pic: node.children[0], name: node.children[1], far: node.children[2], c: {}, until: 0 })), ahead: q('.v-ahead'), slide: q('.v-slide'), kicks: [...this.el.querySelectorAll('.v-kick i')], segs: [...this.el.querySelectorAll('.v-slide .bar i')], slideTx: q('.v-slide span'), rev: q('.v-rev'), revI: q('.gauge i'), revTx: q('.v-rev span') });
     q('.reel').innerHTML = `<div>${[...ITEMS.slice(1), ITEMS[1]].map((it) => icon(it.id)).join('')}</div>`;
     hud.root.append(this.el);
     if (opt.map) this.map = new Map2(q('.v-map'), hud.world.track, hud.riders, this.i);
@@ -112,6 +118,7 @@ ${opt.tag ? `<div class="v-tag">${portrait(rider.look)}<b>${esc(rider.name)}</b>
     if (e.type === 'count') return this.num(e.n);
     if (e.type === 'go') return this.num('Go!', true);
     if (e.type === 'use' && e.to === this.i && !me && ITEMS[e.item]?.id === 'lasso') return this.say(`Roped by ${name(e.i)}`, 'bad');
+    if (e.type === 'cancel' && (me || e.j === this.i)) return this.say('Blocked!');
     if (e.type === 'hit' && !me && e.by === this.i) return this.say(`Got ${name(e.i)}!`);
     if (e.type === 'stumble' && !me && e.by === this.i && e.k !== 'kick') return this.say(`Got ${name(e.i)}!`);
     if (!me) return;
@@ -125,7 +132,7 @@ ${opt.tag ? `<div class="v-tag">${portrait(rider.look)}<b>${esc(rider.name)}</b>
       case 'plunge': return this.say('Mind the gap!', 'bad');
       case 'mount': return this.say('Back in the saddle!');
       case 'clear': return;
-      case 'stumble': if (e.k === 'kick' && e.by >= 0) return this.say(`${ARMS[this.hud.riders[e.by]?.look]?.did || 'Booted'} by ${name(e.by)}!`, 'bad'); return this.say({ snake: 'Snake bite!', shoe: 'Clanged!', tumble: 'Tumbleweed!', overcook: 'Held it too long!', shot: 'Shot up!', blast: 'Blasted!', kick: 'Booted!' }[e.k] || 'Tripped! Hit logs at a gallop', 'bad');
+      case 'stumble': if (e.k === 'kick' && e.by >= 0) return this.say(`${ARMS[this.hud.riders[e.by]?.look]?.did || 'Booted'} by ${name(e.by)}!`, 'bad'); return this.say({ snake: 'Snake bite!', shoe: 'Clanged!', tumble: 'Tumbleweed!', overcook: 'Held it too long!', shot: 'Shot up!', blast: 'Blasted!', kick: 'Booted!', lasso: 'Roped back!', lava: 'Hot hooves!', slam: 'Slammed!' }[e.k] || (e.k !== 'log' && HIT[e.k]) || 'Tripped! Hit logs at a gallop', 'bad');
       case 'spur': return this.gotKick(e.n);
       case 'dry': return this.say('No kicks! Drift to earn one', 'bad');
       case 'shot': return this.say('Under fire! Swerve!', 'bad');
@@ -137,6 +144,18 @@ ${opt.tag ? `<div class="v-tag">${portrait(rider.look)}<b>${esc(rider.name)}</b>
       case 'lap': return e.last ? this.big('Final lap', 'Give it everything') : this.say(`Lap ${e.lap}`);
       case 'finish': { const p = e.place || this.hud.world.racers[this.i].place; this.done = true; return this.big(p === 1 ? 'You win!' : `${p}${suffix(p)} place`, clock(this.hud.world.racers[this.i].finT), 1e4); }
     }
+  }
+  // A tag lingers a moment after its threat goes, so it never flickers. Everything is bucketed, so it only touches the page when it changes.
+  tag(g, t, now) {
+    const c = g.c, put = (k, v) => c[k] !== v && ((c[k] = v), true); if (g.until > now + 1) g.until = 0;
+    if (!t) { if (now > g.until && put('on', false)) { g.node.classList.remove('on', 'hot'); c.hot = c.what = undefined; } return; } g.until = now + 0.22;
+    const rider = t.kind === 'rider', who = rider ? this.hud.riders[t.id] : null, id = rider ? t.id : t.look || t.id;
+    if (put('what', t.kind + id)) { g.pic.innerHTML = rider ? portrait(who?.look) : t.kind === 'item' ? icon(t.id) : hazIcon(t.id); g.node.style.setProperty('--tc', rider ? RIDERS[who?.look]?.color || '#fffaf2' : 'var(--red)'); g.node.classList.toggle('thing', !rider); c.txt = undefined; }
+    const k = this.opt.keys?.jab, key = k ? ` ${t.side < 0 ? k[0] : t.side > 0 ? k[1] : k.join(' or ')}` : '', bang = t.id === 'dynamite' || t.id === 'keg';
+    const txt = t.hot ? `${rider ? 'Hit back!' : 'Swat it!'}${key}` : bang && t.eta < 0.9 ? 'Get clear!' : rider ? short(who?.name) : CALLED[id] || CALLED[t.id] || 'Look out!'; if (put('txt', txt)) g.name.textContent = txt;
+    const m = Math.round(t.gap), far = t.hot || m < 3 ? '' : `${m > 20 ? Math.round(m / 5) * 5 : m} m`; if (put('far', far)) g.far.textContent = far;
+    const f = rider ? 1 - t.gap / 25 : 1 - t.eta / 2, size = t.hot ? 1.3 : 0.8 + Math.round(Math.max(0, Math.min(1, f)) * 8) * 0.05; if (put('size', size)) g.node.style.setProperty('--z', size.toFixed(2));
+    if (put('hot', t.hot)) { g.node.classList.toggle('hot', t.hot); if (t.hot) this.hud.onHot?.(); } if (put('on', true)) g.node.classList.add('on');
   }
   gotKick(n) { const u = this.el.querySelectorAll('.v-kick u')[n - 1]; if (u) play(u, [{ scale: '1' }, { scale: '2.1' }, { scale: '1' }], { duration: 420, easing: OUT }); }
   update(dt) {
@@ -155,6 +174,7 @@ ${opt.tag ? `<div class="v-tag">${portrait(rider.look)}<b>${esc(rider.name)}</b>
     // Item slot
     const roll = r.rollT > 0; if (this.is('roll', roll)) this.slot.classList.toggle('rolling', roll);
     if (this.is('item', r.item)) { this.got.innerHTML = r.item ? icon(ITEMS[r.item].id) : ''; this.slot.classList.toggle('full', !!r.item); }
+    if (this.is('aft', r.item > 0 && BACKWARD.has(ITEMS[r.item]?.id))) this.slot.parentNode.classList.toggle('two', this.c.aft);
     if (this.is('qty', r.itemN)) this.qty.textContent = r.itemN > 1 ? r.itemN : '';
     if (this.is('trail', !!r.trail)) this.slot.classList.toggle('trailing', !!r.trail);
     const dn = r.down > 0 && r.spinT <= 0; if (this.is('down', dn)) this.el.querySelector('.v-tap').classList.toggle('on', dn);
@@ -179,11 +199,8 @@ ${opt.tag ? `<div class="v-tag">${portrait(rider.look)}<b>${esc(rider.name)}</b>
     // Wrong way
     const back = w.phase === 'race' && !r.finT && r.spinT <= 0 && Math.abs(wrapAngle(r.vyaw - T.yaw[r.idx % T.N])) > 1.9; this.wrongT = back ? this.wrongT + dt : 0;
     const wr = this.wrongT > 0.7; if (this.is('wr', wr)) this.wrong.classList.toggle('on', wr);
-    // Trouble from behind
-    let kind = '', dist = 1e9;
-    if (!r.finT) for (const e of w.ents) { if (e.owner === r.i) continue; const hunting = (e.type === E.SHOE && e.target === r.i) || (e.type === E.GOAT && e.target === r.i) || (e.type === E.DEVIL && (r.place === 1 || e.target === r.i)); if (!hunting) continue; const g = T.delta(e.s, r.s); if (e.type === E.DEVIL || (g > -4 && g < 160)) { const m = g < 0 ? g + T.length : g; if (m < dist) { dist = m; kind = e.type === E.SHOE ? 'horseshoe' : e.type === E.GOAT ? 'goat' : 'devil'; } } }
-    if (this.is('warn', kind)) { this.warn.classList.toggle('on', !!kind); if (kind) { this.warn.firstChild.innerHTML = icon(kind); } }
-    if (kind) { const m = Math.max(5, Math.round(dist / 5) * 5), near = dist < 45; if (this.is('warnm', kind + m)) this.warn.lastChild.textContent = `${kind === 'devil' ? 'Dust devil' : kind === 'goat' ? 'Goat! Jump or swerve!' : 'Horseshoe'} ${m} m`; if (this.is('near', near)) this.warn.classList.toggle('near', near); }
+    // Trouble closing in: one tag each for left, right and dead behind (or dead ahead)
+    const near = threats(w, this.i), now = w.time; this.tag(this.tags[0], near.find((t) => t.side < 0), now); this.tag(this.tags[1], near.find((t) => !t.side), now); this.tag(this.tags[2], near.find((t) => t.side > 0), now);
     let ah = ''; if (w.phase === 'race' && !r.finT) for (const p of this.hud.trains) { const g = T.delta(r.s, p.s); if (g > 0 && g < 170 && (p.running ? p.back < 14 : p.warn < 3.2)) ah = p.running ? 'Train crossing!' : 'Train coming!'; }
     if (this.is('ahead', ah)) { this.ahead.classList.toggle('on', !!ah); if (ah) this.ahead.lastChild.textContent = ah; }
   }

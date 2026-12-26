@@ -78,7 +78,7 @@ export class Stage {
 
   // ---- Per frame ----
   update(world, poses, dt, events = []) {
-    if (!this.track || this.lost) return; dt = Math.min(dt, 0.1); if (!Array.isArray(poses)) poses = poses.out; const t0 = performance.now();
+    if (!this.track || this.lost) return; dt = clamp(dt, 0, 0.1); if (!Array.isArray(poses)) poses = poses.out; const t0 = performance.now();
     this.time += dt; this.world = world; this.poses = poses; const fx = this.fx, T = this.track; fx.update(dt); fx.beginFrame();
     for (let i = 0; i < this.horses.length; i++) if (world.racers[i]) this.syncHorse(this.horses[i], world.racers[i], poses[i], world, dt);
     this.syncProps(world, dt); for (const e of events) this.event(e, world, poses);
@@ -96,7 +96,7 @@ export class Stage {
     const slopeF = (o.slope + ramp) * fwd + o.bank * side, bankR = o.bank * fwd - o.slope * side; h.slope = slopeF; h.bankR = bankR;
     const vx = h.vx = Math.sin(p.vyaw) * r.speed, vz = h.vz = Math.cos(p.vyaw) * r.speed, boost = r.boostT > 0 || r.lassoT > 0 || train, level = r.charge >= DRIFT_LV[2] ? 3 : r.charge >= DRIFT_LV[1] ? 2 : r.charge >= DRIFT_LV[0] ? 1 : 0, air = r.air > 0.02 && p.y > gy + 0.12;
     g.position.set(p.x, p.y, p.z); g.rotation.set(air ? clamp(-r.vy * 0.02, -0.3, 0.25) : -Math.atan(slopeF), p.yaw, air ? 0 : -Math.atan(bankR), 'YXZ'); // tilt with the hill; the horse adds its own lean on top
-    const st = h.state || (h.state = {}); Object.assign(st, { speed: r.speed, steer: r.steer, drift: r.drift, level: r.drift ? level : 0, boost, air: r.air, trick: r.trick, spinT: r.spinT, spinK: r.spinK, stumbT: r.stumbT || 0, starT: r.starT, trainT: r.trainT, roped: r.roped, lasso: r.lassoT > 0, down: r.down > 0, grab: r.grab, hopT: r.hopT, jabT: r.jabT, jabS: r.jabS, finished: r.finT > 0, place: r.place, time: this.time });
+    const st = h.state || (h.state = {}); Object.assign(st, { speed: r.speed, steer: r.steer, drift: r.drift, level: r.drift ? level : 0, boost, air: r.air, trick: r.trick, spinT: r.spinT, spinK: r.spinK, stumbT: r.stumbT || 0, starT: r.starT, trainT: r.trainT, roped: r.roped, lasso: r.lassoT > 0, down: r.down > 0, grab: r.grab, hopT: r.hopT, gatT: r.gatT, gatF: r.gatF, rideT: r.rideT, jabT: r.jabT, jabS: r.jabS, finished: r.finT > 0, place: r.place, time: this.time });
     { const f = h.fling; if (f) { f.t += dt; const u = f.t / 0.55; if (u >= 1) { h.fling = null; g.scale.set(1, 1, 1); } else { const w = Math.sin(Math.min(1, u * 3.2) * Math.PI / 2) * (1 - smooth((u - 0.3) / 0.7)), sq = f.t < 0.09 ? 1 : 0; // squash on contact, then thrown over sideways and stretched along the flight
       g.rotation.z += f.sg * 0.62 * f.k * w; g.position.y += 0.35 * w * f.k; g.scale.set(sq ? 0.72 : 1 + 0.26 * w, sq ? 1.2 : 1 - 0.12 * w, 1); if (f.t > 0.05 && f.t < 0.3) fx.fling(p.x, p.y, p.z, vx, vz, Math.cos(p.yaw) * f.sg, -Math.sin(p.yaw) * f.sg, f.c); } } }
     if (h.flat > 0) { h.flat -= dt; const u = h.flat, k = u > 0.35 ? 1 : Math.sin((u / 0.35) * 7.8) * 0.35 * (u / 0.35) + smooth(u / 0.35) * 0.5; g.scale.set(1 + 0.55 * k, 1 - 0.8 * k, 1 + 0.3 * k); if (h.flat <= 0) g.scale.set(1, 1, 1); } // run over: flat as a tortilla, then it pops back up
@@ -121,6 +121,8 @@ export class Stage {
       h.mark += r.speed * dt; if (h.mark > 0.9 && !wood) { h.mark = 0; for (const e of [-0.35, 0.35]) fx.mark(1, p.x - fxX * 0.9 + rx * e, gy, p.z - fxZ * 0.9 + rz * e, Math.sin(p.vyaw), slopeF, Math.cos(p.vyaw), -bankR, 0.24, 1.25, 7); }
     }
     if (r.boostT > 0 && r.spinT <= 0) { for (let i = Math.max(1, Math.round(dt * 60)); i--;) fx.boost(p.x - fxX * 1.3, p.y, p.z - fxZ * 1.3, vx, vz, r.boostV > 15.5); }
+    if (r.rideT > 0 && !r.down) fx.jets(p.x, p.y + 1.6, p.z, fxX, fxZ, vx, vz, dt * (this.lite ? 0.6 : 1));
+    if (r.down > 0 && grounded && !wood && r.speed > 6) { const b = 2.9 - (r.grab || 0) * 1.1; for (let i = fx.n(dt * 40); i--;) fx.p(i % 2 ? 1 : 0, p.x - fxX * b + (Math.random() - 0.5), gy + 0.15, p.z - fxZ * b + (Math.random() - 0.5), vx * 0.5 + (Math.random() - 0.5) * 5, 1 + Math.random() * 3, vz * 0.5 + (Math.random() - 0.5) * 5, 0.55, i % 2 ? 0.13 : 0.4, 1.4, i % 2 ? fx.clod : fx.haze, 0.55, 1.5, i % 2 ? -18 : 0.4); } // the rider's own little furrow
     if (r.draft > 0) for (let i = fx.n(dt * 70); i--;) fx.wind(p.x, p.y, p.z, vx, vz, rx, rz);
     if (r.starT > 0) fx.star(p.x, p.y, p.z, vx, vz, this.time);
     if (r.stumbT > 0 && grounded) fx.slide(p.x + fxX, gy, p.z + fxZ, vx, vz, rx * (Math.random() - 0.5), rz * (Math.random() - 0.5), 0, 0.7);
@@ -145,8 +147,10 @@ export class Stage {
       q.m.animate?.(p, dt); }); }
     const live = new Set();
     for (const e of world.ents) { live.add(e.id); let v = this.ents.get(e.id); if (!v || v.type !== e.type) { if (v) free(v.m); v = { type: e.type, m: obj(props.createEntity(e.type)), a: 0, x: 0, z: 0 }; this.scene.add(v.m.group); this.ents.set(e.id, v); }
-      const p = T.place(e.s, e.d), g = v.m.group, ty = p.y + e.h; if (!v.a) { v.x = p.x; v.z = p.z; } const vx = (p.x - v.x) / Math.max(dt, 0.004), vz = (p.z - v.z) / Math.max(dt, 0.004); v.a++; v.x = p.x; v.z = p.z; g.position.set(p.x, ty, p.z); g.rotation.y = e.vs || e.vd ? p.yaw - Math.atan2(e.vd, Math.max(1, e.vs)) : p.yaw; v.m.animate?.(e, dt); fx.shadow(p.x, p.y, p.z, p.yaw, e.type === E.DEVIL ? 4 : 1.5, e.type === E.DEVIL ? 4 : 1.5, 0, 0, 1); if (!this.near(p.x, p.z)) continue;
-      if (e.type === E.DEVIL) fx.devil(p.x, p.y, p.z, vx, vz); else if (e.type === E.TNT) fx.fuse(p.x, ty + 1, p.z); else if (e.type === E.TUMBLE && Math.random() < 0.6) fx.p(0, p.x, p.y + 0.2, p.z, vx * 0.5, 1.5, vz * 0.5, 0.7, 0.5, 1.9, fx.dust, 0.6, 2, 0.3); else if (e.type === E.SHOE) { fx.p(2, p.x, ty + 0.9, p.z, vx * 0.6, 0, vz * 0.6, 0.3, 0.14, 3.4, LEVEL[3], 0.9, 0.2, 0); if (Math.random() < 0.5) fx.p(6, p.x, ty + 0.9, p.z, vx * 0.4, 1, vz * 0.4, 0.4, 0.9, 0.2, LEVEL[3], 1, 1, 0); } }
+      const p = T.place(e.s, e.d), g = v.m.group, ty = p.y + e.h; if (!v.a) { v.x = p.x; v.z = p.z; } const mx = p.x - v.x, mz = p.z - v.z, my = v.a ? ty - v.y : 0, vx = mx / Math.max(dt, 0.004), vz = mz / Math.max(dt, 0.004); v.a++; v.y = ty; v.x = p.x; v.z = p.z; g.position.set(p.x, ty, p.z); g.rotation.y = e.vs || e.vd ? p.yaw - Math.atan2(e.vd, e.vs < -1 ? e.vs : Math.max(1, e.vs)) : p.yaw; v.m.animate?.(e, dt); fx.shadow(p.x, p.y, p.z, p.yaw, e.type === E.DEVIL ? 4 : 1.5, e.type === E.DEVIL ? 4 : 1.5, 0, 0, 1); if (!this.near(p.x, p.z)) continue;
+      if (e.type === E.DEVIL) fx.devil(p.x, p.y, p.z, vx, vz); else if (e.type === E.TNT) fx.fuse(p.x, ty + 1, p.z); else if (e.type === E.ROCKET) { if (dt > 0 && v.a > 1) fx.rocket(p.x, ty, p.z, mx, my, mz, vx, vz, clamp(dt * 60, 0.3, 2.5) * (this.lite ? 0.6 : 1)); }
+      else if (e.type === E.KEG) { if (dt > 0) { tmp.copy(v.m.fuse); g.updateMatrixWorld(true); g.children[0].children[0].localToWorld(tmp); if (Math.random() < 0.7) fx.fuse(tmp.x, tmp.y, tmp.z); if (Math.abs(e.vs) > 6 && Math.random() < fx.dens) fx.p(0, p.x, p.y + 0.2, p.z, vx * 0.5, 1.4, vz * 0.5, 0.7, 0.5, 2, fx.dust, 0.6, 2, 0.3); else if (e.t > 13 && Math.random() < 0.4) fx.smoke(tmp.x, tmp.y, tmp.z, 0, 0, true); } }
+      else if (e.type === E.TUMBLE && Math.random() < 0.6) fx.p(0, p.x, p.y + 0.2, p.z, vx * 0.5, 1.5, vz * 0.5, 0.7, 0.5, 1.9, fx.dust, 0.6, 2, 0.3); else if (e.type === E.SHOE) { fx.p(2, p.x, ty + 0.9, p.z, vx * 0.6, 0, vz * 0.6, 0.3, 0.14, 3.4, LEVEL[3], 0.9, 0.2, 0); if (Math.random() < 0.5) fx.p(6, p.x, ty + 0.9, p.z, vx * 0.4, 1, vz * 0.4, 0.4, 0.9, 0.2, LEVEL[3], 1, 1, 0); } }
     for (const [id, v] of this.ents) if (!live.has(id)) { free(v.m); this.ents.delete(id); }
   }
 
@@ -173,19 +177,26 @@ export class Stage {
       case 'boost': { const c = e.k === 'slide' ? LEVEL[e.lv || 1] : e.k === 'start' || e.k === 'carrot' ? LEVEL[2] : e.k === 'draft' ? rgb('#a8e8ff') : LEVEL[3]; fx.boostPop(x, y, z, vx, vz, c); mine((s) => { s.kick = Math.max(s.kick, e.k === 'pad' || e.k === 'clear' || e.k === 'draft' ? 0.55 : 1); s.shake = Math.max(s.shake, 0.22); s.tint.setRGB(...c).lerp(WHITE, 0.55); }); break; }
       case 'charge': fx.p(4, x, y + 0.25, z, vx, 0, vz, 0.3, 4.5, 1.2, LEVEL[e.lv], 1, 0.1, 0); fx.p(7, x, y + 0.5, z, vx, 0, vz, 0.2, 2.5, 4, LEVEL[e.lv], 0.8, 0.1, 0); break;
       case 'hop': fx.poof(x, y - 0.3, z, fx.dust, 0.35); break;
-      case 'jump': fx.land(x, y, z, vx, vz, 0.45); break;
+      case 'jump': if (e.k === 'log') { const a = p?.yaw || 0; fx.spray(x, y, z, vx, vz, -Math.cos(a), Math.sin(a), FOAM); } else fx.land(x, y, z, vx, vz, 0.45); break;
       case 'land': fx.land(x, y, z, vx, vz, 1); mine((s) => { s.dip = -1; s.shake = Math.max(s.shake, 0.3); }); break;
       case 'trick': case 'clear': fx.clean(x, y + 0.4, z, vx * 0.8, vz * 0.8); break;
       case 'bump': fx.impact(x, y, z, vx, vz, clamp((e.v || 8) / 18, 0.4, 1.2)); mine((s) => { s.shake = Math.max(s.shake, clamp((e.v || 8) / 45, 0.12, 0.5)); }); break;
       case 'clash': { const q = poses[e.j]; if (q) fx.impact((x + q.x) / 2, y + 0.4, (z + q.z) / 2, vx, vz, clamp((e.v || 4) / 12, 0.35, 0.9)); mine((s) => { s.shake = Math.max(s.shake, 0.14); }); break; }
       case 'box': { const b = this.track.boxes[e.b]; if (b) fx.shatter(b.x, b.y, b.z, vx, vz); break; }
-      case 'hit': quake(30, 0.5, x, z); if (e.k === 'ram' && this.horses[e.i]) this.horses[e.i].flat = 1.35; mine((s) => { s.hit = 1; s.shake = Math.max(s.shake, 0.9); }); if (e.k !== 'slam' && e.k !== 'kick') this.strike(poses, e.by >= 0 && poses[e.by] && e.k === 'ram' ? e.by : e.i, e.i, { sg: Math.random() < 0.5 ? -1 : 1, k: e.k === 'ram' ? 1.5 : 1, by: e.by >= 0 ? e.by : e.i }); fx.impact(x, y + 0.5, z, vx, vz, 0.7); fx.land(x, y, z, vx * 0.5, vz * 0.5, 0.35); for (let i = 5; i--;) fx.p(6, x, y + 2.2, z, vx * 0.4 + Math.cos(i * 1.25) * 4, 3, vz * 0.4 + Math.sin(i * 1.25) * 4, 0.9, 1.1, 0.3, LEVEL[3], 1, 1.5, -3); break;
+      case 'hit': quake(30, 0.5, x, z); if (e.k === 'ram' && this.horses[e.i]) this.horses[e.i].flat = 0.6; mine((s) => { s.hit = 0.7; s.shake = Math.max(s.shake, 0.6); }); if (e.k !== 'slam' && e.k !== 'kick') this.strike(poses, e.by >= 0 && poses[e.by] && e.k === 'ram' ? e.by : e.i, e.i, { sg: Math.random() < 0.5 ? -1 : 1, k: e.k === 'ram' ? 1.5 : 1, by: e.by >= 0 ? e.by : e.i }); fx.impact(x, y + 0.5, z, vx, vz, 0.7); fx.land(x, y, z, vx * 0.5, vz * 0.5, 0.35); for (let i = 5; i--;) fx.p(6, x, y + 2.2, z, vx * 0.4 + Math.cos(i * 1.25) * 4, 3, vz * 0.4 + Math.sin(i * 1.25) * 4, 0.9, 1.1, 0.3, LEVEL[3], 1, 1.5, -3); break;
       case 'block': fx.impact(x, y, z, vx, vz, 1.3); break;
-      case 'boom': fx.explode(e.x, e.y, e.z); quake(75, 1.3); break;
+      case 'boom': { const k = e.big ? 1.6 : 1; fx.explode(e.x, e.y, e.z, k, this.lite); quake(75 * k, e.big ? 1.7 : 1.2); for (const v of this.views) if (v.s) { const d = Math.hypot(v.cam.position.x - e.x, v.cam.position.z - e.z), n = 1 - d / (34 * k); if (n > 0) v.s.punch = Math.max(v.s.punch || 0, 0.7 * n); } break; }
+      case 'gat': { const f = e.face < 0 ? -1 : 1, dx = Math.sin(p?.yaw || 0) * f, dz = Math.cos(p?.yaw || 0) * f, hd = h?.m.hand; if (!this.near(x, z)) break; fx.gat((hd?.y ? hd.x : x) + dx * 1.6, hd?.y ? hd.y + 0.18 : y + 2, (hd?.y ? hd.z : z) + dz * 1.6, dx, dz, vx, vz, this.lite, f < 0 ? 0.55 : 1); mine((s) => { s.shake = Math.max(s.shake, 0.14); }); break; }
+      case 'cancel': { const q = poses[e.j], o = this.horses[e.j]; if (!p || !q) break; fx.clang((x + q.x) / 2, Math.max(y, q.y) + 1.7, (z + q.z) / 2, vx, vz, -Math.cos(p.yaw) * e.sg, Math.sin(p.yaw) * e.sg);
+        for (const [k, sg] of [[h, -e.sg], [o, e.sg]]) if (k) { k.fling = { t: 0, sg, k: 0.5, c: LEVEL[3] }; k.hold = 0.06; } for (const v of this.views) if (v.s && (v.spec.racer === e.i || v.spec.racer === e.j)) { v.s.shake = Math.max(v.s.shake, 0.55); v.s.punch = Math.max(v.s.punch || 0, 0.5); } break; }
       case 'poof': fx.poof(e.x, e.y, e.z); break;
       case 'stumble': fx.land(x, y, z, vx, vz, 0.8); for (let i = fx.n(12); i--;) fx.p(1, x, y + 0.4, z, vx * 0.6 + (Math.random() - 0.5) * 9, 3 + Math.random() * 5, vz * 0.6 + (Math.random() - 0.5) * 9, 0.9, 0.22, 0, rgb('#8a5a2c'), 1, 0.4, -20); if (e.by >= 0 && e.k !== 'kick') this.strike(poses, e.i, e.i, { sg: Math.random() < 0.5 ? -1 : 1, k: e.k === 'blast' ? 1.15 : 0.75, by: e.by, flash: e.k === 'blast' }); mine((s) => { s.shake = Math.max(s.shake, 0.55); s.dip = -0.7; }); break;
       case 'barrel': { const b = this.barrels[e.c]; if (!b) break; { fx.impact(b.b.x, b.b.y, b.b.z, vx, vz, 1); if (b.down <= 0) { b.down = 3.2; const a = Math.random() - 0.5; b.v.set(vx * 0.75 - vz * a * 0.4, 8 + Math.random() * 3, vz * 0.75 + vx * a * 0.4); b.w.set(9 + Math.random() * 6, 0, (Math.random() - 0.5) * 14); } } break; }
-      case 'use': { const id = ITEMS[e.item]?.id; if (id === 'sixshooter' || id === 'shotgun') { const f = e.face || 1, big = id === 'shotgun', dx = Math.sin(p?.yaw || 0) * f, dz = Math.cos(p?.yaw || 0) * f, mx = x + dx * 2.2, mz = z + dz * 2.2;
+      case 'use': { const id = ITEMS[e.item]?.id; if (id === 'sixshooter' || id === 'shotgun') h?.m.act(id, e.face || 1); else if (THROWN.has(id)) { const f = e.face < 0 || id === 'snake' ? -1 : 1, dx = Math.sin(p?.yaw || 0) * f, dz = Math.cos(p?.yaw || 0) * f; h?.m.act('toss', f); // a puff and a few lines the way it went
+          for (let i = fx.n(16); i--;) fx.p(2, x + dx * 2, y + 1.6 + Math.random(), z + dz * 2, vx + dx * (10 + Math.random() * 20), Math.random() * 3, vz + dz * (10 + Math.random() * 20), 0.2, 0.1, 2.2, LEVEL[3], 0.9, 1, 0); for (let i = fx.n(id === 'rocket' ? 26 : 9); i--;) fx.p(0, x + dx * 2, y + 1.5, z + dz * 2, vx * 0.85 - (id === 'rocket' ? dx * 9 * Math.random() : 0) + (Math.random() - 0.5) * 5, 1 + Math.random() * 2, vz * 0.85 - (id === 'rocket' ? dz * 9 * Math.random() : 0) + (Math.random() - 0.5) * 5, 0.7, 0.5, 2.2, rgb('#e8e2d8'), 0.6, 2, 0.5);
+          if (id === 'rocket') { fx.p(9, x + dx * 2.4, y + 1.6, z + dz * 2.4, vx, 0, vz, 0.12, 2, 3.4, LEVEL[2], 1, 0.2, 0); mine((s) => { s.shake = Math.max(s.shake, 0.3); }); } break; }
+        if (id === 'gatling') break; if (id === 'saddle') { fx.boostPop(x, y, z, vx, vz, LEVEL[2]); mine((s) => { s.punch = 0.6; s.shake = Math.max(s.shake, 0.5); }); break; }
+        if (id === 'sixshooter' || id === 'shotgun') { const f = e.face || 1, big = id === 'shotgun', dx = Math.sin(p?.yaw || 0) * f, dz = Math.cos(p?.yaw || 0) * f, mx = x + dx * 2.2, mz = z + dz * 2.2;
         fx.p(7, mx, y + 2, mz, vx, 0, vz, 0.12, big ? 5 : 2.6, 1, LEVEL[3], 1, 0.2, 0); fx.p(3, mx, y + 2, mz, vx + dx * 9, 0.5, vz + dz * 9, 0.22, 0.8, big ? 3.4 : 1.8, LEVEL[2], 1, 2, 0); for (let i = fx.n(big ? 60 : 18); i--;) { const a = (Math.random() - 0.5) * (big ? 0.75 : 0.25), ca = Math.cos(a), sa = Math.sin(a), w = 14 + Math.random() * (big ? 46 : 30); fx.p(2, mx, y + 2, mz, vx + (dx * ca - dz * sa) * w, (Math.random() - 0.4) * 7, vz + (dz * ca + dx * sa) * w, 0.12 + Math.random() * 0.2, 0.11, 2.4, LEVEL[3], 1, 1, 0); } for (let i = fx.n(big ? 14 : 5); i--;) fx.p(0, mx, y + 2, mz, vx * 0.8 + dx * 6 * Math.random(), 1 + Math.random(), vz * 0.8 + dz * 6 * Math.random(), 0.8, 0.5, big ? 3 : 1.6, rgb('#e8e2d8'), 0.6, 2, 0.5);
         mine((s) => { s.shake = Math.max(s.shake, big ? 0.85 : 0.35); s.punch = big ? 0.8 : 0.3; s.dip = big ? 0.9 : 0.3; }); break; } }
         if (ITEMS[e.item]?.id === 'star') fx.boostPop(x, y, z, vx, vz, LEVEL[3]); else if (e.item) fx.poof(x, y + 0.5, z, fx.dust, 0.5); break;
@@ -204,7 +215,7 @@ export class Stage {
       case 'jabhit': this.strike(poses, e.i, e.j, { sg: e.sg, k: e.hard ? 1.35 : 1, arm: ['sword', 'scythe'].includes(ARMS[h?.look]?.id) ? 2 : 1 }); quake(30, 0.4, x, z); mine((s) => { s.kick = 0.8; }); break;
       case 'slam': { const q = poses[e.j], sg = q && (q.x - x) * -Math.cos(p.yaw) + (q.z - z) * Math.sin(p.yaw) < 0 ? -1 : 1; this.strike(poses, e.i, e.j, { sg, k: 1.35 }); quake(40, 0.6, x, z); mine((s) => { s.kick = 1; }); break; }
       case 'shot': this.strike(poses, e.i, e.i, { sg: Math.random() < 0.5 ? -1 : 1, k: 0.5, by: e.by >= 0 ? e.by : e.i, flash: false }); break;
-      case 'mount': fx.poof(x, y, z, fx.dust, 0.25); break; case 'boing': { let b = null, bd = 1e9; for (const z of this.hazards) for (const q of z.parts) if (q.m.boing) { const d = Math.hypot(q.m.group.position.x - x, q.m.group.position.z - p.z); if (d < bd) { bd = d; b = q; } } b?.m.boing(); fx.boostPop(x, y, z, vx, vz, rgb('#ff6ac8')); mine((s) => { s.punch = 0.3; }); break; }
+      case 'mount': fx.poof(x, y, z, fx.dust, 0.25); fx.boostPop(x, y, z, vx, vz, LEVEL[2]); mine((s) => { s.kick = Math.max(s.kick, 0.5); }); break; case 'boing': { let b = null, bd = 1e9; for (const z of this.hazards) for (const q of z.parts) if (q.m.boing) { const d = Math.hypot(q.m.group.position.x - x, q.m.group.position.z - p.z); if (d < bd) { bd = d; b = q; } } b?.m.boing(); fx.boostPop(x, y, z, vx, vz, rgb('#ff6ac8')); mine((s) => { s.punch = 0.3; }); break; }
       case 'vent': fx.boostPop(x, y, z, vx, vz, LEVEL[2]); break; case 'back': fx.poof(x, y + 1, z, fx.dust, 1.4); break;
       case 'plunge': mine((s) => { s.hit = 0.7; }); break;
       case 'finish': fx.confetti(x + Math.sin(p?.yaw || 0) * 6, y + 1.5, z + Math.cos(p?.yaw || 0) * 6, e.place === 1 ? 150 : 70); break;
@@ -236,7 +247,7 @@ export class Stage {
     s.y = damp(s.y, p.y, p.y < s.y ? 13 : 9, dt); s.y = clamp(s.y, p.y - 1.1, p.y + 1.3);
     const ahead = T.at(r.s + 16 + r.speed * 0.35, loc), bend = clamp(-ahead.curv * 34, -1, 1); // + = trail turns right
     s.look = damp(s.look, bend * clamp(sp, 0, 1), 3, dt); s.swing = damp(s.swing, r.drift * 0.3, r.drift ? 3.2 : 5, dt);
-    s.dist = damp(s.dist, 4.75 + clamp(sp, 0, 1.6) * 0.35 + (r.boostT > 0 ? 0.55 : 0) + (r.spinT > 0 ? 1.8 : 0) + (r.down > 0 ? 3.4 : 0) + (r.trainT > 0 ? 4.4 : 0), r.down > 0 ? 7 : boost ? 5 : 2.6, dt);
+    s.dist = damp(s.dist, 4.75 + clamp(sp, 0, 1.6) * 0.35 + (r.boostT > 0 ? 0.55 : 0) + (r.spinT > 0 ? 0.7 : 0) + (r.down > 0 ? 1.9 : 0) + (r.trainT > 0 ? 4.4 : 0), r.down > 0 ? 4 : boost ? 5 : 2.6, dt);
     s.roll = damp(s.roll, clamp(-r.steer * 0.035 - r.drift * 0.045 - (h?.bankR || 0) * 0.45, -0.13, 0.13), 4.5, dt);
     s.fov = damp(s.fov, 60 + clamp(sp, 0, 1.2) * 7 + (boost ? 10 : 0) + s.kick * 9, boost ? 9 : 3.5, dt);
     if (r.boostT > 0) s.shake = Math.max(s.shake, 0.045);
@@ -310,6 +321,7 @@ export class Stage {
   project(view, racer) { const v = this.views[view], p = this.poses?.[racer]; if (!v || !p) return null; tmp.set(p.x, p.y + 2, p.z).project(v.cam); const q = v.spec; return { x: (q.x + (tmp.x * 0.5 + 0.5) * q.w) * this.w, y: (q.y + (0.5 - tmp.y * 0.5) * q.h) * this.h, visible: tmp.z < 1 && Math.abs(tmp.x) < 1 && Math.abs(tmp.y) < 1 }; }
   dispose() { this.unload(); this.fx.dispose(); this.lens?.dispose(); this.canvas.removeEventListener('webglcontextlost', this.onLost); this.canvas.removeEventListener('webglcontextrestored', this.onBack); this.renderer.dispose(); }
 }
+const THROWN = new Set(['snake', 'horseshoe', 'tumbleweed', 'dynamite', 'rocket', 'keg']);
 const GALE = rgb('#7a58d8'), GRIT = rgb('#2a1048'), FOAM = [rgb('#d8fff6'), rgb('#2fb8b8')], POWDER = [rgb('#f4f8ff'), rgb('#c8dcff')], MULCH = [rgb('#b89a5a'), rgb('#4a5a24')];
 const CALM = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const WHITE = new THREE.Color('#ffffff');

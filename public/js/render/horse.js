@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { RIDERS } from '../shared/riders.js';
 import { ITEMS } from '../shared/items.js';
-import { createItemModel } from './props.js';
+import { createItemModel, createGatling, createPods } from './props.js';
 import { createArm, SPAN } from './arms.js';
 import { gait, advance, createPose, chooseLead } from './gait.js';
 
@@ -344,6 +344,8 @@ export function createHorse(look = 0) {
   const loop = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.028, 5, 22), new THREE.MeshStandardMaterial({ color: '#e2b872', roughness: 0.9, emissive: '#5a3a12' })); loop.rotation.x = Math.PI / 2; loop.visible = false; group.add(loop);
   const arm = createArm(look), grip = new THREE.Vector3(); group.add(arm.group, arm.smear);
   const trail = new THREE.Group(); trail.position.set(0, 0.75, -2.35); group.add(trail); let trailId = null;
+  // What the rider is holding (guns), and the rockets strapped on by the Rocket Saddle. Made the first time they're needed.
+  const guns = {}; let gun = null, pods = null; const hold = (id) => { if (!guns[id]) { const o = id === 'gatling' ? createGatling() : { group: createItemModel(id) }; o.group = o.group.group || o.group; group.add(o.group); guns[id] = o; } for (const k in guns) guns[k].group.visible = k === id; return (gun = guns[id]); };
 
   const P = new Float32Array(NB * 3); // euler per bone for this frame
   const set = (b, x, y, z, w = 1) => { const k = (typeof b === 'string' ? B[b] : b) * 3; P[k] += (x - P[k]) * w; P[k + 1] += (y - P[k + 1]) * w; P[k + 2] += (z - P[k + 2]) * w; };
@@ -357,6 +359,7 @@ export function createHorse(look = 0) {
   const api = {
     group, mesh, hooves, hand, strikes: 0, material: mat, look,
     setTrailItem(id) { if (typeof id === 'number') id = ITEMS[id]?.id || null; if (id === trailId) return; trailId = id; trail.clear(); if (id) { const it = createItemModel(id === 'carrots' ? 'carrot' : id); it.scale.setScalar(1.15); trail.add(it); } },
+    act(kind, face) { m.act = { kind, f: face, t: 0 }; }, // 'sixshooter' | 'shotgun' aim and fire, 'toss' throws; face -1 = backwards
     animate(s, dt) {
       m.last = s; dt = Math.min(dt, 0.1); m.t += dt; const t = m.t, sp = s.speed || 0, steer = s.steer || 0;
       const accel = dt > 0 ? (sp - m.spd) / dt : 0; m.spd = sp; m.surge = damp(m.surge || 0, clamp(accel * 0.012, -0.25, 0.3), 6, dt);
@@ -442,6 +445,14 @@ export function createHorse(look = 0) {
       if (m.stumb > 0.01) { const w = m.stumb, q = Math.sin(t * 24); pitch = lerp(pitch, 0.36 + q * 0.07, w); y = lerp(y, -0.26, w); roll += q * 0.1 * w; leg(0, w, 0.12, 0.25 + q * 0.2, 1.35, 0.9); leg(1, w, -0.12, -0.75 - q * 0.3, 0.5, 0.2); add('neck1', 0.35 * w); add('head', -0.45 * w); set('spine', 0.75, 0, 0, w); set('ribs', 0.5, 0, q * 0.1, w); set('rhead', -0.7, 0, 0, w); set('auR', -1.6, 0, -1.0 + q * 0.3, w); }
       if (m.roped > 0.01) { const w = m.roped, q = Math.sin(t * 19); add('neck1', -0.45 * w); add('head', 0.25 * w, q * 0.14 * w); pitch -= 0.1 * w; add('spine', -0.5 * w); add('ribs', -0.3 * w); set('auL', -1.5, 0, 0.9 + q * 0.3, w); set('auR', -1.5, 0, -0.9 + q * 0.3, w); z -= 0.12 * w; }
       if (m.lasso > 0.01) { const w = m.lasso, a = t * 11; set('auR', -0.4 + Math.sin(a) * 0.22, 0, -2.5 + Math.cos(a) * 0.22, w); set('alR', -0.45 + Math.cos(a) * 0.25, 0, -0.25, w); add('spine', -0.18 * w); }
+      // --- guns and throws, ahead or over the shoulder. Backwards = twist right round in the saddle ---
+      { const g = s.gatT > 0 && !s.down; if (g) m.gatF = s.gatF < 0 ? -1 : 1; m.gat = damp(m.gat || 0, g ? 1 : 0, g ? 24 : 9, dt); const A = m.act; if (A) { A.t += dt; if (A.t > 0.5 || s.down) m.act = null; } const shot = A && A.kind !== 'toss' ? sst(-0.05, 0.04, A.t) * (1 - sst(0.34, 0.5, A.t)) : 0;
+        const w = m.jab >= 0 || s.down ? 0 : Math.max(m.gat, shot), f = m.gat > shot ? m.gatF : A?.f || 1; m.aimW = w; m.aimF = f; if (w > 0.02) hold(m.gat > shot ? 'gatling' : A.kind); else if (gun) { gun.group.visible = false; gun = null; }
+        const q = m.gat > shot ? Math.sin(t * 74) * 0.07 : 0, kick = shot && A ? Math.exp(-A.t * 9) * 0.6 : 0;
+        if (w > 0.02 && f > 0) { set('spine', 0.16, 0.25, 0, w); set('ribs', 0.08, 0.2, 0, w); set('rhead', -0.15, -0.35, 0, w); set('auR', -1.25 - kick + q, 0, 0, w); set('alR', 0.95, 0, 0, w); set('auL', -1.05 - kick + q, -0.5, 0, w); set('alL', 0.3, -0.5, 0, w); }
+        else if (w > 0.02) { set('seat', 0, -0.35, 0, w); set('spine', -0.05, -0.65, 0, w); set('ribs', -0.05, -0.65, 0, w); set('rhead', 0, -0.95, 0, w); set('auR', 0, 0, -1.5 - kick - q, w); set('alR', 0.65, -0.65, 0, w); set('auL', -1.2 + q, -0.6, 0, w); set('alL', 0.2, -0.5, 0, w); ry += 0.1 * w; }
+        if (A && A.kind === 'toss' && m.jab < 0 && !s.down) { const u = A.t / 0.45, k = sst(-0.05, 0.12, u) * (1 - sst(0.65, 1, u)), a = sst(0.1, 0.45, u); if (A.f > 0) { set('auR', lerp(-3.5, -0.9, a), 0, -0.15, k); set('alR', lerp(-0.6, 0.7, a), 0, 0, k); add('spine', lerp(-0.25, 0.3, a) * k); } else { set('auR', lerp(-1.1, -3.9, a), 0, -0.3, k); set('alR', lerp(-0.3, 0.7, a), 0, 0, k); add('spine', lerp(0.2, -0.3, a) * k, -0.55 * k); set('rhead', 0, -0.9, 0, k); } }
+      }
 
       // --- start-line rear, and victory rear ---
       const rearW = Math.max(m.rear, m.win * sst(0.35, 0.8, Math.sin(t * 1.5)) * (1 - sst(3, 9, sp)));
@@ -469,21 +480,23 @@ export function createHorse(look = 0) {
       piv.rotation.set(pitch + flip, 0, roll);
       bones[B.seat].position.set(rest[B.seat][0], rest[B.seat][1] + ry, rest[B.seat][2]);
       // THE FALL. Worked out in the horse's space, not the saddle's, so the gallop can't swing the rider about on the end of the rope.
-      // Off: tossed up and back in one arc, over once, onto the belly, two small bounces. Back on: a swing up the rope into the saddle.
-      if (s.down) { if (!m.wasDown) { m.fall = 0; m.reach = 0; m.twist = Math.random() < 0.5 ? -1 : 1; } m.fall = (m.fall || 0) + dt; m.climb = 0; } else if (m.wasDown) m.climb = 0.42; else m.climb = Math.max(0, (m.climb || 0) - dt); m.wasDown = !!s.down;
+      // Off: slips over the tail, no somersault. The horse never notices and keeps cantering. The rider skips along on the rope on their belly,
+      // and as grab goes 0..1 hauls in hand over hand, gets their boots under them and water-skis up behind the tail. Back on: one quick hop.
+      if (s.down) { if (!m.wasDown) { m.fall = 0; m.reach = 0; m.twist = Math.random() < 0.5 ? -1 : 1; m.grabWas = 0; m.pull = 0; } m.fall = (m.fall || 0) + dt; m.climb = 0; } else if (m.wasDown) m.climb = 0.26; else m.climb = Math.max(0, (m.climb || 0) - dt); m.wasDown = !!s.down;
       m.reach = damp(m.reach || 0, s.down ? s.grab || 0 : 1, 7, dt); m.sway = damp(m.sway || 0, s.down ? -steer : 0, 3.2, dt);
+      if (s.down) { if ((s.grab || 0) > m.grabWas + 0.05) m.pull = 1; m.grabWas = s.grab || 0; } m.pull = Math.max(0, (m.pull || 0) - dt * 4.5);
       if (s.down || m.climb > 0) {
-        const T = 0.72, u = s.down ? clamp(m.fall / T, 0, 1) : 1, a = Math.max(0, m.fall - T), far = -3.5 + 1.9 * m.reach, back = s.down ? 0 : sst(0, 1, 1 - m.climb / 0.42), b = bones[B.seat], bump = Math.abs(Math.sin(a * 9)) * 0.42 * Math.exp(-a * 5.5), rub = Math.sin(t * 9) * 0.025 + Math.sin(t * 15.7) * 0.015;
+        const T = 0.4, u = s.down ? clamp(m.fall / T, 0, 1) : 1, up = sst(0.15, 0.8, m.reach), tug = Math.sin(m.pull * Math.PI), far = lerp(-2.75, -1.65, m.reach) + tug * 0.16, back = s.down ? 0 : sst(0, 1, 1 - m.climb / 0.26), b = bones[B.seat], go = clamp(sp / 24, 0, 1.2), hopq = Math.abs(Math.sin(t * 8.2)), bump = hopq * lerp(0.34, 0.12, up) * go * sst(0.7, 1, u), rub = Math.sin(t * 9) * 0.025 + Math.sin(t * 15.7) * 0.015;
         lean.updateMatrix(); piv.updateMatrix(); bones[B.body].updateMatrix(); M.multiplyMatrices(lean.matrix, piv.matrix).multiply(bones[B.body].matrix); Mi.copy(M).invert();
         v0.copy(b.position).applyMatrix4(M); q0.setFromRotationMatrix(M).multiply(q1.setFromEuler(b.rotation)); // where the saddle would put them
-        const ease = 1 - (1 - u) ** 2, start = 1.75, hang = start + 3.5 * u - (3.5 + start - 0.27) * u * u; // one clean throw
-        v1.set(m.sway * 1.5 * ease + Math.sin(t * 2.3) * 0.12 * ease, Math.max(0.27, hang) + bump + (u >= 1 ? rub : 0), lerp(-0.1, far, ease));
-        eu.set(-(TAU - 1.45) * sst(0.02, 0.96, u) + (u >= 1 ? bump * 0.5 + rub : 0), -m.sway * 0.35 * ease, m.twist * Math.sin(u * Math.PI) * 0.5 + m.sway * 0.3 + Math.sin(t * 3.1) * 0.1 * ease); q1.setFromEuler(eu);
-        const stay = s.down ? 1 - sst(0, 0.14, m.fall) : back; if (!s.down) v1.y += Math.sin(back * Math.PI) * 1.1;
+        const ease = 1 - (1 - u) ** 2, floor = lerp(0.3, 0.86, up), drop = 1.75 + 1.3 * u - (1.3 + 1.75 - floor) * u * u, tip = lerp(1.32, -0.2, up); // slides off the back rather than being thrown
+        v1.set(m.sway * 1.3 * ease + Math.sin(t * 2.3) * 0.16 * ease, Math.max(floor, drop) + bump + rub, lerp(-0.1, far, ease));
+        eu.set(tip * ease + (hopq - 0.5) * 0.2 * go * (1 - up) - tug * 0.12, -m.sway * 0.35 * ease, m.twist * Math.sin(u * Math.PI) * 0.35 + m.sway * 0.3 + Math.sin(t * 5.1) * 0.13 * ease); q1.setFromEuler(eu);
+        const stay = s.down ? 1 - sst(0, 0.12, m.fall) : back; if (!s.down) v1.y += Math.sin(back * Math.PI) * 0.85;
         v1.lerp(v0, stay); q1.slerp(q0, stay); b.position.copy(v1).applyMatrix4(Mi); q0.setFromRotationMatrix(Mi); b.quaternion.copy(q0.multiply(q1));
-        const w = 1 - stay, ragd = 1 - u, kickq = Math.sin(t * 8), limb = (n, x, y, z) => { const e = bones[B[n]].rotation; e.set(lerp(e.x, x, w), lerp(e.y, y, w), lerp(e.z, z, w)); };
-        for (const [k, x] of [['L', 1], ['R', -1]]) { limb('au' + k, lerp(-2.85, -1.2 + Math.sin(m.fall * 13 + x) * 0.7, ragd), 0, x * lerp(0.12, 1.5, ragd)); limb('al' + k, lerp(-0.12, -0.6, ragd), 0, 0); limb('lu' + k, lerp(1.4 + kickq * 0.09 * x, 0.5 + Math.sin(m.fall * 11 + x * 2) * 0.6, ragd), 0, x * lerp(0.2, 0.55, ragd)); limb('ll' + k, lerp(0.25 - kickq * 0.22 * x, 0.9, ragd), 0, 0); }
-        limb('spine', lerp(-0.12, 0.3, ragd), 0, m.sway * 0.2); limb('ribs', lerp(-0.2, 0.2, ragd), 0, 0); limb('rhead', lerp(-0.55, 0.2, ragd), Math.sin(t * 2.6) * 0.15, 0);
+        const w = 1 - stay, ragd = 1 - sst(0.3, 1, u), kickq = Math.sin(t * 13), limb = (n, x, y, z) => { const e = bones[B[n]].rotation; e.set(lerp(e.x, x, w), lerp(e.y, y, w), lerp(e.z, z, w)); }, armx = -1.5 - tip * ease - 0.12, side = Math.floor(m.reach * 6.5) % 2 ? 1 : -1; // arms stay on the rope whatever the body does; each tug swaps hands
+        for (const [k, x] of [['L', 1], ['R', -1]]) { const own = x === side ? tug : -tug * 0.4; limb('au' + k, lerp(armx + own * 0.75, armx + 0.4, ragd), 0, x * lerp(0.1, 0.9, ragd)); limb('al' + k, lerp(0.35 - own * 0.9, -0.3, ragd), 0, 0); limb('lu' + k, lerp(lerp(1.35, 0.72, up) + kickq * lerp(0.16, 0.1, up) * x, 0.7, ragd), 0, x * lerp(0.2, 0.12, up)); limb('ll' + k, lerp(lerp(0.3, 0.12, up) - kickq * lerp(0.3, 0.1, up) * x, 0.6, ragd), 0, 0); }
+        limb('spine', lerp(-0.14, 0.12, up) - tug * 0.15, 0, m.sway * 0.2); limb('ribs', lerp(-0.2, 0.1, up), 0, 0); limb('rhead', lerp(-0.6, 0, up), Math.sin(t * 2.6) * 0.12, 0);
       }
 
       // Sheriff's star: molten shimmer
@@ -495,6 +508,8 @@ export function createHorse(look = 0) {
       cloak.mat.opacity = mat.opacity; cloak.mat.depthWrite = mat.depthWrite; if (group.visible) { Mi.copy(mesh.matrixWorld).invert(); M.multiplyMatrices(Mi, bones[B.ribs].matrixWorld); for (let k = 0; k < CW; k++) { const f = (k / (CW - 1)) * 2 - 1; pins[k].set(f * 0.27, 0.2 - f * f * 0.05, -0.17 + f * f * 0.13).applyMatrix4(M); } if (dt > 1e-5) { m.py ??= group.position.y; const vy = clamp((group.position.y - m.py) / dt, -14, 14); m.py = group.position.y; cloak.step(dt, pins, sp, m.lean, vy, y + fy, m.wasDown); } } else cloak.fresh = true;
       for (let i = 0; i < 4; i++) { const L = LEGS[i]; hooves[i].copy(HOOF).applyMatrix4(bones[L[L.length - 1]].matrixWorld); }
       hand.set(0, 0, 0.05).applyMatrix4(bones[B.ahR].matrixWorld);
+      if (gun) { const g = gun.group; g.position.copy(hand); group.worldToLocal(g.position); g.position.y += 0.06; const r = gun.spin ? 0 : Math.exp(-(m.act?.t || 0) * 9) * 0.5; g.rotation.set(-r, 0, 0); g.rotation.order = 'YXZ'; g.rotation.y = m.aimF < 0 ? Math.PI : 0; g.scale.setScalar(Math.max(0.01, m.aimW)); gun.spin?.(t * 34); }
+      if (s.rideT > 0) { if (!pods) { pods = createPods().group; bones[B.body].add(pods); pods.position.set(0, 0.12, -0.2); } pods.visible = true; pods.scale.setScalar(0.9 + Math.sin(t * 60) * 0.02); } else if (pods) pods.visible = false;
       if (m.jab >= 0 && !s.down && !(s.spinT > 0) && !(s.trainT > 0)) { const L = m.jabX > 0, k = arm.kind === 'boot'; grip.set(0, k ? -0.12 : 0, k ? 0 : 0.05).applyMatrix4(bones[k ? B[L ? 'llL' : 'llR'] : B[L ? 'ahL' : 'ahR']].matrixWorld); group.worldToLocal(grip); arm.place(m.jab, m.jabX, grip, 1.15); } else arm.hide();
       loop.visible = m.lasso > 0.3; if (loop.visible) { const q = t * 11; loop.position.copy(hand); group.worldToLocal(loop.position); loop.position.y += 0.5; loop.position.x += Math.sin(q) * 0.35; loop.position.z += Math.cos(q) * 0.35; loop.rotation.set(Math.PI / 2 + Math.sin(q) * 0.25, Math.cos(q) * 0.25, 0); loop.scale.setScalar(m.lasso * 1.15); }
       if (trailId) { trail.position.y = 0.72 + Math.sin(t * 9) * 0.07; trail.position.x = Math.sin(t * 3.1) * 0.12; trail.rotation.y += dt * 2.4; }

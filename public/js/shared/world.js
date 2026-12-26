@@ -1,7 +1,7 @@
 // The whole race simulation. No DOM, no rendering, so it runs the same on the host, on phones
 // (to predict ahead of the network) and in Node tests.
 import { Track, clamp, lerp, wrapAngle, rng } from './track.js';
-import { ITEM, ITEMS, pickItem } from './items.js';
+import { BACKWARD, ITEM, ITEMS, pickItem } from './items.js';
 
 export const DT = 1 / 60;
 export const TOP = 38;            // m/s flat out
@@ -10,27 +10,27 @@ export const COUNT = 4;           // seconds from grid to GO
 export const DRIFT_LV = [0.55, 1.3, 2.2];
 export const OVERCOOK = 3.1;      // hold a slide past this and the whole charge is lost
 export const TRICK_T = 0.4;       // gap between tricks. They can't be failed: tap in the air for more speed, or don't
-export const KICKS = 3, TAP = 0.2, HOP_WAIT = 0.6, JAB_REST = 0.8, PARRY = 0.4; // most kicks you can bank, and how quick a press counts as a tap
+export const KICKS = 3, TAP = 0.2, HOP_WAIT = 0.6, JAB_REST = 0.8, PARRY = 0.4, SWING = 0.18; // most kicks you can bank, and how quick a press counts as a tap
 // Kicks are earned, never given: you line up with none. Slides by level, then a ramp, a crate, a landed trick, a jumped bull, a rival booted.
 export const EARN = { slide: [0, 0.34, 1, 1.5], ramp: 1, box: 0.5, trick: 0.2, vault: 0.5, boot: 0.5, parry: 0.5 };
 // What a well-timed side attack can swat away. Not the train. Nobody parries the train.
-const PARRIED = new Set(['snowball', 'boulder', 'bull', 'cow', 'cart', 'ball', 'strike', 'log', 'tree', 'worm', 'tumble', 'shoe', 'goat']), ROLLING = new Set(['snowball', 'boulder', 'bull', 'cow', 'cart', 'log']);
+const PARRIED = new Set(['snowball', 'boulder', 'bull', 'cow', 'cart', 'ball', 'strike', 'log', 'tree', 'worm', 'tumble', 'shoe', 'goat', 'devil', 'rocket', 'shot', 'slam']), ROLLING = new Set(['snowball', 'boulder', 'bull', 'cow', 'cart', 'log']);
 // Thumb to turn: gentle round the middle for picking a line, the lot at full lean for a hairpin. unbend() is the way back, for the bots.
 const bow = (s) => s * (0.65 + 0.35 * s * s);
 export const unbend = (t) => { const a = Math.min(1, Math.abs(t)); let s = a; for (let i = 0; i < 5; i++) s -= (bow(s) - a) / (0.65 + 1.05 * s * s); return Math.sign(t) * s; };
 export const FOLLOW = 0.45; // how much of a bend the horse takes by itself, so your thumb stays in the gentle middle
 // MERCY, in seconds. Thrown again this soon and a rider only staggers; and the bots leave a rider they've just hurt alone. Easy, medium, hard.
-const MERCY = [30, 20, 0], TRUCE = [60, 28, 10];
-const G = 30, RAD = 1.15, COAST = 15;
+const MERCY = [30, 20, 0], TRUCE = [60, 28, 10], SHELLED = [25, 11, 0];
+const G = 30, RAD = 1.15, COAST = 15, CANTER = 27; // how fast a horse runs on without its rider
 export const LAUNCH = 9.4;
 export const TRAIN = { t: 6.5, top: 74, wide: 4.6, long: 6.5, rest: 60 }; // nearly twice a gallop, and it flattens half the trail
-const TRAILS = new Set(['snake', 'horseshoe', 'tumbleweed', 'dynamite']); // items you can hold behind you as a shield
+const TRAILS = new Set(['snake', 'horseshoe', 'tumbleweed', 'dynamite', 'keg']); // items you can hold behind you as a shield
 
 // Every field here is copied into network snapshots, in this order.
 export const F = ['x', 'y', 'z', 'vy', 'yaw', 'vyaw', 'speed', 'steer', 'drift', 'charge', 'boostT', 'boostV', 'spinT', 'spinK', 'invT', 'starT', 'trainT',
-  'lassoT', 'lassoTo', 'roped', 'item', 'itemN', 'rollT', 'prog', 'idx', 's', 'd', 'kx', 'kz', 'air', 'trick', 'finT', 'place', 'flags', 'mult', 'draft', 'hold', 'wasDrift', 'stumbT', 'trail', 'down', 'grab', 'tapT', 'chain', 'chainT', 'trickT', 'dropT', 'shovT', 'kick', 'pressT', 'hopT', 'hopped', 'jabT', 'jabS'];
+  'lassoT', 'lassoTo', 'roped', 'item', 'itemN', 'rollT', 'prog', 'idx', 's', 'd', 'kx', 'kz', 'air', 'trick', 'finT', 'place', 'flags', 'mult', 'draft', 'hold', 'wasDrift', 'stumbT', 'trail', 'down', 'grab', 'tapT', 'chain', 'chainT', 'trickT', 'dropT', 'shovT', 'kick', 'pressT', 'hopT', 'hopped', 'jabT', 'jabS', 'gatT', 'gatF', 'rideT'];
 const EF = ['id', 'type', 's', 'd', 'h', 'vs', 'vd', 'vh', 'owner', 'target', 't'];
-export const E = { SNAKE: 1, TUMBLE: 2, SHOE: 3, TNT: 4, DEVIL: 5, GOAT: 6, BULLET: 7 };
+export const E = { SNAKE: 1, TUMBLE: 2, SHOE: 3, TNT: 4, DEVIL: 5, GOAT: 6, BULLET: 7, ROCKET: 8, KEG: 9 };
 
 const scratch = {}, scratch2 = {};
 
@@ -104,7 +104,7 @@ export class World {
   hit(r, kind, by = -1, look = kind, part = -1) {
     if (this.safe(r) || this.predict) return false;
     if (r.jabT > JAB_REST - PARRY && PARRIED.has(kind)) { this.parry(r, kind, look, part); return false; }
-    if (this.truce(r, by)) return false;
+    if (kind === 'slam' || kind === 'kick') { if (this.truce(r, by)) return false; } else if (!r.bot && this.racers[by]?.bot && kind !== 'ram') { if (this.time - (r.shelledAt ?? -99) < SHELLED[this.level]) return false; r.shelledAt = this.time; } // bots take turns shooting at people
     if (kind === 'snake' || kind === 'shoe' || kind === 'tumble' || kind === 'log') { this.stumble(r, kind, by); r.invT = 1.6; return true; } // small stuff staggers you; it takes something big to unseat you
     if (kind === 'shot') { // one bullet rocks you, a second soon after staggers you. Lead never throws anyone.
       if (r.shotAt > this.time - 2.5) { r.shotAt = -9; this.stumble(r, kind, by); r.invT = 1.8; } else { r.shotAt = this.time; r.speed *= 0.8; r.invT = 0.12; r.drift = 0; r.charge = 0; this.emit('shot', r, { by }); }
@@ -113,8 +113,8 @@ export class World {
     const big = kind === 'boom' || kind === 'devil' || kind === 'goat' || kind === 'train' || kind === 'ball' || kind === 'tree' || kind === 'snowball' || kind === 'boulder' || kind === 'worm' || kind === 'strike' || kind === 'ram';
     if (!r.bot && kind !== 'train') { if (this.time - (r.fellAt ?? -99) < MERCY[this.level]) { this.stumble(r, kind, by); r.invT = 2.2; return true; } r.fellAt = this.time; }
     if (r.trail) { r.trail = 0; r.item = 0; r.itemN = 0; }
-    Object.assign(r, { stumbT: 0, spinT: big ? 0.95 : 0.6, spinK: big ? 2 : 1, down: 1, grab: 0, tapT: 0, drift: 0, charge: 0, chain: 0, chainT: 0, boostT: 0, lassoT: 0, lassoTo: -1, trick: 0, trickT: 0 }); r.speed *= 0.45;
-    if (big && kind !== 'ram') { r.vy = 10; r.air = 0.01; }
+    Object.assign(r, { stumbT: 0, spinT: 0, spinK: 0, down: 1, grab: 0, tapT: 0, drift: 0, charge: 0, chain: 0, chainT: 0, boostT: 0, lassoT: 0, lassoTo: -1, trick: 0, trickT: 0, gatT: 0, rideT: 0 }); r.speed = Math.max(r.speed * 0.78, Math.min(r.speed, 22)); // your horse keeps running, it just stops sprinting
+    if (big && kind !== 'ram') { r.vy = 6; r.air = 0.01; }
     this.emit('hit', r, { k: look, by });
     return true;
   }
@@ -125,14 +125,16 @@ export class World {
     r.invT = Math.max(r.invT, 0.7); r.speed = Math.max(r.speed, 30); this.boost(r, 0.8, 11); this.earn(r, EARN.parry);
     const n = part >= 0 && ROLLING.has(kind) ? part : -1; if (n >= 0) this.swat[n] = this.time + 1.6; this.emit('parry', r, { k: look, n, sg: r.jabS });
   }
-  stumble(r, k, by = -1) { r.stumbT = 0.75; r.speed *= 0.6; r.drift = 0; r.charge = 0; r.chain = 0; r.chainT = 0; r.boostT = 0; this.emit('stumble', r, { k, by }); }
+  stumble(r, k, by = -1) { r.stumbT = 0.55; r.speed *= 0.72; r.drift = 0; r.charge = 0; r.chain = 0; r.chainT = 0; r.boostT = 0; this.emit('stumble', r, { k, by }); }
 
   sideKick(r, sg) {
-    this.emit('jab', r, { sg }); if (this.predict) return;
+    this.emit('jab', r, { sg }); r.swing = sg; } // the boot lands a beat later, in stepRacer: time enough to swing back and block it
+  landKick(r, sg) {
     const T = this.track; let t = null, best = 5.4;
     for (const o of this.racers) { if (o === r || o.finT || Math.abs(T.delta(r.s, o.s)) > 3.8 || Math.abs(o.y - r.y) > 2.4) continue; const side = (o.d - r.d) * sg; if (side > 0.2 && side < best) { best = side; t = o; } }
     if (!t) { r.speed *= 0.94; return; }
     const o = T.at(t.s, scratch2), push = r.boostT > 0 ? 23 : 17; if (t.trainT > 0 || t.starT > 0) return;
+    if (t.jabT > JAB_REST - PARRY && t.jabS === -sg) { for (const [q, w] of [[r, -sg], [t, sg]]) { q.kx -= o.tz * w * 7; q.kz += o.tx * w * 7; q.invT = Math.max(q.invT, 0.5); } t.swing = 0; this.emit('cancel', r, { j: t.i, sg }); return; } // both swung at each other: boots meet, nobody's hurt
     t.kx -= o.tz * sg * push; t.kz += o.tx * sg * push; t.shovT = 0.55; t.shovBy = r.i; this.earn(r, EARN.boot);
     const hard = !this.safe(t) && (t.stumbT > 0 || r.boostT > 0.25); this.emit('jabhit', r, { j: t.i, sg, hard });
     if (!this.safe(t) && t.air <= 0) { t.vy = 5.5; t.y += 0.05; t.air = 0.01; } // booted clean off its hooves
@@ -145,7 +147,7 @@ export class World {
 
   stepRacer(r, inp, dt, lead) {
     const T = this.track;
-    for (const k of ['boostT', 'spinT', 'invT', 'starT', 'trainT', 'lassoT', 'roped', 'stumbT', 'tapT', 'chainT', 'trickT', 'shovT']) if (r[k] > 0) r[k] = Math.max(0, r[k] - dt);
+    for (const k of ['boostT', 'spinT', 'invT', 'starT', 'trainT', 'lassoT', 'roped', 'stumbT', 'tapT', 'chainT', 'trickT', 'shovT', 'gatT', 'rideT']) if (r[k] > 0) r[k] = Math.max(0, r[k] - dt);
     if (r.trainT > 0) r.rode = 1; else if (r.rode) { r.rode = 0; r.invT = Math.max(r.invT, 1.2); this.boost(r, 1.4, 14); } // it spits you out at speed
     if (r.boostT <= 0) r.boostV = 0; if (r.chainT <= 0 && !r.drift) r.chain = 0;
     if (r.dropT > 0) return this.falling(r, dt);
@@ -159,19 +161,21 @@ export class World {
       const tgt = T.at(r.s + 5 + Math.min(r.speed, 54) * 0.16, scratch2), lane = steer * Math.max(0, tgt.hw - 2.5), want = Math.atan2(tgt.x - tgt.tz * lane - r.x, tgt.z + tgt.tx * lane - r.z);
       rail = clamp(-wrapAngle(want - r.yaw) * 7, -4, 4); steer = clamp(rail / 2, -1, 1); drift = false; brake = false; go = true;
     }
+    if (r.rideT > 0 && r.trainT <= 0 && !r.down) { const lane = clamp(r.d + steer * 6, -o.hw + 3, o.hw - 3), tg = T.at(r.s + 6 + r.speed * 0.2, scratch2), want = Math.atan2(tg.x - tg.tz * lane - r.x, tg.z + tg.tx * lane - r.z); rail = clamp(-wrapAngle(want - r.yaw) * 6, -3.4, 3.4); drift = false; } // ROCKET SADDLE holds the trail, you pick the lane
     if (r.spinT > 0) steer *= 0.3;
     { const v = r.drift ? 9 : steer * r.steer < 0 || Math.abs(steer) < Math.abs(r.steer) ? 40 : 26; r.steer += clamp(steer - r.steer, -dt * v, dt * v); } // quick to answer, quicker still to change its mind
 
     // DRAGGED. You still race and still steer; tap fast to haul yourself back into the saddle.
     if (r.down) {
-      if (r.spinT <= 0) { r.grab += dt * 0.17; if (tap && r.tapT <= 0) { r.grab += 0.17; r.tapT = 0.07; this.emit('grab', r); } }
-      if (r.grab >= 1 && r.air <= 0) { r.down = 0; r.grab = 0; r.invT = 3.5; this.boost(r, 0.6, 9); this.emit('mount', r); }
+      if (r.spinT <= 0) { r.grab += dt * 0.1; if (tap && r.tapT <= 0) { r.grab += 0.17; r.tapT = 0.07; this.emit('grab', r); } }
+      if (r.grab >= 1 && r.air <= 0) { r.down = 0; r.grab = 0; r.invT = 3; this.boost(r, 0.8, 11); this.emit('mount', r); }
     }
     const able = r.spinT <= 0 && r.stumbT <= 0 && !r.down;
     // KICK. Same thumb: a quick tap on the ground puts the heels in, if you've earned one.
     if (tap) r.pressT = able && r.air <= 0.05 && r.trainT <= 0 ? 0.001 : 0; else if (drift && r.pressT > 0) r.pressT += dt;
     // SIDE KICK. Swipe left or right: a boot into whoever is alongside. Miss and you lose a step.
     if (r.jabT > 0) r.jabT = Math.max(0, r.jabT - dt); if (r.hopT > 0) r.hopT = Math.max(0, r.hopT - dt);
+    if (r.swing && r.jabT <= JAB_REST - SWING) { const sg = r.swing; r.swing = 0; if (able && !this.predict && !r.finT) this.landKick(r, sg); }
     if (inp.jab !== undefined && inp.jab !== r.jabPrev) { const first = r.jabPrev === undefined; r.jabPrev = inp.jab; r.pressT = 0; if (!first && able && r.jabT <= 0 && r.trainT <= 0 && !r.finT) { r.jabT = JAB_REST; r.jabS = inp.jab & 1 ? 1 : -1; this.sideKick(r, r.jabS); } }
     // JUMP. Only straight after a kick, so there's no hopping along on the spot.
     if (tap && able && r.hopT > 0 && r.air <= 0 && r.trainT <= 0) { r.hopT = 0; r.pressT = 0; r.vy = 8.8; r.y += 0.05; r.air = 0.01; r.hopped = 1; r.drift = 0; r.charge = 0; this.emit('jump', r, { k: 'kick' }); }
@@ -198,8 +202,7 @@ export class World {
     // In a slide the thumb still decides the line: neutral drifts gently in, full lean tightens it, leaning away eases you back out. Kept calmer than riding: small thumb moves make small changes.
     const wide = 1 - 0.14 * clamp((sp - 25) / 15, 0, 1); // hooves alone will hold a bend, but they scrub off pace doing it: sliding is the quick way round
     let w = r.drift ? r.drift * (0.42 + (r.steer * r.drift > 0 ? 1.85 : 0.8) * bow(r.steer) * r.drift) : bow(r.steer) * 2.4 * tight * wide - (grounded && r.spinT <= 0 && Math.abs(wrapAngle(r.yaw - o.yaw)) < 1 ? FOLLOW * o.curv * sp : 0);
-    if (r.down) w *= 0.8;
-    if (r.trainT > 0) w = rail;
+    if (r.trainT > 0 || (r.rideT > 0 && !r.down)) w = rail;
     if (r.drift && inp.assist) w += (clamp(-wrapAngle(ahead - r.yaw) * 2.4, -1.6, 1.6) - w) * 0.35; // helping hand follows the bend
     if (sp < 4) w *= sp / 4;
     if (flying) w *= 0.6; if (r.stumbT > 0) w *= 0.5;
@@ -222,7 +225,7 @@ export class World {
     // Speed.
     const off = Math.abs(r.d) > o.hw + 0.3 && grounded;
     let max = TOP * (r.mult || 1) * (1 - 0.16 * r.steer * r.steer * (r.drift ? 0 : 1)) * (1 + 0.045 * clamp((lead - r.prog) / 260, 0, 1)) - o.slope * 14, rate = 0.95;
-    if (off && r.starT <= 0) max *= 0.55;
+    if (off && r.starT <= 0) max *= r.down ? 0.7 : 0.55;
     // RIVER: the bright water is the current and it carries you. Everywhere else you're wading.
     if (T.wet[r.idx % T.N] && r.air <= 0 && r.starT <= 0) { if (Math.abs(r.d - T.flow(r.s)) < T.FLOW) { max += 7; rate = 1.7; } else { max -= 5; rate = 1.3; } }
     // SOFT GROUND: sand drags you under and lava gives you the hot foot. Go round, or go over.
@@ -243,10 +246,10 @@ export class World {
     } else r.lassoTo = -1;
     if (!go && r.boostT <= 0 && r.trainT <= 0) { max = Math.min(max, COAST); rate = 1.15; }
     if (brake) { max = 6; rate = 1.8; }
-    if (r.down) { max = Math.min(max, 19); rate = 1.3; }
-    if (r.stumbT > 0) { max = Math.min(max, 17); rate = 1; }
+    if (r.down) { max = Math.min(max, CANTER); rate = 1.6; }
+    if (r.stumbT > 0) { max = Math.min(max, 22); rate = 1; }
     if (r.spinT > 0) { max = Math.min(max, 13); rate = 1.6; }
-    if (r.speed > max) rate = off ? 2.4 : (r.trainT > 0 ? 4 : Math.min(rate, 1.5)) + (brake || r.spinT > 0 ? 1 : 0);
+    if (r.speed > max) rate = off ? 2.4 : (r.trainT > 0 ? 4 : Math.min(rate, 1.5)) + (brake || r.spinT > 0 ? 1 : 0) - (r.down ? 0.6 : 0);
     if (r.air > 0 && r.speed < max) rate *= 0.3;
     r.speed += (max - r.speed) * (1 - Math.exp(-rate * dt)); if (r.speed < 0) r.speed = 0;
 
@@ -309,8 +312,10 @@ export class World {
     for (let n = 0; n < this.parts.length; n++) {
       const h = this.parts[n]; if (this.swat[n] > this.time) continue;
       const ds = Math.abs(T.delta(h.s, r.s)); if (h.type === 'shroom') { if (r.air <= 0 && ds < 4 && r.trainT <= 0 && !r.down && (h.x - r.x) ** 2 + (h.z - r.z) ** 2 < 7.5) { r.vy = 13; r.y += 0.05; r.air = 0.01; r.hopped = 0; r.drift = 0; r.charge = 0; this.emit('boing', r); } continue; }
-      if (h.type === 'tree') { if (h.falls && ds < 1.7 && r.d > h.lo - 0.6 && r.d < h.hi + 0.6) { if (h.crush) this.hit(r, 'tree', -1, h.look); else if (r.y - h.y < 1.3) this.hit(r, 'log'); } continue; }
-      if (h.type === 'log') { if (ds < 1.3 && Math.abs(r.d - h.d) < h.w + 0.5 && r.y - h.y < 1.1) this.hit(r, 'log', -1, 'log', n); continue; }
+      if (h.type === 'tree') { if (h.falls && ds < 1.7 && r.d > h.lo - 0.6 && r.d < h.hi + 0.6) { if (h.crush) this.hit(r, 'tree', -1, h.look); else if (r.air <= 0 && r.speed > 16 && r.trainT <= 0) { r.vy = LAUNCH; r.y += 0.05; r.air = 0.01; r.hopped = 0; r.drift = 0; r.charge = 0; this.emit('jump', r, { k: 'log' }); this.emit('clear', r); } else if (r.air <= 0) this.hit(r, 'log'); } continue; }
+      if (h.type === 'log') { const near = Math.abs(r.d - h.d) < h.w + 0.5; // the horse sees it coming and jumps it, so you can trick off it. Only a dawdler trips.
+        if (near && r.air <= 0 && r.speed > 16 && r.trainT <= 0 && Math.abs(T.delta(r.s, h.s)) < 1.4 + r.speed * 0.09 && T.delta(r.s, h.s) > -0.5) { r.vy = LAUNCH; r.y += 0.05; r.air = 0.01; r.hopped = 0; r.drift = 0; r.charge = 0; this.emit('jump', r, { k: 'log' }); this.emit('clear', r); }
+        else if (near && ds < 1.3 && r.y - h.y < 1.1 && r.air <= 0) this.hit(r, 'log', -1, 'log', n); continue; }
       if (h.type === 'vent') { if (h.on && r.air <= 0 && ds < 4 && (h.x - r.x) ** 2 + (h.z - r.z) ** 2 < h.w * h.w) { r.vy = 14; r.air = 0.01; r.drift = 0; r.charge = 0; this.emit('vent', r); } continue; }
       if (h.type === 'worm') { if (ds < h.r + 0.6 && r.y - h.y < 3 && ((h.inA && Math.abs(r.d - h.dA) < h.r + 0.5) || (h.inB && Math.abs(r.d - h.dB) < h.r + 0.5))) this.hit(r, 'worm'); continue; }
       if (h.type === 'strike') { if (h.on && ds < h.r + 0.6 && (h.x - r.x) ** 2 + (h.z - r.z) ** 2 < (h.r + 0.5) ** 2 && r.y - h.y < 6) this.hit(r, 'strike', -1, h.look); continue; }
@@ -343,7 +348,8 @@ export class World {
     }
     if (!this.predict) {
       const use = inp.use ?? r.useSeen;
-      if (use !== r.useSeen) { r.useSeen = use; if (r.item && !r.down && !r.finT && !r.trail) { if (inp.held && TRAILS.has(ITEMS[r.item].id)) { r.trail = 1; this.emit('trail', r); } else this.use(r); } }
+      if (r.gatT > 0 && !r.finT) { const k = Math.floor((1.7 - r.gatT) * 11); while ((r.gatN ?? 0) <= k) { r.gatN = (r.gatN ?? 0) + 1; this.shoot(r, r.gatF, r.gatF < 0 ? -58 : r.speed + 78, this.aim(r, r.gatF, 65), 0, (this.rand() - 0.5) * 9); this.emit('gat', r, { face: r.gatF }); } }
+      if (use !== r.useSeen) { r.useSeen = use; r.aft = inp.back ? 1 : 0; if (r.item && !r.down && !r.finT && !r.trail) { if (inp.held && !inp.back && TRAILS.has(ITEMS[r.item].id)) { r.trail = 1; this.emit('trail', r); } else this.use(r); } }
       else if (r.trail && !inp.held) { r.trail = 0; if (r.item && !r.down) this.use(r); }
       // Drafting
       let tail = false; if (r.speed > 25) for (const t of this.racers) { if (t === r) continue; const gap = t.prog - r.prog; if (gap > 2.5 && gap < 13 && Math.abs(t.d - r.d) < 1.7) { tail = true; break; } }
@@ -352,7 +358,7 @@ export class World {
       r.stuck = r.speed < 3 && r.spinT <= 0 && !brake && go ? r.stuck + dt : 0;
       if (r.stuck > 2) { const p = T.place(r.s, 0); r.x = p.x; r.z = p.z; r.y = p.y; r.yaw = r.vyaw = p.yaw; r.d = 0; r.speed = 12; r.stuck = 0; r.invT = 1.5; }
       const fin = this.laps * T.length;
-      if (!r.finT && r.prog >= fin) { r.finT = this.time; r.auto = true; r.item = 0; r.trail = 0; r.rollT = 0; this.rank(); this.emit('finish', r, { place: r.place }); }
+      if (!r.finT && r.prog >= fin) { r.finT = this.time; r.auto = true; r.gatT = r.rideT = 0; r.item = 0; r.trail = 0; r.rollT = 0; this.rank(); this.emit('finish', r, { place: r.place }); }
       const lp = this.lap(r); if (r.lapSeen === undefined) r.lapSeen = 1; if (lp > r.lapSeen && !r.finT) { r.lapSeen = lp; this.emit('lap', r, { lap: lp, last: lp === this.laps }); }
     }
   }
@@ -369,30 +375,33 @@ export class World {
   trainOk(r) { const n = this.racers.length; return n > 1 && r.place === n && this.time > 15 && this.time > (r.railAt ?? -1e9) + TRAIN.rest && !this.racers.some((q) => q !== r && (q.trainT > 0 || q.item === ITEM.train)); }
   swapTrain(r) { r.offT = 0; r.item = pickItem(r.place, this.racers.length, this.rand, { train: true }); r.itemN = ITEMS[r.item].n || 1; this.emit('item', r, { item: r.item }); }
 
-  use(r) {
+  use(r, aft = r.aft) {
     if (r.item === ITEM.train && r.place !== this.racers.length) { if (!this.predict) this.swapTrain(r); return; }
-    const id = ITEMS[r.item].id, T = this.track; let ok = true, face = 1;
+    const id = ITEMS[r.item].id, T = this.track; let ok = true, face = aft && BACKWARD.has(id) ? -1 : 1; const bk = face < 0, vsOf = (over) => (bk ? Math.min(-14, r.speed * 0.4 - over) : r.speed + over);
+    const nextBack = () => { let best = null; for (const t of this.racers) if (t !== r && !t.finT && t.prog < r.prog && (!best || t.prog > best.prog)) best = t; return best; };
     const nextAhead = () => { let best = null; for (const t of this.racers) if (t !== r && !t.finT && t.prog > r.prog && (!best || t.prog < best.prog)) best = t; return best; };
     const spawn = (type, o) => { if (this.ents.length > 28) { const k = this.ents.findIndex((e) => e.type === E.SNAKE); this.ents.splice(Math.max(0, k), 1); } this.ents.push({ id: this.nextId = (this.nextId % 60000) + 1, type, s: r.s, d: r.d, h: 0, vs: 0, vd: 0, vh: 0, owner: r.i, target: -1, t: 0, ...o }); };
     const head = -wrapAngle(r.vyaw - T.at(r.s, scratch2).yaw);
     if (id === 'carrot' || id === 'carrots') { this.boost(r, 1.25, 17); this.emit('boost', r, { k: 'carrot' }); }
     else if (id === 'snake') spawn(E.SNAKE, { s: r.s - 4 });
-    else if (id === 'tumbleweed') spawn(E.TUMBLE, { s: r.s + 4, vs: Math.max(48, r.speed + 16), vd: Math.sin(clamp(head, -0.6, 0.6)) * 48 });
-    else if (id === 'horseshoe') { const t = nextAhead(); spawn(E.SHOE, { s: r.s + 3, vs: Math.max(56, r.speed + 18), target: t ? t.i : -1 }); }
-    else if (id === 'dynamite') spawn(E.TNT, { s: r.s + 2, h: 2, vs: r.speed + 15, vh: 11, vd: Math.sin(clamp(head, -0.5, 0.5)) * 30 });
-    else if (id === 'lasso') { const t = nextAhead(); if (t && t.prog - r.prog < 85) { r.lassoTo = t.i; r.lassoT = 2.6; } else ok = false; }
+    else if (id === 'tumbleweed') spawn(E.TUMBLE, bk ? { s: r.s - 4, vs: -18 } : { s: r.s + 4, vs: Math.max(48, r.speed + 16), vd: Math.sin(clamp(head, -0.6, 0.6)) * 48 });
+    else if (id === 'horseshoe') { const t = bk ? nextBack() : nextAhead(); spawn(E.SHOE, { s: r.s + 3 * face, vs: bk ? -20 : Math.max(56, r.speed + 18), target: t ? t.i : -1 }); }
+    else if (id === 'dynamite') spawn(E.TNT, bk ? { s: r.s - 2, h: 2, vs: r.speed * 0.25, vh: 8 } : { s: r.s + 2, h: 2, vs: r.speed + 15, vh: 11, vd: Math.sin(clamp(head, -0.5, 0.5)) * 30 });
+    else if (id === 'rocket') { const t = this.aim(r, face, 90); spawn(E.ROCKET, { s: r.s + 3 * face, h: 1.2, vs: bk ? -46 : r.speed + 52, target: t ? t.i : -1, vd: Math.sin(clamp(head, -0.4, 0.4)) * 40 * face }); }
+    else if (id === 'keg') spawn(E.KEG, bk ? { s: r.s - 4, vs: 0, t: 10 } : { s: r.s + 4, vs: r.speed + 13, vd: Math.sin(clamp(head, -0.5, 0.5)) * 30 });
+    else if (id === 'gatling') { r.gatT = 1.7; r.gatF = face; r.gatN = 0; }
+    else if (id === 'saddle') { r.rideT = 2.8; r.stumbT = 0; this.boost(r, 2.8, 21); this.emit('boost', r, { k: 'saddle' }); }
+    else if (id === 'lasso') { const t = bk ? nextBack() : nextAhead(); if (bk) { if (t && r.prog - t.prog < 60 && !this.safe(t)) { this.stumble(t, 'lasso', r.i); t.invT = 1.6; this.boost(r, 1, 14); } else ok = false; } else if (t && t.prog - r.prog < 85) { r.lassoTo = t.i; r.lassoT = 2.6; } else ok = false; }
     else if (id === 'star') { r.starT = 6.5; }
     else if (id === 'train') { r.railAt = this.time; r.trainT = TRAIN.t; r.drift = 0; r.charge = 0; r.stumbT = 0; r.spinT = 0; r.speed = Math.max(r.speed, 48); }
     else if (id === 'devil') spawn(E.DEVIL, { s: r.s + 5, vs: 78 });
     else if (id === 'goat') spawn(E.GOAT, { s: r.s + 4, vs: 60 });
     else if (id === 'sixshooter') { // two rounds a pull, aimed where the next rider is heading. Swerve after the bang and they miss.
-      let t = null; for (const q of this.racers) { const g = T.delta(r.s, q.s); if (q !== r && !q.finT && g > 2 && g < 75 && (!t || g < T.delta(r.s, t.s))) t = q; }
-      const vs = r.speed + 78; let vd = Math.sin(clamp(head, -0.4, 0.4)) * 60; if (t) { const eta = T.delta(r.s, t.s) / Math.max(20, vs - t.speed), side = -Math.sin(wrapAngle(t.vyaw - T.at(t.s, scratch2).yaw)) * t.speed; vd = clamp((t.d + side * eta - r.d) / eta, -45, 45); }
-      for (const k of [0, 1]) spawn(E.BULLET, { s: r.s + 2.5 - k * 4.5, vs, vd: vd + (k ? 1.2 : -1.2), h: 1.2 });
+      const t = this.aim(r, face, 75), vs = vsOf(78); for (const k of [0, 1]) this.shoot(r, face, vs, t, k * 4.5, k ? 1.2 : -1.2);
     } else if (id === 'shotgun') { // whoever's close ahead gets it. Nobody there? It goes off backwards and the kick throws you forward.
-      const inCone = (q, f) => { const g = T.delta(r.s, q.s) * f; return g > -0.5 && g < 19 && Math.abs(q.d - r.d) < 2.2 + g * 0.32 && Math.abs((q.y ?? r.y) - r.y) < 5; }, ahead = this.racers.some((q) => q !== r && !q.finT && inCone(q, 1)); face = ahead ? 1 : -1;
+      const inCone = (q, f) => { const g = T.delta(r.s, q.s) * f; return g > -0.5 && g < 19 && Math.abs(q.d - r.d) < 2.2 + g * 0.32 && Math.abs((q.y ?? r.y) - r.y) < 5; }, ahead = !bk && this.racers.some((q) => q !== r && !q.finT && inCone(q, 1)); face = ahead ? 1 : -1;
       for (const q of this.racers) if (q !== r && !q.finT && inCone(q, face) && !this.safe(q)) { const c = T.at(q.s, scratch2), sg = Math.sign(q.d - r.d) || 1; q.kx -= c.tz * sg * 13; q.kz += c.tx * sg * 13; if (q.air <= 0) { q.vy = 6; q.y += 0.05; q.air = 0.01; } this.stumble(q, 'blast', r.i); q.invT = 1.6; q.shovT = 0.55; q.shovBy = r.i; }
-      for (const e of this.ents) if (e.type !== E.BULLET && inCone(e, face)) { if (e.type === E.TNT) this.boom(e); else { const c = T.place(e.s, e.d); this.emit('poof', null, { x: c.x, y: c.y, z: c.z }); } e.dead = 1; }
+      for (const e of this.ents) if (e.type !== E.BULLET && inCone(e, face)) { if (e.type === E.TNT || e.type === E.KEG || e.type === E.ROCKET) this.boom(e); else { const c = T.place(e.s, e.d); this.emit('poof', null, { x: c.x, y: c.y, z: c.z }); } e.dead = 1; }
       if (face < 0) { this.boost(r, 1.1, 16); this.emit('boost', r, { k: 'recoil' }); }
     }
     if (!ok) { this.emit('nope', r); return; }
@@ -400,11 +409,19 @@ export class World {
     if (--r.itemN <= 0) { r.item = 0; r.itemN = 0; }
   }
 
+  // Nearest rider in front (or behind) worth pointing something at, and one bullet aimed at where they'll be.
+  aim(r, f, far) { let t = null, best = far; for (const q of this.racers) { const g = this.track.delta(r.s, q.s) * f; if (q !== r && !q.finT && q.dropT <= 0 && g > 2 && g < best) { best = g; t = q; } } return t; }
+  shoot(r, f, vs, t, lag = 0, spread = 0) {
+    const T = this.track, head = -wrapAngle(r.vyaw - T.at(r.s, scratch2).yaw); let vd = Math.sin(clamp(head, -0.4, 0.4)) * 60 * f;
+    if (t) { const g = T.delta(r.s, t.s), eta = clamp(g / ((vs - t.speed) || 1), 0.05, 1.2), side = -Math.sin(wrapAngle(t.vyaw - T.at(t.s, scratch2).yaw)) * t.speed; vd = clamp((t.d + side * eta - r.d) / eta, -45, 45); }
+    if (this.ents.length < 40) this.ents.push({ id: this.nextId = (this.nextId % 60000) + 1, type: E.BULLET, s: r.s + (2.5 - lag) * f, d: r.d, h: 1.2, vs, vd: vd + spread, vh: 0, owner: r.i, target: -1, t: 0 });
+  }
   coastEnts(dt) { for (const e of this.ents) { e.s += e.vs * dt; e.d += e.vd * dt; if (e.h > 0 || e.vh > 0) { e.vh -= G * dt; e.h = Math.max(0, e.h + e.vh * dt); } } }
 
   boom(e) {
-    const p = this.track.place(e.s, e.d); this.emit('boom', null, { x: p.x, y: p.y, z: p.z });
-    for (const r of this.racers) { const dx = r.x - p.x, dz = r.z - p.z; if (dx * dx + dz * dz < 56) this.hit(r, 'boom', e.owner); }
+    const p = this.track.place(e.s, e.d); const big = e.type === E.KEG ? 1 : 0, R = big ? 100 : e.type === E.ROCKET ? 30 : 56; this.emit('boom', null, { x: p.x, y: p.y, z: p.z, big }); e.dead = 1;
+    for (const r of this.racers) { const dx = r.x - p.x, dz = r.z - p.z; if (dx * dx + dz * dz < R) this.hit(r, 'boom', e.owner); }
+    for (const f of this.ents) if (f !== e && !f.dead && (f.type === E.TNT || f.type === E.KEG)) { const q = this.track.place(f.s, f.d); if ((q.x - p.x) ** 2 + (q.z - p.z) ** 2 < R + 20) this.boom(f); } // one goes, they all go
   }
 
   stepEnts(dt) {
@@ -418,8 +435,13 @@ export class World {
       else if (e.type === E.TUMBLE) { e.h = Math.abs(Math.sin(e.t * 7)) * 0.9; if (e.t > 5) e.dead = 1; }
       else if (e.type === E.SHOE) {
         const t = this.racers[e.target];
-        if (t && !t.finT) { const gap = T.delta(e.s, t.s); e.vd = clamp((t.d - e.d) * (gap < 30 ? 5 : 1.5), -26, 26); if (gap < -6) e.target = -1; } else { e.vd = -e.d * 0.4; if (e.t > 3) e.dead = 1; }
+        if (t && !t.finT) { const gap = T.delta(e.s, t.s) * (e.vs < 0 ? -1 : 1); e.vd = clamp((t.d - e.d) * (gap < 30 ? 5 : 1.5), -26, 26); if (gap < -6) e.target = -1; } else { e.vd = -e.d * 0.4; if (e.t > 3) e.dead = 1; }
         if (e.t > 9) e.dead = 1;
+      } else if (e.type === E.ROCKET) { // leans toward its mark, never turns round for it
+        const t = this.racers[e.target]; if (t && !t.finT) { const gap = T.delta(e.s, t.s) * Math.sign(e.vs); if (gap > 0 && gap < 60) e.vd = clamp((t.d - e.d) * 2.2, -14, 14); else if (gap <= 0) e.target = -1; } else e.vd *= Math.exp(-3 * dt);
+        if (e.t > 2.2) { this.boom(e); continue; }
+      } else if (e.type === E.KEG) {
+        if (e.t < 10) { e.vs *= Math.exp(-0.55 * dt); if (e.t > 1.9) { e.vs = e.vd = 0; e.t = 10; } } else if (e.t >= 14) { this.boom(e); continue; }
       } else if (e.type === E.TNT) {
         if (e.h > 0 || e.vh > 0) { e.vh -= G * dt; e.h += e.vh * dt; if (e.h <= 0) { e.h = 0; e.vh = 0; e.vs = 0; e.vd = 0; e.t = 10; } }
         else if (e.t > 11.1) { this.boom(e); e.dead = 1; }
@@ -442,17 +464,18 @@ export class World {
       if (e.dead) continue;
       const p = T.place(e.s, e.d), R = e.type === E.DEVIL ? 2.4 : e.type === E.SNAKE ? 1.7 : 1.8;
       for (const r of this.racers) {
-        if (r.i === e.owner && e.t < (e.type === E.SNAKE ? 1 : 0.6)) continue;
+        if (r.i === e.owner && (e.type === E.ROCKET || e.t < (e.type === E.SNAKE ? 1 : e.type === E.KEG && e.t >= 10 ? 10.8 : 0.6))) continue;
         if (e.type === E.DEVIL && (r.i === e.owner || r.i === e.target)) continue;
         if (e.type === E.TNT && e.h > 2.2) continue; if (e.type === E.BULLET && r.i === e.owner) continue;
         const dx = r.x - p.x, dz = r.z - p.z; if (dx * dx + dz * dz > R * R || r.y - p.y - e.h > 2.4) continue;
-        if (e.type === E.TNT) { this.boom(e); e.dead = 1; }
+        if (e.type === E.ROCKET && r.jabT > JAB_REST - PARRY) { this.parry(r, 'rocket', 'rocket', -1); const o = this.racers[e.owner]; Object.assign(e, { target: e.owner, owner: r.i, vs: (T.delta(r.s, o ? o.s : e.s) >= 0 ? 1 : -1) * 66, t: 0 }); break; } // swat a rocket and it goes home
+        if (e.type === E.TNT || e.type === E.KEG || e.type === E.ROCKET) this.boom(e);
         else if (e.type === E.DEVIL) this.hit(r, 'devil', e.owner);
         else if (r.trail && e.type !== E.SNAKE && T.delta(e.s, r.s) > -0.5) { r.trail = 0; r.item = 0; r.itemN = 0; this.emit('block', r); e.dead = 1; }
         else { if (!this.hit(r, e.type === E.SNAKE ? 'snake' : e.type === E.TUMBLE ? 'tumble' : e.type === E.BULLET ? 'shot' : 'shoe', e.owner)) this.emit('poof', null, { x: p.x, y: p.y, z: p.z }); e.dead = 1; }
         break;
       }
-      if (!e.dead && (e.type === E.TUMBLE || e.type === E.SHOE || e.type === E.BULLET)) for (const f of this.ents) if (f !== e && !f.dead && (f.type === E.SNAKE || f.type === E.TNT) && Math.abs(T.delta(e.s, f.s)) < 1.5 && Math.abs(f.d - e.d) < 1.6) { f.dead = e.dead = 1; if (f.type === E.TNT) this.boom(f); else this.emit('poof', null, { x: p.x, y: p.y, z: p.z }); break; }
+      if (!e.dead && (e.type === E.TUMBLE || e.type === E.SHOE || e.type === E.BULLET || e.type === E.ROCKET)) for (const f of this.ents) if (f !== e && !f.dead && (f.type === E.SNAKE || f.type === E.TNT || f.type === E.KEG) && Math.abs(T.delta(e.s, f.s)) < 1.5 && Math.abs(f.d - e.d) < 1.6) { f.dead = e.dead = 1; if (f.type === E.TNT || f.type === E.KEG) this.boom(f); else this.emit('poof', null, { x: p.x, y: p.y, z: p.z }); break; }
     }
     this.ents = this.ents.filter((e) => !e.dead);
   }
@@ -461,7 +484,7 @@ export class World {
   plough() {
     const T = this.track; for (const p of this.racers) if (p.trainT > 0) {
       for (const q of this.racers) { if (q === p || q.finT || q.trainT > 0 || q.starT > 0 || q.dropT > 0 || q.y - p.y > 5 || q.y - p.y < -3) continue; const ds = T.delta(p.s, q.s), dd = q.d - p.d; if (ds < -2.5 || ds > TRAIN.long || Math.abs(dd) > TRAIN.wide || (q.mown ?? -9) > this.time - 2.5) continue;
-        q.mown = this.time; q.invT = 0; q.down = 0; if (!this.hit(q, 'ram', p.i)) continue; const o = T.at(q.s, scratch2), sg = dd >= 0 ? 1 : -1; q.kx -= o.tz * sg * 24; q.kz += o.tx * sg * 24; q.spinT = 1.25; q.speed *= 0.5; this.earn(p, 0.5); }
+        q.mown = this.time; q.invT = 0; q.down = 0; if (!this.hit(q, 'ram', p.i)) continue; const o = T.at(q.s, scratch2), sg = dd >= 0 ? 1 : -1; q.kx -= o.tz * sg * 24; q.kz += o.tx * sg * 24; q.speed *= 0.7; this.earn(p, 0.5); }
       for (const e of this.ents) if (e.owner !== p.i && Math.abs(T.delta(p.s, e.s)) < 6 && Math.abs(e.d - p.d) < TRAIN.wide) e.dead = 1; // snakes, dynamite, the goat: all under the wheels
     }
   }
@@ -544,7 +567,7 @@ export class World {
     // Pace: difficulty plus a little elastic to keep the pack together.
     if (r.bot) {
       let h = -1e9; for (const t of this.racers) if (!t.bot && !t.finT && t.prog > h) h = t.prog;
-      const gap = h > -1e8 ? r.prog - h : 0, base = [0.75, 0.872, 0.93][this.level];
+      const gap = h > -1e8 ? r.prog - h : 0, base = [0.735, 0.845, 0.925][this.level];
       r.mult = base + (m.skill - 0.75) * 0.06 - clamp(gap / 170, -1, 1) * (gap > 0 ? [0.14, 0.12, 0.07] : [0.01, 0.04, 0.05])[this.level];
     } else r.mult = r.finT ? 0.8 : 0.93;
     // Items
@@ -560,9 +583,13 @@ export class World {
       if (go && id === 'lasso') go = gapTo((q) => q > 14 && q < 80);
       if (go && id === 'sixshooter') go = straight && gapTo((q, t) => q > 6 && q < 50 && Math.abs(t.d - r.d) < 9) || m.hold < -8;
       if (go && id === 'shotgun') go = gapTo((q, t) => q > 1 && q < 14 && Math.abs(t.d - r.d) < 3) || m.hold < -6;
+      if (go && id === 'gatling') go = gapTo((q, t) => Math.abs(q) > 5 && Math.abs(q) < 45 && Math.abs(t.d - r.d) < 8) || m.hold < -8;
+      if (go && id === 'rocket') go = gapTo((q) => Math.abs(q) > 6 && Math.abs(q) < 70) || m.hold < -8;
+      if (go && id === 'keg') go = gapTo((q) => q > 10 && q < 40) || gapTo((q) => q < -5 && q > -30) || m.hold < -7;
+      if (go && BACKWARD.has(id)) m.back = id !== 'snake' && id !== 'shotgun' && !gapTo((q) => q > 4 && q < 70) && gapTo((q) => q < -4 && q > -45); else if (go) m.back = false;
       if (go) { m.use++; m.hold = r.itemN > 1 ? 1.4 + this.rand() * 1.8 : undefined; }
     }
-    return { steer: unbend(steer), drift, brake, go, use: m.use, jab: m.jab ?? 0 };
+    return { steer: unbend(steer), drift, brake, go, use: m.use, back: !!m.back, jab: m.jab ?? 0 };
   }
 
   // ---- Snapshots ----

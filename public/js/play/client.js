@@ -8,7 +8,7 @@ export class Client {
     this.handlers = {}; this.code = code; this.name = name; this.look = look; this.view = view; this.key = `ddd-seat-${code}${seat ?? new URLSearchParams(location.search || '').get('seat') ?? ''}`;
     // This tab's own seat always wins. A seat remembered from an earlier tab is only reclaimed if nobody is sitting in it.
     this.token = token; try { if (!this.token) this.token = sessionStorage.getItem(this.key); if (!this.token) { this.token = localStorage.getItem(this.key); this.soft = !!this.token; } } catch {}
-    this.seq = 0; this.beats = 0; this.use = 0; this.rtt = 0; this.direct = false; this.world = null; this.pend = []; this.events = []; this.acc = 0; this.state = 'connecting'; this.lastFrame = 0; this.seated = false; this.hostAway = false; this.over = false; this.directHeard = 0; this.strays = []; this.born = performance.now(); this.lastUp = this.born;
+    this.seq = 0; this.beats = 0; this.use = 0; this.back = false; this.rtt = 0; this.direct = false; this.world = null; this.pend = []; this.events = []; this.acc = 0; this.state = 'connecting'; this.lastFrame = 0; this.seated = false; this.hostAway = false; this.over = false; this.directHeard = 0; this.strays = []; this.born = performance.now(); this.lastUp = this.born;
     const self = this, v = { steer: 0, drift: false, brake: false, held: false, go: false, assist: false };
     this.input = { get steer() { return v.steer; }, set steer(x) { v.steer = Math.max(-1, Math.min(1, x || 0)); }, get assist() { return v.assist; }, set assist(x) { v.assist = x; } };
     for (const k of ['drift', 'brake', 'held', 'go']) Object.defineProperty(this.input, k, { get: () => v[k], set: (x) => { x = !!x; if (x !== v[k]) { v[k] = x; self.now(); } } });
@@ -25,7 +25,7 @@ export class Client {
   end(state, why) { this.over = true; this.peer?.close(); this.peer = null; this.direct = false; this.link.stop(); clearInterval(this.timer); clearTimeout(this.again); this.status(state, why); }
   send(m) { this.link.send(m); }
   setView(on) { this.view = !!on; this.send({ k: 'view', v: this.view }); if (this.raceInfo && on && !this.world) this.makeWorld(); }
-  press() { this.use = (this.use + 1) & 255; this.now(); }
+  press(back = false) { this.back = !!back; this.use = (this.use + 1) & 255; this.now(); } // `back` stays put until the next press, so a lost packet can't turn a throw around
   jab(side) { this.jabs = ((((this.jabs || 0) >> 1) + 1) << 1 | (side > 0 ? 1 : 0)) & 255; this.now(); } // a counter whose lowest bit says which side
 
   close() { this.over = true; clearInterval(this.timer); clearTimeout(this.again); this.peer?.close(); this.peer = null; this.link.stop(); }
@@ -72,14 +72,14 @@ export class Client {
       if (!this.synced) { this.synced = true; this.poses.fresh = true; this.poses.capture(this.world); } else this.poses.corrected(this.world);
     }
   }
-  packet() { const i = this.input; return encodeInput({ steer: i.steer, drift: i.drift, brake: i.brake, held: i.held, go: i.go, assist: i.assist, use: this.use, jab: this.jabs || 0, seq: this.seq, at: performance.now(), rtt: Math.round(this.rtt) }); }
+  packet() { const i = this.input; return encodeInput({ steer: i.steer, drift: i.drift, brake: i.brake, held: i.held, go: i.go, assist: i.assist, use: this.use, back: this.back, jab: this.jabs || 0, seq: this.seq, at: performance.now(), rtt: Math.round(this.rtt) }); }
   out() { const b = this.packet(), sent = this.peer?.send(b); if (!sent || performance.now() - this.directHeard > 350) this.link.sendBin(b); } // if the direct link goes quiet, cover it with the relay at once
   now() { if (this.over || this.predicting()) return; this.seq++; this.out(); } // buttons leave immediately, not on the next beat
   predicting() { return !!(this.world && this.view && performance.now() - this.lastFrame < 250); }
   beat() { if (this.over) return; if (++this.beats % 16 === 0) this.review(); if ((!this.seated && !this.peer?.ready) || this.predicting()) return; this.seq++; if (this.world) { this.pend.length = 0; this.synced = false; this.off = null; this.offs = []; } this.out(); }
   frame(dt) {
     if (!this.world) return null; this.lastFrame = performance.now(); this.acc = Math.min(this.acc + dt, 0.1); const you = this.raceInfo.you, inp = [];
-    while (this.acc >= DT) { this.acc -= DT; const i = this.input, p = { seq: ++this.seq, steer: i.steer, drift: i.drift, brake: i.brake, held: i.held, go: i.go, assist: i.assist, use: this.use, jab: this.jabs || 0 }; this.pend.push(p); if (this.synced) { inp[you] = p; this.world.step(inp); this.poses.capture(this.world); } this.out(); }
+    while (this.acc >= DT) { this.acc -= DT; const i = this.input, p = { seq: ++this.seq, steer: i.steer, drift: i.drift, brake: i.brake, held: i.held, go: i.go, assist: i.assist, use: this.use, back: this.back, jab: this.jabs || 0 }; this.pend.push(p); if (this.synced) { inp[you] = p; this.world.step(inp); this.poses.capture(this.world); } this.out(); }
     if (this.pend.length > 120) this.pend.splice(0, 60);
     const events = this.events; this.events = []; return { poses: this.poses.at(this.acc / DT, dt), events };
   }

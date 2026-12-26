@@ -1,4 +1,5 @@
 // The big screen: menus, party lobby, the main loop, keyboard riders, split-screen layout, results.
+import { CARD_SECS, quickCard } from './card.js';
 import { layout, squareName } from '../shared/squares.js';
 import { Session } from './session.js';
 import { Stage } from '../render/stage.js';
@@ -59,7 +60,7 @@ function hear(w, poses, events) {
   if (song === 'race' && events.some((e) => e.type === 'lap' && e.last && (!views[0]?.director ? views.some((v) => v.racer === e.i) : true))) play('final');
   const ears = views.filter((v) => v.racer !== undefined).map((v) => v.racer), lead = w.racers.reduce((a, r) => (r.prog > a.prog ? r : a), w.racers[0]).i, listen = ears.length ? ears : [lead], own = ears.length ? 1 : 0.55;
   const near = (x, z) => { let d = 1e9; for (const i of listen) { const p = poses[i]; d = Math.min(d, Math.hypot(p.x - x, p.z - z)); } return d; }, fall = (d) => Math.max(0, 1 - d / 70) ** 2;
-  for (const e of events) sound.event(e, e.i === undefined || e.i < 0 ? (e.x === undefined ? 1 : fall(near(e.x, e.z))) : listen.includes(e.i) || listen.includes(e.to) ? own : 0.45 * fall(near(poses[e.i].x, poses[e.i].z)));
+  for (const e of events) sound.event(e, e.i === undefined || e.i < 0 ? (e.x === undefined ? 1 : fall(near(e.x, e.z))) : listen.includes(e.i) || listen.includes(e.to) || (e.type === 'cancel' && listen.includes(e.j)) ? own : 0.45 * fall(near(poses[e.i].x, poses[e.i].z)));
   if (paused || hold) return;
   frameArg.riders = w.racers.map((r, i) => { const o = w.track, k = o.kind[r.idx % o.N]; return { speed: r.speed, gain: listen.includes(i) ? own / Math.sqrt(listen.length) : 0.45 * fall(near(poses[i].x, poses[i].z)), surface: k >= 2 ? 'wood' : Math.abs(r.d) > o.hw[r.idx % o.N] + 0.3 ? 'scrub' : 'dirt', drift: r.drift, level: DRIFT_LV.filter((c) => r.charge >= c).length, boost: r.boostT > 0, star: r.starT > 0, train: r.trainT > 0, air: r.air > 0 }; });
   frameArg.hazards = []; for (const h of w.track.hazards) for (const p of w.track.hazardParts(h, w.time)) frameArg.hazards.push({ type: h.type, gain: fall(near(p.x, p.z) * 0.6), warn: p.warn, running: p.running });
@@ -68,20 +69,21 @@ function hear(w, poses, events) {
 
 // ---------------------------------------------------------------- keyboard riders
 const down = new Set(), steer = [0, 0];
-const ONE = [{ left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], brake: ['KeyS', 'ArrowDown'], go: ['KeyW', 'ArrowUp'], spur: ['Space', 'ShiftLeft', 'ShiftRight', 'Slash'], item: ['KeyE', 'Period', 'Enter'], jab: ['KeyQ', 'KeyR'], label: { steer: ['A', 'D'], spur: 'Space', item: 'E', go: 'W', jab: ['Q', 'R'] } }];
-const TWO = [{ left: ['KeyA'], right: ['KeyD'], brake: ['KeyS'], go: ['KeyW'], spur: ['Space', 'ShiftLeft'], item: ['KeyE'], jab: ['KeyQ', 'KeyR'], label: { steer: ['A', 'D'], spur: 'Space', item: 'E', go: 'W', jab: ['Q', 'R'] } }, { left: ['ArrowLeft'], right: ['ArrowRight'], brake: ['ArrowDown'], go: ['ArrowUp'], spur: ['Slash', 'ShiftRight'], item: ['Period', 'Enter'], jab: ['Comma', 'KeyM'].reverse(), label: { steer: ['←', '→'], spur: '/', item: '.', go: '↑', jab: ['M', ','] } }];
+const ONE = [{ left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], brake: ['KeyS', 'ArrowDown'], go: ['KeyW', 'ArrowUp'], spur: ['Space', 'ShiftLeft', 'ShiftRight', 'Slash'], item: ['KeyE', 'Period', 'Enter'], back: ['KeyF', 'KeyL'], jab: ['KeyQ', 'KeyR'], label: { steer: ['A', 'D'], spur: 'Space', item: 'E', back: 'F', go: 'W', jab: ['Q', 'R'] } }];
+const TWO = [{ left: ['KeyA'], right: ['KeyD'], brake: ['KeyS'], go: ['KeyW'], spur: ['Space', 'ShiftLeft'], item: ['KeyE'], back: ['KeyF'], jab: ['KeyQ', 'KeyR'], label: { steer: ['A', 'D'], spur: 'Space', item: 'E', back: 'F', go: 'W', jab: ['Q', 'R'] } }, { left: ['ArrowLeft'], right: ['ArrowRight'], brake: ['ArrowDown'], go: ['ArrowUp'], spur: ['Slash', 'ShiftRight'], item: ['Period', 'Enter'], back: ['KeyL'], jab: ['Comma', 'KeyM'].reverse(), label: { steer: ['←', '→'], spur: '/', item: '.', back: 'L', go: '↑', jab: ['M', ','] } }];
 const keysFor = () => (locals().length > 1 ? TWO : ONE), any = (l) => l.some((c) => down.has(c));
 function drive(dt) {
-  const sets = keysFor(); locals().forEach((p, n) => { const k = sets[n]; if (!k) return; const want = (any(k.right) ? 1 : 0) - (any(k.left) ? 1 : 0), rate = want === 0 || want * steer[n] < 0 ? 22 : Math.abs(steer[n]) < 0.5 ? 13 : 2.8; steer[n] += Math.max(-rate * dt, Math.min(rate * dt, want - steer[n])); Object.assign(session.keys[p.slot], { steer: steer[n], drift: any(k.spur), go: any(k.go), brake: any(k.brake), held: any(k.item), assist: false }); });
+  const sets = keysFor(); locals().forEach((p, n) => { const k = sets[n]; if (!k) return; const want = (any(k.right) ? 1 : 0) - (any(k.left) ? 1 : 0), rate = want === 0 || want * steer[n] < 0 ? 22 : Math.abs(steer[n]) < 0.5 ? 13 : 2.8; steer[n] += Math.max(-rate * dt, Math.min(rate * dt, want - steer[n])); Object.assign(session.keys[p.slot], { steer: steer[n], drift: any(k.spur), go: any(k.go), brake: any(k.brake), held: any(k.item) && !any(k.back), assist: false }); });
 }
 addEventListener('blur', () => down.clear());
 addEventListener('keyup', (e) => down.delete(e.code));
 addEventListener('keydown', (e) => {
+  if (screen === 'howto' && !e.repeat) { e.preventDefault(); return briefDone(); }
   sound.unlock(); if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (racing && !paused && !hold && screen === 'race') {
     if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); return pause(true); }
-    if (/^(Arrow|Space|Slash|Period|Enter|Comma|Key[ADSEQWRM]|Shift)/.test(e.code)) e.preventDefault();
-    if (!e.repeat) { down.add(e.code); locals().forEach((p, n) => { if (keysFor()[n]?.item.includes(e.code)) { session.keys[p.slot].use++; session.keys[p.slot].held = true; } const j = keysFor()[n]?.jab.indexOf(e.code) ?? -1; if (j >= 0) session.keys[p.slot].jab = (((session.keys[p.slot].jab >> 1) + 1) << 1) | j; }); } return;
+    if (/^(Arrow|Space|Slash|Period|Enter|Comma|Key[ADSEQWRMFL]|Shift)/.test(e.code)) e.preventDefault();
+    if (!e.repeat) { down.add(e.code); locals().forEach((p, n) => { const aft = !!keysFor()[n]?.back.includes(e.code); if (aft || keysFor()[n]?.item.includes(e.code)) { session.keys[p.slot].use++; session.keys[p.slot].back = aft; session.keys[p.slot].held = !aft; } const j = keysFor()[n]?.jab.indexOf(e.code) ?? -1; if (j >= 0) session.keys[p.slot].jab = (((session.keys[p.slot].jab >> 1) + 1) << 1) | j; }); } return;
   }
   if (e.target.matches?.('input')) { if (e.code === 'Enter') { e.preventDefault(); $('[data-main]:not(:disabled)', ui)?.focus(); } return; }
   if (e.code === 'Escape') { const b = $('[data-back]', ui); if (b) { e.preventDefault(); b.click(); } return; }
@@ -143,7 +145,7 @@ function drawRiders() {
     seen.add(w.key); let c = cards.get(w.key); if (!c) { c = document.createElement('div'); cards.set(w.key, c); if (w.p) { c.dataset.fresh = 1; } }
     let html, cls;
     if (w.p) { const p = w.p, r = RIDERS[p.look] || RIDERS[0]; cls = `rider${p.connected === false ? ' away' : ''}${p.ready ? ' ready' : ''}`; c.style.setProperty('--c', r.color);
-      const sub = p.kind === 'keys' ? `${icon('keyboard')}${keysN > 1 && p === locals()[1] ? 'Arrow keys, / and .' : keysN > 1 ? 'WASD, Space and E' : 'Keyboard'}` : p.connected === false ? 'Phone dropped, hang on' : `${bars(p)}${p.rtt ? `${Math.round(p.rtt)} ms` : 'Connecting'}${p.view ? ', on their phone' : ''}`;
+      const sub = p.kind === 'keys' ? `${icon('keyboard')}${keysN > 1 && p === locals()[1] ? 'Arrow keys, / . and L' : keysN > 1 ? 'WASD, Space, E and F' : 'Keyboard'}` : p.connected === false ? 'Phone dropped, hang on' : `${bars(p)}${p.rtt ? `${Math.round(p.rtt)} ms` : 'Connecting'}${p.view ? ', on their phone' : ''}`;
       html = `<div class="face">${portrait(p.look)}</div>${spot(p)}<div class="who"><b>${esc(p.name)}</b><span>${sub}</span></div>${p.kind === 'keys' ? `<div class="acts"><button data-next="${esc(p.id)}">Change rider</button>${onScreen > 1 ? `<button data-swap="${esc(p.id)}">Move square</button>` : ''}<button data-drop="${n}" data-id="${esc(p.id)}">Remove</button></div>` : `<div class="acts">${p.ready ? '<em>Ready</em>' : p.connected === false ? '<i></i>' : '<span>Getting ready</span>'}<button data-kick="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">Remove</button></div>`}`; }
     else if (w.add) { cls = 'rider add'; html = `<button data-add>${icon('keyboard')}<b>Ride on this keyboard</b></button>`; }
     else { cls = `rider empty${w.bot ? '' : ' off'}`; html = `<span>${w.bot ? 'Bot rides here' : 'Empty'}</span>`; }
@@ -159,16 +161,14 @@ function refresh() {
   const h = $('.hero', ui); if (h) { h.style.setProperty('--c', RIDERS[pick.look].color); if (h.dataset.v !== String(pick.look)) { h.dataset.v = pick.look; const b = $('.bust', h); b.innerHTML = portrait(pick.look); $('h2', h).textContent = RIDERS[pick.look].name; if (!calm.matches) b.animate([{ transform: 'translateY(8%) rotate(-3deg)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.16,1,.3,1)' }); } }
   if (screen === 'lobby') { drawCode(); drawRiders(); }
 }
-const howRows = (k) => `<li><p>${kbd(k.go)}</p><b>Gallop</b><span>Hold to go. Let off to turn tighter.</span></li>
-<li><p>${k.steer.map(kbd).join('')}</p><b>Steer and slam</b><span>Steer into a rival while boosting to knock them off.</span></li>
-<li><p>${kbd(k.spur)}</p><b>Drift</b><span>Hold it in bends, let go for a burst. Too long and you lose it. Link drifts to charge faster.</span></li>
-<li><p>${kbd(k.spur)}</p><b>Tap</b><span>Spends a kick to go faster. Tap again right after to jump. Tap with none and it sulks. In the air for a trick and more speed. Fast, to climb back on.</span></li>
-<li><p>${kbd('●●●')}</p><b>Earn kicks</b><span>You start with none. Long drifts, ramps, crates and booting rivals fill the bar.</span></li>
-<li><p>${k.jab.map(kbd).join('')}</p><b>Kick a rival</b><span>Left or right. One boot staggers them, a second or a boosted one knocks them off.</span></li>\n<li><p>${k.jab.map(kbd).join('')}</p><b>Parry</b><span>Kick just before a snowball, bolt, bull or boulder hits and you swat it away unhurt. Not the train.</span></li>\n<li><p>${kbd(k.item)}</p><b>Use your item</b><span>It aims itself.</span></li>`;
-function howto() {
-  hold = true; hud.root.hidden = true; const ks = keysFor().slice(0, locals().length);
-  show('howto', `<div class="card how" role="dialog" aria-label="How to ride" data-in><h2>How to ride</h2>${ks.map((k, i) => `<ul class="${ks.length > 1 ? 'pair' : ''}">${ks.length > 1 ? `<h3>${esc(locals()[i].name)}</h3>` : ''}${howRows(k.label)}</ul>`).join('')}<p class="tip">Hold ${kbd(ks[0].label.spur)} as the countdown shows 1 for a flying start.</p><button class="btn red big" data-main data-go="saddle">Saddle up</button></div>`);
+// The briefing: five seconds, once for each new face. Anyone who has already seen it goes straight to the grid.
+const briefed = new Set(); let briefT = 0;
+function brief() {
+  const who = session.riders.filter((r) => r.kind !== 'bot'), fresh = who.some((r) => !briefed.has(r.id + r.kind)); if (!fresh) return false; who.forEach((r) => briefed.add(r.id + r.kind));
+  hold = true; hud.root.hidden = true; const keys = locals().length ? keysFor()[0].label : null;
+  show('howto', quickCard({ keys, phones: who.some((r) => r.kind === 'phone'), kbd })); clearTimeout(briefT); briefT = setTimeout(briefDone, CARD_SECS * 1000); return true;
 }
+function briefDone() { clearTimeout(briefT); if (screen === 'howto') raceScreen(); }
 function pause(on) {
   if (!racing || paused === on || screen === 'results') return; paused = on; down.clear(); session.pause(on); if (!on) { sound.music(song); return raceScreen(); } sound.ui('back'); sound.music(null);
   show('paused', `<div class="card pausebox" role="dialog" aria-label="Paused" data-in><h2>Whoa there</h2><button class="btn red big" data-main data-back data-go="resume">Keep riding</button><button class="btn gold" data-go="restart">Restart race</button><button class="btn dark" data-go="setup">${party ? 'Back to the lobby' : 'Change rider or trail'}</button><button class="btn line" data-go="quit">Quit to title</button></div>`);
@@ -191,7 +191,7 @@ async function enterRace() {
   await wipe(session.trackDef.name, async () => {
     busy = true; attract = null; ui.innerHTML = ''; await frames(1); await Promise.all([stage.load(session.trackDef, session.riders), Promise.race([sound.loadScore(session.trackDef.id), new Promise((r) => setTimeout(r, 6000))])]); sound.looks = session.riders.map((r) => r.look); racing = true; lastPoses = new Poses(session.world.racers.length); lastPoses.capture(session.world); lastPoses = lastPoses.at(1); setupViews(); screen = 'race'; body.dataset.screen = 'race'; hud.root.hidden = false; last = performance.now(); busy = false; play('race');
   });
-  if (locals().length && !store.get('howto2', false)) howto(); else raceScreen();
+  if (!brief()) raceScreen();
 }
 function results() {
   const rows = session.results || [], top = rows.slice(0, 3), order = [top[1], top[0], top[2]].filter(Boolean), nextT = TRACKS[(TRACKS.findIndex((t) => t.id === session.trackDef.id) + 1) % TRACKS.length], many = rows.some((r) => r.total !== r.points);
@@ -222,12 +222,13 @@ function toast(text, tone = '') { if (!text) return; const t = document.createEl
 
 // ---------------------------------------------------------------- clicks
 const GO = {
-  solo: () => solo(), ride: startSolo, start: () => session.start(), again: () => session.again(), resume: () => pause(false), saddle: () => { store.set('howto2', true); raceScreen(); },
+  solo: () => solo(), ride: startSolo, start: () => session.start(), again: () => session.again(), resume: () => pause(false), saddle: () => briefDone(),
   party: () => { party = true; session.openLobby({ party: true }); session.set({ track: pick.track, level: pick.level }); lobby(); },
   restart: () => { paused = false; session.pause(false); session.again(); }, quit: () => { session.pause(false); leaveRace(title); },
   setup: () => { session.pause(false); if (party) return session.toLobby(); session.toLobby(); leaveRace(solo); },
 };
 ui.addEventListener('click', (e) => {
+  if (screen === 'howto') { sound.unlock(); return briefDone(); }
   const b = e.target.closest('button,a'); if (!b) return; sound.unlock(); const d = b.dataset; if (busy && d.go) return;
   if (d.go) { sound.ui(d.go === 'ride' || d.go === 'start' ? 'ready' : 'tap'); return GO[d.go]?.(); }
   if (d.back !== undefined) { sound.ui('back'); return title(); }
@@ -249,6 +250,7 @@ function toggleMute() { sound.muted = !sound.muted; drawCorner(); }
 corner.addEventListener('click', (e) => { const c = e.target.closest('button')?.dataset.c; sound.unlock(); if (c === 'mute') toggleMute(); else if (c === 'full') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => {}); } e.target.closest('button')?.blur(); });
 let rs; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() => { stage.resize(); session.sendLobby(); if (racing && screen === 'race' && views.length) setupViews(); }, 80); });
 
+hud.onHot = () => { sound.play('tick', 0.55, 1.7); sound.play('tick', 0.45, 1.9, 0.07); };
 window.__game = { session, stage, sound, hud, layout, get state() { return { screen, racing, hold, paused, busy, views }; } };
 drawCorner(); let room = null; try { room = sessionStorage.getItem('ddd-room'); } catch {}
 if (room) { showAttract(pick.track); GO.party(); } else title(); // a refresh drops you back in the same room

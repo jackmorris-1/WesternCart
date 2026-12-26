@@ -195,12 +195,12 @@ p { text-wrap: pretty; }
 .act .held.empty { opacity: .45; } .act .held.rolling i { animation: roll .16s steps(2) infinite; } .act .held.got { animation: getit .32s cubic-bezier(.2, 1.4, .4, 1); } @keyframes getit { from { transform: scale(.6); } }
 .act .held:not(.empty):not(.rolling) small { background: var(--ink); color: var(--white); padding: 2px 10px; justify-self: start; }
 .act .verb { position: absolute; left: 17cqh; right: calc(4% + var(--pr)); bottom: calc(9cqh + var(--pb)); display: grid; gap: 4px; }
-.act .grab { display: none; position: absolute; left: 0; right: 0; bottom: 0; height: 7cqh; background: var(--ink); } .act .grab u { display: block; height: 100%; background: #ffe32e; transform-origin: left; transform: scaleX(0); transition: transform .1s linear; }
-#deck.dragged .act { background: #e5281c; color: #fff; animation: beat .22s steps(2) infinite; } #deck.dragged .act .held { opacity: 0; } #deck.dragged .act .grab { display: block; } #deck.dragged .act .verb { bottom: 34cqh; } #deck.dragged .act .verb b { font-size: min(17cqh, 66px); } @keyframes beat { 50% { filter: brightness(1.25); } }
+.act .grab { display: none; position: absolute; left: 0; right: 0; bottom: 0; height: 13cqh; border: solid var(--ink); border-width: 6px 0 0; background: var(--ink); } .act .grab u { display: block; height: 100%; background: #ffe32e; transform-origin: left; transform: scaleX(0); transition: transform .1s linear; }
+#deck.dragged .act { background: var(--hot); } #deck.dragged .act .held { opacity: 0; } #deck.dragged .act .grab { display: block; } #deck.dragged .act .verb { bottom: 34cqh; } #deck.dragged .act .verb b { font-size: min(13cqh, 56px); }
 #deck.thumb .coach, #deck.tilt .coach { z-index: 6; }
 #deck.view .act { background: none; border: 0; color: var(--white); } #deck.view .act .heat { inset: 0 0 0 auto; width: 14px; } #deck.view .gozone { background: none; color: var(--white); opacity: .7; } #deck.view .act .verb { display: none; } #deck.view.dragged .act .verb { display: grid; text-shadow: 0 3px 0 var(--ink); } #deck.view .act .held { left: auto; right: calc(66px + var(--pr)); top: calc(56px + var(--pt)); } #deck.view .act .held i { width: 24cqh; background: var(--ink); padding: 2cqh; } #deck.view .act .held.empty { display: none; } #deck.view.keys .gozone { display: none; }
-#deck.view.dragged .act { background: none; animation: none; }
-@media (prefers-reduced-motion: reduce) { #deck.dragged .act, .act .held.rolling i { animation: none; } }
+#deck.view.dragged .act { background: none; }
+@media (prefers-reduced-motion: reduce) { .act .held.rolling i { animation: none; } }
 
 /* A longer rail and a smaller grip: more travel to see and feel */
 #deck.thumb .steerzone .rail { left: calc(var(--pl) + 2%); right: 6%; } #deck.thumb .steerzone .nub { width: 26cqh; margin-left: -13cqh; padding: 3cqh; }
@@ -211,3 +211,26 @@ p { text-wrap: pretty; }
 .bigscreen b { font-size: 16px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; } .bigscreen small { font-size: 13px; font-weight: 800; } .bigscreen .you { opacity: 1; outline: 4px solid var(--white); outline-offset: -7px; }
 .finish .sq { width: 100%; } .finish .sq .bigscreen { max-width: 210px; } .finish .sq p { font-size: 15px; }
 .where { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--ink); color: var(--white); padding: 14px 20px; display: none; justify-items: center; gap: 8px; pointer-events: none; z-index: 5; } .lineup .where { display: grid; } .where .bigscreen { width: 180px; flex: none; border-color: var(--white); } .where .bigscreen i { background: var(--white); opacity: .2; } .where .bigscreen i.you { background: var(--hot); opacity: 1; outline: none; } .where p { margin: 0; font-size: 22px; } .where b { font: 400 24px/1 Rye, serif; }
+
+/* Something's coming: a small tag on the side it's coming from. When a swipe would save you, that whole edge lights up. */
+.warns, .warn { position: absolute; inset: 0; pointer-events: none; } .warns { z-index: 2; overflow: hidden; }
+.warn { opacity: 0; transition: opacity .12s; } .warn.on { opacity: 1; }
+.warn .tag { position: absolute; display: flex; align-items: center; gap: 6px; max-width: 52cqh; padding: 3px 8px 3px 5px; background: var(--rc); color: var(--ink); border: 4px solid var(--ink); font: 800 min(5.4cqh, 24px)/1 Barlow, sans-serif; transform: scale(var(--near, 1)); transition: transform .12s linear; }
+.warn .tag span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .warn .tag i { width: min(9cqh, 46px); aspect-ratio: 1; flex: none; } .warn .bang { font: 400 min(9cqh, 46px)/1 Rye, serif; }
+.warn.left .tag { left: calc(8px + var(--pl)); top: 11cqh; transform-origin: left top; } .warn.right .tag { right: calc(8px + var(--pr)); top: 46cqh; transform-origin: right top; }
+.warn.low .tag { left: 50%; bottom: calc(8px + var(--pb)); translate: -50% 0; max-width: 34cqh; transform-origin: center bottom; } #deck:not(.thumb):not(.view):has(.coach.on) .warn.low .tag { bottom: calc(20cqh + var(--pb)); }
+#deck.view .warn.left .tag { top: 44cqh; }
+.warn::before { content: ''; position: absolute; background: #ffe32e; opacity: 0; } .warn.left::before { inset: 0 auto 0 0; width: calc(4cqh + var(--pl)); } .warn.right::before { inset: 0 0 0 auto; width: calc(4cqh + var(--pr)); } .warn.low::before { inset: auto 0 0; height: calc(3cqh + var(--pb)); }
+.warn.hot::before { opacity: 1; animation: flash .24s steps(2) infinite; } @keyframes flash { 50% { opacity: .35; } }
+.warn.hot .tag { max-width: none; } .warn.hot .tag span { display: none; } .warn.hot .tag .way { width: min(17cqh, 90px); } .warn.low.hot .tag .way { width: min(10cqh, 54px); }
+@media (prefers-reduced-motion: reduce) { .warn.hot::before { animation: none; } }
+
+/* Which way you can throw what you're holding: a small arrow above the item, and one below if it goes backwards too */
+.act .held small:empty { display: none; } .act .pic { position: relative; flex: none; display: block; } .act .pic i { display: block; }
+.act .pic u { position: absolute; left: 50%; translate: -50% 0; display: none; align-items: center; gap: 6px; text-decoration: none; white-space: nowrap; font: 800 min(5cqh, 20px)/1 Barlow, sans-serif; } .act .pic u span { width: min(6cqh, 24px); }
+.act .pic .ahead { bottom: calc(100% + 3px); animation: bobup 1.1s ease-in-out infinite; } .act .pic .behind { top: calc(100% + 3px); animation: bobdown 1.1s ease-in-out infinite; }
+#deck:not(.keys) .held.ready .ahead, #deck:not(.keys) .held.ready.both .behind { display: flex; }
+@keyframes bobup { 50% { transform: translateY(-3px); } } @keyframes bobdown { 50% { transform: translateY(3px); } }
+#deck:not(.keys):not(.view) .act .held { top: calc(9cqh + var(--pt)); } #deck:not(.keys):not(.view) .act .held i { width: min(26cqh, 120px); }
+#deck.view:not(.keys) .act .held { top: calc(84px + var(--pt)); } #deck.view:not(.keys) .coach { top: calc(6px + var(--pt)); font-size: min(5cqh, 20px); padding: 3px 12px; } #deck.view .act .pic u { text-shadow: 0 2px 0 var(--ink), 0 0 4px var(--ink); } #deck.view .act .pic u svg { filter: drop-shadow(0 2px 0 var(--ink)); }
+@media (prefers-reduced-motion: reduce) { .act .pic u { animation: none; } }

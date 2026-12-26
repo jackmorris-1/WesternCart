@@ -59,8 +59,8 @@ test('a swerve answers fast: over a metre across in a quarter of a second, and b
 test('side kick: staggers, a second one unseats, only on the side you swipe, and a miss costs pace', () => {
   const pair = (d) => { const w = solo(byId('sundown'), { others: [{}] }); for (const [r, o] of [[w.racers[0], 0], [w.racers[1], d]]) { const p = w.track.place(80, o); Object.assign(r, { x: p.x, y: p.y, z: p.z, s: p.s, d: o, yaw: p.yaw, vyaw: p.yaw, speed: 36, idx: Math.round(p.s / w.track.ds), invT: 0 }); } w.step([{ steer: 0, go: true, jab: 0 }, { steer: 0, go: true }]); w.events.length = 0; return w; };
   const go = (w, jab, n = 1) => { const ev = []; for (let k = 0; k < n; k++) { w.step([{ steer: 0, go: true, jab }, { steer: 0, go: true }]); ev.push(...w.events); w.events.length = 0; } return ev; };
-  const a = pair(3), e1 = go(a, 3); assert.ok(e1.some((e) => e.type === 'jabhit') && a.racers[1].stumbT > 0 && !a.racers[1].down); const d0 = a.racers[1].d; go(a, 3, 20); assert.ok(a.racers[1].d > d0 + 1, 'shoved away');
-  const b = pair(3), v = b.racers[0].speed, e2 = go(b, 2); assert.ok(!e2.some((e) => e.type === 'jabhit') && b.racers[0].speed < v); const c = pair(3); c.racers[1].stumbT = 0.5; go(c, 3); assert.ok(c.racers[1].down); });
+  const a = pair(3), e1 = go(a, 3, 14); assert.ok(e1.some((e) => e.type === 'jabhit') && a.racers[1].stumbT > 0 && !a.racers[1].down); const d0 = a.racers[1].d; go(a, 3, 20); assert.ok(a.racers[1].d > d0 + 1, 'shoved away');
+  const b = pair(3), v = b.racers[0].speed, e2 = go(b, 2, 14); assert.ok(!e2.some((e) => e.type === 'jabhit') && b.racers[0].speed < v); const c = pair(3); c.racers[1].stumbT = 0.5; go(c, 3, 14); assert.ok(c.racers[1].down); });
 test('jump only comes straight after a kick', () => { const w = solo(); w.racers[0].kick = 2; const tapAt = (...at) => (k) => ({ steer: 0, go: true, drift: at.some((t) => k >= t && k < t + 4) }); assert.ok(ride(w, 90, tapAt(40, 56)).some((e) => e.type === 'jump')); const v = solo(); v.racers[0].kick = 2; assert.ok(!ride(v, 160, tapAt(40, 100)).some((e) => e.type === 'jump')); });
 
 const river = byId('river');
@@ -89,4 +89,23 @@ test('a real hazard on the trail can be parried, and stays out of play for whoev
     const go = (jab) => { const w = solo(def), r = w.racers[0]; let n = -1; for (let k = 0; k < 900 && n < 0; k++) { w.step([{ steer: 0, jab: 0 }]); w.events.length = 0; n = w.parts.findIndex((p) => p.type === type && p.r && (p.scale ?? 1) === 1); } if (n < 0) return null; const h = w.parts[n]; put(w, h.s - 24, 38); const p = w.track.place(h.s - 24, h.d); Object.assign(r, { x: p.x, z: p.z, d: h.d, down: 0, spinT: 0, stumbT: 0 }); const ev = []; let done = 0; for (let k = 0; k < 60; k++) { const q = w.parts[n], close = Math.hypot(q.x - r.x, q.z - r.z); if (jab && !done && close < 9) done = 2; w.step([{ steer: 0, go: true, jab: done }]); ev.push(...w.events); w.events.length = 0; } return { ev, w, n }; };
     const a = go(false), b = go(true); if (!a?.ev.some((e) => e.type === 'hit')) continue; tried++; const e = b.ev.find((x) => x.type === 'parry'); assert.ok(e, `${def.id} ${type}: no parry`); assert.equal(e.n, b.n); assert.ok(!b.ev.some((x) => x.type === 'hit'), `${def.id} ${type}: hit anyway`); assert.ok(b.w.swat[b.n] > 0); }
   assert.ok(tried >= 3, `only ${tried} tried`);
+});
+
+const pair = (o = {}) => { const w = new World(byId('sundown'), [{}, {}], { count: 0.01, seed: 3, ...o }); w.step([{ steer: 0 }, { steer: 0 }]); w.step([{ steer: 0 }, { steer: 0 }]); const [a, b] = w.racers; for (const [r, s, d] of [[a, 60, 0], [b, 60, 3]]) { const p = w.track.place(s, d); Object.assign(r, p, { d, prog: s, idx: Math.round(s / w.track.ds), vyaw: p.yaw, speed: 34, invT: 0 }); } w.events.length = 0; return { w, a, b }; };
+const trot = (w, n, f = () => [{}, {}]) => { const ev = []; for (let k = 0; k < n; k++) { const i = f(k); w.step([0, 1].map((j) => ({ steer: 0, go: true, use: 0, jab: 0, ...i[j] }))); ev.push(...w.events); w.events.length = 0; } return ev; };
+test('two side attacks at each other cancel out', () => {
+  const { w, a, b } = pair(); const ev = trot(w, 30, (k) => [{ jab: k > 2 ? 3 : 0 }, { jab: k > 1 ? 2 : 0 }]);
+  assert.ok(ev.some((e) => e.type === 'cancel')); assert.ok(!a.down && !b.down && !ev.some((e) => e.type === 'stumble'));
+});
+test('a fall never stuns: the horse runs on, and tapping gets you back up quickly', () => {
+  const { w, a } = pair(); trot(w, 1); w.hit(a, 'snowball'); assert.equal(a.down, 1); let slow = 99, up = 0;
+  trot(w, 240, (k) => { slow = Math.min(slow, a.speed); if (!a.down && !up) up = k; return [{ drift: !!a.down && k % 12 < 6 }, {}]; }); assert.ok(slow > 20, 'slowest ' + slow); assert.ok(up > 20 && up < 110, 'back up after ' + up);
+});
+test('every item that can go backwards does, and nothing breaks', async () => {
+  const { BACKWARD, ITEM, ITEMS } = await import('../public/js/shared/items.js');
+  for (const it of ITEMS.slice(1)) for (const back of [false, true]) { const { w, a, b } = pair(), q = back ? 40 : 90, p = w.track.place(q, 0); Object.assign(b, p, { d: 0, prog: q, idx: Math.round(q / w.track.ds) }); trot(w, 1); a.item = ITEM[it.id]; a.itemN = 1; a.place = 2;
+    const ev = trot(w, 300, (k) => [{ use: k > 2 ? 1 : 0, back }, {}]), u = ev.find((e) => e.type === 'use'); if (it.id === 'train') continue; assert.ok(u, it.id); if (BACKWARD.has(it.id)) { if (back) assert.equal(u.face, -1, it.id); } for (const r of w.racers) for (const f of ['x', 'y', 'z', 'speed', 'yaw']) assert.ok(Number.isFinite(r[f]), it.id + ' ' + f); assert.ok(w.ents.every((e) => Number.isFinite(e.s) && Number.isFinite(e.d))); }
+});
+test('horses jump river logs by themselves, so you can trick off them', () => {
+  const w = new World(byId('river'), Array.from({ length: 8 }, () => ({ bot: true })), { level: 2, seed: 5 }); let jumps = 0, trips = 0; for (let k = 0; k < 60 * 100; k++) { w.step([]); for (const e of w.events) { if (e.type === 'jump' && e.k === 'log') jumps++; if (e.type === 'stumble' && e.k === 'log') trips++; } w.events.length = 0; } assert.ok(jumps > 5, jumps + ' jumps'); assert.ok(trips < jumps / 3, trips + ' trips');
 });
