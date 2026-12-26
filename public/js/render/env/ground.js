@@ -5,7 +5,7 @@ import { C, mixc, shade, noise2 } from './geo.js';
 
 export const inTown = (track, u) => track.def.town && track.inRange(u, track.def.town.from, track.def.town.to);
 
-export function buildLand(track, th, hi) {
+export function buildLand(track, th, hi, shape = null) { // shape(x, z, y, gap, i) lets a map bend its own land
   const N = track.N, nz = noise2(track.def.seed), night = th.night;
   const minX = Math.min(...track.x), maxX = Math.max(...track.x), minZ = Math.min(...track.z), maxZ = Math.max(...track.z);
   const axis = (a, b) => { const step = hi ? 5 : 8, o = []; a -= 70; b += 70; for (let v = a; v <= b; v += step) o.push(v); let l = a, r = o[o.length - 1], w = step; while (r < b + 750) { w *= 1.28; r += w; l -= w; o.push(r); o.unshift(l); } return o; };
@@ -31,6 +31,7 @@ export function buildLand(track, th, hi) {
     const base = ws ? wy / ws : 0, far = Math.max(0, (best > 1e8 ? 120 : best) - 30);
     let y = base - 1.5 + (nz.fbm(x * 0.011, z * 0.011, 4) - 0.42) * th.amp * 2.6 + Math.pow(Math.min(1, far / 260), 1.5) * (nz.fbm(x * 0.004 + 9, z * 0.004, 3) - 0.3) * 38;
     if (best < 1e8) y = lerp(bd - 1, y, smooth((best - flat[bi]) / 34));
+    if (shape) y = shape(x, z, y, best, bi, nz);
     y = Math.min(y, cap);
     for (const h of rails) { const s = Math.sin(h.yaw), c = Math.cos(h.yaw), lx = (x - h.x) * -c + (z - h.z) * s, lz = (x - h.x) * s + (z - h.z) * c; const near = 1 - smooth((Math.abs(lx) - 56) / 16); if (near > 0) { const f = smooth((Math.abs(lz) - 5) / 14), bed = h.y - 0.45; if (best > 0) y = Math.min(cap, lerp(y, lerp(bed, y, f), near)); else y = Math.min(y, bed); } }
     if (streams.length) { const q = near(x, z); if (q.d < 60) { const bed = q.y - 1.8 + Math.max(0, q.d) * (q.deep ? 1.5 : 0.7); if (bed < y) y = lerp(y, bed, best > 1e8 ? 1 : smooth((best - 1.5) / 7)); } }

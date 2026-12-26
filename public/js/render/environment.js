@@ -11,20 +11,27 @@ import { signTexture } from './env/signs.js';
 import * as nature from './env/scenery.js';
 import * as built from './env/structures.js';
 import { rodeo, saucer } from './env/rodeo.js';
+import { sea, sinks, beam } from './env/big.js';
+import { wonders, dunes, duneLand } from './env/desert.js';
+import { mine, cavern } from './env/depths.js';
+import { jungle, storm, abyss, crag } from './env/heights.js';
+
+// The big maps: how each one shapes its land, what gets built on it, and which stock scenery it keeps.
+const BIG = { wonders: { build: wonders, mesas: true, wild: { locals: false, range: false } }, dunes: { build: dunes, land: duneLand }, mine: { build: mine, land: cavern }, falls: { build: jungle, land: abyss }, storm: { build: storm, land: crag, wild: { locals: false, range: false } } };
 
 export { THEMES };
 
 export function buildEnvironment(track, { quality = 'high' } = {}) {
   const th = THEMES[track.def.theme] || THEMES.sunset, hi = quality !== 'low', group = new THREE.Group(), trash = [], keep = (o) => { trash.push(o); return o; }, r = rng(track.def.seed * 13 + 1); group.name = 'environment';
   const T = templates(track.def.seed), M = new Mesher(190), Far = new Mesher(700), Rk = new Mesher(230), ink = (m, k) => (hi ? inked(m, k, { inkA: new THREE.Color(th.paint), inkB: new THREE.Color(th.accent) }) : m), Sg = new Mesher(Infinity), Gl = new Mesher(Infinity), glow = [], lamps = [], people = [], blades = [], rails = track.hazards.filter((h) => h.type === 'train');
-  const land = buildLand(track, th, hi);
+  const big = BIG[track.def.id], live = [], drops = [], pools = [], land = buildLand(track, th, hi, big?.land?.(track));
 
-  const river = track.def.id === 'river'; nature.mesas(Rk, Far, track, th, land, hi, river ? (x, z, R) => land.bio(x, z).every((v) => v < 0.2) && land.stream(x, z) > R * 1.8 : null); if (river) wilds(M, Gl, Rk, Far, track, th, land, T, hi); nature.canyons(Rk, track, th, land, hi); nature.tunnels(Rk, glow, track, th, land, hi, lamps);
+  const river = track.def.id === 'river'; if (!big || big.mesas) nature.mesas(Rk, Far, track, th, land, hi, river ? (x, z, R) => land.bio(x, z).every((v) => v < 0.2) && land.stream(x, z) > R * 1.8 : null); if (river) wilds(M, Gl, Rk, Far, track, th, land, T, hi); if (big?.wild) wilds(M, Gl, Rk, Far, track, th, land, T, hi, big.wild); nature.canyons(Rk, track, th, land, hi); nature.tunnels(Rk, glow, track, th, land, hi, lamps);
   const wild = track.def.id === 'rodeo'; if (wild) rodeo(M, Gl, track, th, land, people, r);
   (wild ? [] : track.def.arches || []).forEach((u, i) => (th.night ? built.timberArch(M, Sg, track, th, land, u, glow, 'BOOT HILL') : nature.rockArch(Rk, track, th, land, u)));
-  for (const t of track.def.tunnels || []) built.timberArch(M, Sg, track, th, land, t.from - 0.004, glow, 'MINE NO. 9');
+  for (const t of track.def.tunnels || []) if (!t.style) built.timberArch(M, Sg, track, th, land, t.from - 0.004, glow, 'MINE NO. 9');
   built.fences(M, track, th, land, r, T, hi); built.corners(M, Sg, track, th, land); built.ramps(M, track, th); built.hurdles(M, track, th); built.gate(M, Sg, track, th, land);
-  built.town(M, Sg, Gl, track, th, land, r, people); built.bridge(M, track, th, land); built.railroad(M, Sg, Gl, track, th, land, T, lamps); built.landmarks(M, Sg, track, th, land, r, blades, people);
+  built.town(M, Sg, Gl, track, th, land, r, people); built.bridge(M, track, th, land); built.railroad(M, Sg, Gl, track, th, land, T, lamps); built.landmarks(M, Sg, track, th, land, r, blades, people, !!big); const extra = big?.build({ M, Gl, Rk, Far, track, th, land, T, hi, r, people, glow, lamps, live, drops, pools }) || {};
   if (th.night) built.lanternPosts(M, track, th, land, glow, lamps, r);
   nature.scatter(M, track, th, land, T, hi, rails);
   for (const p of glow) { const m = new THREE.Matrix4().setPosition(...p); Gl.box(m, 0, -0.18, 0, 0.26, 0.36, 0.26, C('#ffd27a'), true); }
@@ -40,7 +47,10 @@ export function buildEnvironment(track, { quality = 'high' } = {}) {
   for (const g of land.road) { const m = add(new THREE.Mesh(g, roadMat)); m.name = 'road'; m.receiveShadow = true; tris += g.index.count / 3; }
 
   const time = { value: 0 }, fogC = new THREE.Color(th.fog[0]);
-  if (river) { const w = add(water(track, land, time, th)); trash.push(w.material); tris += w.geometry.index.count / 3; }
+  if (river || track.def.river?.length || drops.length || pools.length) { const w = add(water(track, land, time, th, { drops, pools })); trash.push(w.material); tris += w.geometry.index.count / 3; }
+  if (track.sink.length) trash.push(add(sinks(track, time)).material);
+  if (extra.lava) trash.push(add(sea('lava', ...extra.lava, time, th)).material); if (extra.beam) trash.push(add(beam(...extra.beam, '#ffe0a8')).material);
+  if (big && (track.def.id === 'storm' || track.def.id === 'falls')) { const x = track.x.reduce((a, b) => a + b) / track.N, z = track.z.reduce((a, b) => a + b) / track.N; trash.push(add(track.def.id === 'storm' ? sea('cloud', x - 1700, z - 1700, x + 1700, z + 1700, 14, time, th) : sea('mist', x - 420, z - 420, x + 420, z + 420, -9, time, th)).material); }
   // Boost strips: running chevrons that glow
   if (track.pads.length) {
     const P = [], U = [], I = []; for (const p of track.pads) { const n = 9, b = P.length / 3; for (let k = 0; k <= n; k++) for (const e of [-1, 1]) { const s = p.s + (k / n) * p.len, d = p.d + e * p.w, o = track.at(s, {}); P.push(o.x - o.tz * d, o.y + o.bank * d + 0.07, o.z + o.tx * d); U.push((e + 1) / 2, (k / n) * p.len); } for (let k = 0; k < n; k++) { const q = b + k * 2; I.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); } }
@@ -74,7 +84,7 @@ export function buildEnvironment(track, { quality = 'high' } = {}) {
   // Windmill wheel
   const spin = []; for (const b of blades) { const F = new Mesher(Infinity), c = C(th.night ? '#9fb0cc' : '#efe5d0'), a2 = C(th.accent); for (let k = 0; k < 14; k++) { const a = (k / 14) * 6.283, q = (rr, t, z) => [Math.cos(a + t) * rr, Math.sin(a + t) * rr, z], col = k % 7 === 0 ? a2 : c; F.quad(q(0.7, -0.09, 0.1), q(2.7, -0.13, 0.22), q(2.7, 0.13, -0.05), q(0.7, 0.09, -0.02), col); F.quad(q(0.7, 0.09, -0.02), q(2.7, 0.13, -0.05), q(2.7, -0.13, 0.22), q(0.7, -0.09, 0.1), col); } F.tube([[0, 0, -0.2], [0, 0, 0.3], [0, 0, 0.45]], [0.4, 0.35, 0], 6, a2); const m = F.build(solid)[0]; m.matrixAutoUpdate = true; m.position.set(...b.p); m.rotation.set(0, b.yaw, 0, 'YXZ'); spin.push(add(m)); }
   // Vultures (bats by night) wheeling overhead
-  const birds = new THREE.Group(); { const F = new Mesher(Infinity), c = C(th.night ? '#0c1024' : '#2a1a18'); for (let k = 0; k < 7; k++) { const a = (k / 7) * 6.283 + (k % 3) * 0.3, R = 22 + (k % 3) * 9, x = Math.cos(a) * R, y = (k % 4) * 4, z = Math.sin(a) * R, t = [-Math.sin(a), Math.cos(a)], o = [Math.cos(a), Math.sin(a)], s = th.night ? 0.9 : 1.6, P = (f, l, h) => [x + (t[0] * f + o[0] * l) * s, y + h * s, z + (t[1] * f + o[1] * l) * s]; for (const e of [-1, 1]) for (const fl of [0, 1]) { const q = [P(0.4, 0, 0), P(-0.35, 0, 0), P(-0.25, e * 1.2, 0.34), P(0.35, e * 1.1, 0.36)], w = [P(0.35, e * 1.1, 0.36), P(-0.25, e * 1.2, 0.34), P(-0.35, e * 2.3, 0.12)]; if (fl) { F.quad(...q, c); F.tri(...w, c); } else { F.quad(...q.reverse(), c); F.tri(...w.reverse(), c); } } F.tri(P(0.9, 0, 0), P(-0.8, 0.14, 0), P(-0.8, -0.14, 0.02), c); } for (const m of F.build(solid, { cast: false, receive: false })) birds.add(m); const o = track.at(track.length * 0.32, {}); birds.position.set(o.x + 20, o.y + 46, o.z + 10); birds.name = 'birds'; group.add(birds); }
+  const birds = new THREE.Group(); if (!th.cave) { const F = new Mesher(Infinity), c = C(th.night ? '#0c1024' : '#2a1a18'); for (let k = 0; k < 7; k++) { const a = (k / 7) * 6.283 + (k % 3) * 0.3, R = 22 + (k % 3) * 9, x = Math.cos(a) * R, y = (k % 4) * 4, z = Math.sin(a) * R, t = [-Math.sin(a), Math.cos(a)], o = [Math.cos(a), Math.sin(a)], s = th.night ? 0.9 : 1.6, P = (f, l, h) => [x + (t[0] * f + o[0] * l) * s, y + h * s, z + (t[1] * f + o[1] * l) * s]; for (const e of [-1, 1]) for (const fl of [0, 1]) { const q = [P(0.4, 0, 0), P(-0.35, 0, 0), P(-0.25, e * 1.2, 0.34), P(0.35, e * 1.1, 0.36)], w = [P(0.35, e * 1.1, 0.36), P(-0.25, e * 1.2, 0.34), P(-0.35, e * 2.3, 0.12)]; if (fl) { F.quad(...q, c); F.tri(...w, c); } else { F.quad(...q.reverse(), c); F.tri(...w.reverse(), c); } } F.tri(P(0.9, 0, 0), P(-0.8, 0.14, 0), P(-0.8, -0.14, 0.02), c); } for (const m of F.build(solid, { cast: false, receive: false })) birds.add(m); const o = track.at(track.length * 0.32, {}); birds.position.set(o.x + 20, o.y + 46, o.z + 10); birds.name = 'birds'; group.add(birds); }
 
   const ufo = wild ? saucer(track) : null; if (ufo) group.add(ufo.group);
   const sky = add(buildSky(th)), dir = new THREE.Vector3(...th.sunDir).normalize(), sun = new THREE.DirectionalLight(th.light[0], th.light[1]); sun.position.copy(dir).multiplyScalar(160); sun.userData.dir = dir; const hemi = new THREE.HemisphereLight(...th.hemi);

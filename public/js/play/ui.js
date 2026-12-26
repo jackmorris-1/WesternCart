@@ -274,7 +274,7 @@ function drawHud(was = {}) {
   if (it && it !== ITEMS[was.item || 0]) { item.classList.remove('got'); void item.offsetWidth; item.classList.add('got'); buzz([12, 40, 24]); }
 }
 const did = (i) => ARMS[race?.riders?.[i]?.look]?.did || 'Booted';
-const HITS = { snake: 'Snakebit!', tumble: 'Tumbled!', shoe: 'Horseshoed!', boom: 'Kaboom!', devil: 'Twisted!', ram: 'Flattened!', train: 'Train!', cow: 'Moo!', cart: 'Mine cart!', goat: 'The goat!', bull: 'Bull!', ball: 'Wrecked!', wall: 'Splat!', kick: 'Kicked off!', slam: 'Slammed!', tree: 'Timber!', snowball: 'Snowballed!' };
+const HITS = { snake: 'Snakebit!', tumble: 'Tumbled!', shoe: 'Horseshoed!', boom: 'Kaboom!', devil: 'Twisted!', ram: 'Flattened!', train: 'Train!', cow: 'Moo!', cart: 'Mine cart!', goat: 'The goat!', bull: 'Bull!', ball: 'Wrecked!', wall: 'Splat!', kick: 'Kicked off!', slam: 'Slammed!', tree: 'Timber!', snowball: 'Snowballed!', axe: 'Chopped!', chariot: 'Run over!', moai: 'Head butted!', chomp: 'Chomped!', ballbug: 'Bug bowled!', rock: 'Rocked!', stalactite: 'Skewered!', bolt: 'Zapped!', worm: 'Wormed!' };
 function onFx(e) {
   if (snd && race?.riders) snd.looks = race.riders.map((r) => r.look);
   if (!deck || deck.finish) return; if (e.i === race?.you) { if (e.type === 'boost' && e.k === 'slide') learn('slide'); if (e.type === 'use') learn('item'); if (e.type === 'boost' && e.k === 'trick') learn('trick'); } if (deck.sound && !deck.stage) snd?.event(e, 1);

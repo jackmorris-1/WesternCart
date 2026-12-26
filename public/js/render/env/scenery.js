@@ -46,6 +46,7 @@ export function canyons(M, track, th, land, hi) {
 export function tunnels(M, glow, track, th, land, hi, lamps) {
   const S = strataFn(th, land.nz, 0.3), N = track.N, nz = land.nz, wood = C(th.wood[0]), dark = 0.24;
   for (const t of track.def.tunnels || []) {
+    if (t.style) continue; // tombs and hollow trees are built with their maps
     const a = Math.floor(t.from * N), n = Math.floor((t.to - t.from) * N), st = 2, K = 10, inn = [], out = [];
     for (let q = 0; q <= n; q += st) {
       const i = (a + q) % N, W = track.hw[i] + 3.4, y = track.y[i], e = smooth(Math.min(q, n - q) * track.ds / 34), I = [], O = [];
@@ -80,7 +81,7 @@ function skull(M, m) { const c = C('#f2ead8'); M.box(m, 0, 0.1, 0, 0.42, 0.36, 0
 function wheel(M, m, col) { const n = 12, P = (a, r, x) => M.v(m, x, 0.85 + Math.sin(a) * r, Math.cos(a) * r); for (let k = 0; k < n; k++) { const a = (k / n) * 6.283, b = ((k + 1) / n) * 6.283; for (const [r1, r2, x, f] of [[0.72, 0.88, 0.05, 1], [0.72, 0.88, -0.05, 0]]) f ? M.quad(P(a, r1, x), P(b, r1, x), P(b, r2, x), P(a, r2, x), col) : M.quad(P(a, r1, x), P(a, r2, x), P(b, r2, x), P(b, r1, x), col); M.quad(P(a, 0.88, -0.05), P(a, 0.88, 0.05), P(b, 0.88, 0.05), P(b, 0.88, -0.05), shade(col, 1.2)); if (k % 2) M.beam(P(0, 0, 0), P(a, 0.8, 0), 0.07, col); } }
 
 export function scatter(M, track, th, land, T, hi, rails) {
-  const r = rng(track.def.seed * 77 + 5), N = track.N, sage = th.sage.map((h) => C(h)), grass = th.grass.map((h) => C(h)), rock = th.rock.map((h) => C(h)), stone = C(th.stone), accent = C(th.accent), pick = (a) => a[Math.floor(r() * a.length)], K = hi ? 1 : 0.5, P = (s, d) => { const o = track.at(s, {}); return [o.x - o.tz * d, land.besideY(s, d), o.z + o.tx * d]; };
+  const r = rng(track.def.seed * 77 + 5), N = track.N, sage = th.sage.map((h) => C(h)), grass = th.grass.map((h) => C(h)), rock = th.rock.map((h) => C(h)), stone = C(th.stone), accent = C(th.accent), pick = (a) => a[Math.floor(r() * a.length)], K = (hi ? 1 : 0.5) * (th.sparse ?? 1), P = (s, d) => { const o = track.at(s, {}); return [o.x - o.tz * d, land.besideY(s, d), o.z + o.tx * d]; };
   const nearRail = (x, z, m) => rails.some((h) => { const s = Math.sin(h.yaw), c = Math.cos(h.yaw); return Math.abs((x - h.x) * s + (z - h.z) * c) < m && Math.abs((x - h.x) * -c + (z - h.z) * s) < 108; });
   const put = (tpl, x, y, z, s, col, up, sy = s) => { const m = mat(x, y, z, r() * 6.28, s, sy, s), b = shade(col, 0.62); M.template(tpl, m, (a, bb, c) => { const f = clamp((a[1] + bb[1] + c[1]) / 2.1, 0, 1); return mixc(b, col, f); }, up); };
   for (let i = 0; i < N; i++) {
@@ -93,7 +94,7 @@ export function scatter(M, track, th, land, T, hi, rails) {
       if (kind === 2 || track.wet[i] || track.bio.green[i] + track.bio.snow[i] > 0.4) continue; // other country, other plants: see wild.js
       const wide = W - hw; for (let q = 0; q < wide * 0.6 * K; q++) if (r() < 0.75) { const p = P(s + r() * 2, sg * (hw + 0.9 + r() * (wide - 1.5))); if (nearRail(p[0], p[2], 2.6)) continue; put(pick(T.grass), p[0], p[1] - 0.03, p[2], 0.5 + r() * 0.55, pick(grass), true);  }
       if (kind === 1) { if (r() < 0.55 * K) { const p = P(s, sg * (W + 2.2)); put(pick(T.rocks), p[0], p[1], p[2], 0.25 + r() * 0.35, pick(rock), false); } continue; }
-      const dense = hi ? 3 : 1.4; if (!town && r() < 0.6 * K) { const p = P(s, sg * (W + 2.4 + r())); if (!nearRail(p[0], p[2], 8)) put(pick(T.bush), p[0], p[1] - 0.05, p[2], 0.7 + r() * 0.6, pick(sage), false); } for (let q = 0; q < dense; q++) {
+      const dense = (hi ? 3 : 1.4) * (th.sparse ?? 1); if (!town && r() < 0.6 * K) { const p = P(s, sg * (W + 2.4 + r())); if (!nearRail(p[0], p[2], 8)) put(pick(T.bush), p[0], p[1] - 0.05, p[2], 0.7 + r() * 0.6, pick(sage), false); } for (let q = 0; q < dense; q++) {
         if (q > dense - 1 && r() > dense % 1 && dense % 1) continue; const out = 2.4 + r() * r() * 46; if (town && out < 20) continue; const d = sg * (W + out); const o = track.at(s + r() * 2, {}), R = 1 / Math.max(1e-4, Math.abs(o.curv)); if (Math.sign(d) === (o.curv < 0 ? 1 : -1) && Math.abs(d) > R * 1.15) continue;
         const x = o.x - o.tz * d, z = o.z + o.tx * d; if (out > 5 && land.clearance(x, z) < 1.6) continue; if (nearRail(x, z, 8.5)) continue; const y = land.besideY(o.s, d) - 0.05, t = r(), y2 = out > 8 ? land.heightAt(x, z) - 0.05 : y;
         if (t < 0.42) put(pick(T.bush), x, y2, z, 0.55 + r() * 0.75, pick(sage), false); else if (t < 0.68) { for (let g = 0; g < 2; g++) put(pick(T.grass), x + (r() - 0.5) * 2, y2, z + (r() - 0.5) * 2, 0.8 + r() * 0.8, pick(grass), true); } else if (t < 0.84) put(pick(T.rocks), x, y2, z, Math.min((out - 1.5) * 0.7, 0.35 + r() * r() * 1.9), pick(rock), false);
@@ -103,6 +104,6 @@ export function scatter(M, track, th, land, T, hi, rails) {
   }
   // Sparse cover further out so the desert never looks bare.
   const x0 = Math.min(...track.x) - 170, x1 = Math.max(...track.x) + 170, z0 = Math.min(...track.z) - 170, z1 = Math.max(...track.z) + 170;
-  for (let q = 0; q < (hi ? 900 : 350); q++) { const x = lerp(x0, x1, r()), z = lerp(z0, z1, r()), g = land.clearance(x, z); if (g < 26 || nearRail(x, z, 9) || (th.green && (land.stream(x, z) < 3 || land.bio(x, z).some((v) => v > 0.35)))) continue; const y = land.heightAt(x, z) - 0.1, t = r(); if (t < 0.55) put(pick(T.bush), x, y, z, 0.8 + r() * 1.3, pick(sage), false); else if (t < 0.8) put(pick(T.rocks), x, y, z, 0.7 + r() * 2.6, pick(rock), false); else if (t < 0.8 + 0.2 * th.cactusRate) saguaro(M, mat(x, y, z, r() * 6.28), th, r, 4 + r() * 4); else deadTree(M, mat(x, y, z), th, r, 5 + r() * 4); }
+  for (let q = 0; q < (hi ? 900 : 350) * (th.sparse ?? 1); q++) { const x = lerp(x0, x1, r()), z = lerp(z0, z1, r()), g = land.clearance(x, z); if (g < 26 || nearRail(x, z, 9) || (th.green && (land.stream(x, z) < 3 || land.bio(x, z).some((v) => v > 0.35)))) continue; const y = land.heightAt(x, z) - 0.1, t = r(); if (t < 0.55) put(pick(T.bush), x, y, z, 0.8 + r() * 1.3, pick(sage), false); else if (t < 0.8) put(pick(T.rocks), x, y, z, 0.7 + r() * 2.6, pick(rock), false); else if (t < 0.8 + 0.2 * th.cactusRate) saguaro(M, mat(x, y, z, r() * 6.28), th, r, 4 + r() * 4); else deadTree(M, mat(x, y, z), th, r, 5 + r() * 4); }
 }
 export { wp, reach, skull, wheel };

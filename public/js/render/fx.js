@@ -148,7 +148,7 @@ export class FX {
     const d = this.parts.data, k = this.parts.next();
     d[k] = x; d[k + 1] = y; d[k + 2] = z; d[k + 3] = this.time; d[k + 4] = vx; d[k + 5] = vy; d[k + 6] = vz; d[k + 7] = life; d[k + 8] = c[0]; d[k + 9] = c[1]; d[k + 10] = c[2]; d[k + 11] = s0; d[k + 12] = s1; d[k + 13] = drag; d[k + 14] = grav; d[k + 15] = kind + Math.min(0.99, Math.max(0, alpha) * 0.99);
   }
-  n(v) { v *= this.dens; const i = Math.floor(v); return i + (Math.random() < v - i ? 1 : 0); }
+  n(v) { v = Math.max(0, v * this.dens) || 0; const i = Math.floor(v); return i + (Math.random() < v - i ? 1 : 0); }
   mark(type, x, y, z, fx, fy, fz, bank, w, l, life) { const d = this.marks.data, k = this.marks.next(); d[k] = x; d[k + 1] = y + 0.09; d[k + 2] = z; d[k + 3] = this.time; d[k + 4] = fx; d[k + 5] = fy; d[k + 6] = fz; d[k + 7] = bank; d[k + 8] = w; d[k + 9] = l; d[k + 10] = type; d[k + 11] = life; }
 
   // vx,vz = horse velocity. Dust keeps part of it so the rider can see their own plume.

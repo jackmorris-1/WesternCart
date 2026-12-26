@@ -1,3 +1,20 @@
+# The ten maps in the game now
+
+| id | Name | What makes it its own ride |
+|---|---|---|
+| rodeo | Rodeo Ring | Crosses over itself, bulls run the wrong way |
+| river | Widowmaker River | Ride the current, falling timber, snow and ice |
+| wonders | Eight Wonders | Swinging axes in a pyramid, chariots round an arena, a jump on the Great Wall, toppling stone heads |
+| dunes | Sandworm Sea | Worms leap over the trail, quicksand, rolling bugs, a gallop through a skeleton |
+| mine | The Motherlode | All underground: spiral trestle, lava pools, falling rock, crystal garden with bouncy mushrooms |
+| falls | Skyfall Jungle | Off a waterfall and across floating islands, then through a hollow tree past snapping plants |
+| storm | Thunderhead Pass | Side winds on a ridge, a long glide off the summit, lightning |
+| sundown, deadman, ghost | Sundown Mesa, Dead Man's Pass, Ghost Town Midnight | The first three maps |
+
+Where things live: courses in `public/js/shared/worlds.js`, colours in `render/env/themes.js`, scenery in `render/env/desert.js` (wonders, dunes), `depths.js` (mine) and `heights.js` (falls, storm), shared tools in `big.js`, new dangers in `render/perils.js`. To add a map: a course, a theme, one entry in `BIG` in `render/environment.js`, and a `.t-<theme>` colour in `host.css`.
+
+The rest of this page is an older plan, kept for reference.
+
 # Dust Devil Derby: the big build. Shared rulebook for everyone working on it
 
 **Look:** Red Dead Redemption made playful. Grounded, dirty, cinematic, high contrast, real textures, long shadows, dust and weather in the air. Stylised motion and silly power-ups stay. Nothing pastel, plastic or flat-shaded.

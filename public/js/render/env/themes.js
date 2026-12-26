@@ -30,4 +30,37 @@ export const THEMES = {
     ground: '#6f7390', ground2: '#8388a2', road: '#c9bdb8', road2: '#a39aa4', scrub: '#4f5676', strata: ['#5d5a80', '#7a7499', '#494569', '#8b86a6', '#615c84', '#9a94b0'],
     sage: ['#5f7c84', '#4e6a78', '#73908e'], grass: ['#8f9aa2', '#74838f', '#a9b0b0'], cactus: ['#3e7066', '#2f5a58'], rock: ['#6d6b8c', '#5a587a', '#807da0'], stone: '#e9eeff', wood: ['#6b5a5c', '#57494f', '#7e6b68'], paint: '#dfe6ff', accent: '#ff8a2a', dust: '#8f97b8', dust2: '#5f678c', cactusRate: 0.35, tree: 0.75, amp: 5,
   },
+  wonders: { // travel poster: hard turquoise sky, saffron stone, lapis and vermilion paint
+    top: '#0b2f8a', mid: '#1fa6c8', horizon: '#ffd277', sunColor: '#fff8d8', cloud: '#e08a5a', cloudLit: '#fff3d6', sunDir: [0.55, 0.5, 0.6], sunSize: 0.07, cloudAmt: 0.46, cloudStretch: [0.5, 2],
+    fog: ['#ffcf8e', 170, 1350], light: ['#fff0c4', 4], hemi: ['#a8dcff', '#c8803a', 1.8], exposure: 1.02, night: false, sparse: 0.6,
+    ground: '#dc8f3a', ground2: '#f0b052', road: '#fbe2a4', road2: '#e2b062', scrub: '#a85a28', strata: ['#c2522c', '#e8843c', '#9a3a2a', '#f4a850', '#d4683a', '#fbcf80'],
+    sage: ['#8f9a3a', '#6f8a3c', '#b4b848'], grass: ['#f0c040', '#d0a030', '#fbe078'], cactus: ['#3f9a5a', '#2c7a4c'], rock: ['#c46a34', '#e09048', '#9c4a2c'], stone: '#fff0c8', wood: ['#8a4a24', '#a8622e', '#64341c'], paint: '#1c4fae', accent: '#e02c2a', dust: '#f8d090', dust2: '#c07a3a', cactusRate: 0.15, tree: 0, amp: 5,
+    green: { ground: '#3f8a3a', ground2: '#78aa38', scrub: '#2c6440', road: '#d8b878', road2: '#a88850' }, snow: { ground: '#eef4ff', ground2: '#cfe2fb', scrub: '#8ea8dc', road: '#e4eefc', road2: '#b8cdee' },
+  },
+  dunes: { // two suns, violet shadows, sand the colour of a warning
+    top: '#3a0f5e', mid: '#e0417a', horizon: '#ffc24a', sunColor: '#fff6c0', cloud: '#a02a7a', cloudLit: '#ff9a4a', sunDir: [0.4, 0.3, 0.86], sunSize: 0.12, sun2: [-0.32, 0.42, 0.84], cloudAmt: 0.34, cloudStretch: [0.35, 3],
+    fog: ['#ff9a5a', 150, 1150], light: ['#ffe6a8', 4], hemi: ['#f0a0e0', '#9a4a5a', 1.9], exposure: 1.05, night: false, sparse: 0.12,
+    ground: '#e8892e', ground2: '#ffb347', road: '#ffdf96', road2: '#f0b25a', scrub: '#b0486a', strata: ['#8a2a5a', '#d4523a', '#5c1f56', '#f08a3a', '#b03a4e', '#ffc060'],
+    sage: ['#b06a8a', '#8a4a7a', '#d08a7a'], grass: ['#ffd060', '#e8a840', '#fff09a'], cactus: ['#2fae9a', '#1f8a86'], rock: ['#7a2a56', '#a83a4e', '#54204e'], stone: '#fff0c8', wood: ['#5a2438', '#7a3440', '#40182c'], paint: '#fff0c8', accent: '#17b8a8', dust: '#ffcf80', dust2: '#d0703a', cactusRate: 0.1, tree: 0.1, amp: 6,
+  },
+  mine: { // black rock, molten orange, and crystals nobody should lick
+    top: '#1a0f38', mid: '#321a58', horizon: '#5a2468', sunColor: '#1a1028', cloud: '#0c0716', cloudLit: '#1c1030', sunDir: [0.3, 0.86, 0.42], sunSize: 0.001, cloudAmt: 0, cloudStretch: [1, 1],
+    fog: ['#6a2c78', 60, 560], light: ['#ffd9a8', 3], hemi: ['#a894ff', '#ff7038', 5.2], exposure: 1.2, night: false, cave: true, sparse: 0,
+    ground: '#4a2f5e', ground2: '#6a3f6a', road: '#d8a870', road2: '#a87448', scrub: '#2f1f48', strata: ['#5a38a0', '#8a44a8', '#40288a', '#b8508e', '#6a3cb0', '#e0687a'],
+    sage: ['#3fae9a'], grass: ['#3fc8b0'], cactus: ['#3fae9a', '#2c8a80'], rock: ['#4a2f62', '#64407a', '#34204a'], stone: '#ffe2a0', wood: ['#8a4a22', '#a8602a', '#643418'], paint: '#ffb52a', accent: '#ff5a1c', dust: '#b088a0', dust2: '#6a4468', cactusRate: 0, tree: 0, amp: 6,
+  },
+  jungle: { // wet green, hot flowers, and a very long way down
+    top: '#083a6e', mid: '#12a89a', horizon: '#f8f09a', sunColor: '#fffbd0', cloud: '#5ac0b0', cloudLit: '#fffbe0', sunDir: [0.5, 0.46, 0.72], sunSize: 0.07, cloudAmt: 0.6, cloudStretch: [0.6, 1.6],
+    fog: ['#b4ecc8', 120, 1000], light: ['#fff4c0', 3.9], hemi: ['#a0f0e0', '#4a7a3a', 2], exposure: 1.04, night: false, sparse: 1,
+    ground: '#2a7a3a', ground2: '#58a838', road: '#e0b46a', road2: '#a8743a', scrub: '#1a5440', strata: ['#4a5a4a', '#74806a', '#364838', '#98a07a', '#5c6c54', '#c0b88a'],
+    sage: ['#4fc05a'], grass: ['#a8d83a'], cactus: ['#3f9a4a', '#2c7a44'], rock: ['#55665a', '#738470', '#3c4c44'], stone: '#fff2d0', wood: ['#6a4024', '#8a5a2c', '#4c2c1a'], paint: '#ffcf2a', accent: '#ff2f7a', dust: '#d8c890', dust2: '#8a6a3a', cactusRate: 0, tree: 0, amp: 7,
+    green: { ground: '#22803a', ground2: '#62b030', scrub: '#174f3e', road: '#e0b46a', road2: '#a8743a' }, snow: { ground: '#eef4ff', ground2: '#cfe2fb', scrub: '#8ea8dc', road: '#e4eefc', road2: '#b8cdee' },
+  },
+  storm: { // bruise purple and electric yellow
+    top: '#0e0a2e', mid: '#3c2a82', horizon: '#ff7a6a', sunColor: '#ffe9a0', cloud: '#1c1446', cloudLit: '#c05a9a', sunDir: [-0.5, 0.3, 0.8], sunSize: 0.05, cloudAmt: 0.72, cloudStretch: [0.8, 2.2],
+    fog: ['#7a5aa8', 110, 950], light: ['#ffdcc0', 3.5], hemi: ['#a090ff', '#5a3a6a', 2.1], exposure: 1.1, night: false, sparse: 0.55,
+    ground: '#4a4a7a', ground2: '#5f7a72', road: '#e8d0a8', road2: '#b09480', scrub: '#33305c', strata: ['#3c3468', '#5a4a88', '#2a2650', '#7a5c94', '#4a3f76', '#a8789a'],
+    sage: ['#6a9a7a', '#4a7a78', '#8ab07a'], grass: ['#c8c860', '#a0a858', '#e8e080'], cactus: ['#3e7066', '#2f5a58'], rock: ['#443c70', '#5c5088', '#322c58'], stone: '#fff2c8', wood: ['#5a3a4a', '#744a54', '#402838'], paint: '#ffe23a', accent: '#ff3a5a', dust: '#c0a8c8', dust2: '#6a5a88', cactusRate: 0, tree: 1, amp: 8,
+    green: { ground: '#3a6a5a', ground2: '#5a8a5a', scrub: '#2c4a50', road: '#d0b890', road2: '#907860' }, snow: { ground: '#f0f0ff', ground2: '#c8d0fa', scrub: '#7a80c8', road: '#e8ecff', road2: '#b0bcec' },
+  },
 };

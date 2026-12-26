@@ -41,7 +41,9 @@ export function trackMap(track) {
 const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
 const play = (node, frames, opt) => { node._a?.cancel(); node._a = node.animate(calm.matches ? [{ opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: frames.at(-1).opacity ?? 1 }] : frames, opt); return node._a; };
 const OUT = 'cubic-bezier(.16,1,.3,1)';
-const HIT = { snake: 'Snakebit!', tumble: 'Tumbleweed!', shoe: 'Horseshoe!', boom: 'Kaboom!', devil: 'Dust devil!', ram: 'Flattened!', train: 'Hit by the train!', cow: 'Holy cow!', cart: 'Mine cart!', goat: 'The goat got you!', bull: 'Bull!', ball: 'Wrecked!', wall: 'Splat!', kick: 'Kicked off!', slam: 'Slammed!', tree: 'Timber!', snowball: 'Snowballed!' };
+// The first time each big danger is coming up, say what to do about it.
+const WARN = { axe: 'Time the axes!', chariot: 'Chariots! Dodge or jump!', moai: 'The heads fall over!', chomp: 'Dodge the snapping plants!', ballbug: 'Dodge the rolling bugs!', rock: 'Rolling rocks!', worm: 'Worms! Stay off the red ring!', bolt: 'Lightning! Stay off the rings!', stalactite: 'Falling rock! Stay off the rings!' };
+const HIT = { snake: 'Snakebit!', tumble: 'Tumbleweed!', shoe: 'Horseshoe!', boom: 'Kaboom!', devil: 'Dust devil!', ram: 'Flattened!', train: 'Hit by the train!', cow: 'Holy cow!', cart: 'Mine cart!', goat: 'The goat got you!', bull: 'Bull!', ball: 'Wrecked!', wall: 'Splat!', kick: 'Kicked off!', slam: 'Slammed!', tree: 'Timber!', snowball: 'Snowballed!', axe: 'Chopped!', chariot: 'Run over!', moai: 'Head butted!', chomp: 'Chomped!', ballbug: 'Bug bowled!', rock: 'Rocked!', stalactite: 'Skewered!', bolt: 'Zapped!', worm: 'Wormed!' };
 const short = (n) => String(n || '').split(' ')[0];
 
 class Map2 {
@@ -88,6 +90,10 @@ ${opt.tag ? `<div class="v-tag">${portrait(rider.look)}<b>${esc(rider.name)}</b>
   }
   is(k, v) { if (this.c[k] === v) return false; this.c[k] = v; return true; }
   flag(node, name, on) { if (this.is(node.className.split(' ')[0] + name, on)) node.classList.toggle(name, on); }
+  near(T, r) { // the next danger within a few strides, if it's one that needs explaining
+    for (const h of T.hazards) { const w = WARN[h.look || (h.type === 'worms' ? 'worm' : '')]; if (!w) continue; const a = h.at ? h.at[0] * T.length : h.s0 ?? h.s, b = h.at ? h.at[h.at.length - 1] * T.length : h.s1 ?? a, q = T.delta(r.s, a); if ((q > 0 && q < 75) || (q <= 0 && T.delta(r.s, b) > 0)) return w; }
+    return '';
+  }
   say(text, tone = 'good') {
     this.call.textContent = text; this.call.dataset.tone = tone;
     play(this.call, [{ opacity: 0, transform: 'translate(-50%,60%) scale(.6) rotate(-3deg)' }, { opacity: 1, transform: 'translate(-50%,0) scale(1.08) rotate(-3deg)', offset: 0.12 }, { opacity: 1, transform: 'translate(-50%,0) scale(1) rotate(-3deg)', offset: 0.2 }, { opacity: 1, transform: 'translate(-50%,-10%) scale(1) rotate(-3deg)', offset: 0.78 }, { opacity: 0, transform: 'translate(-50%,-50%) scale(.96) rotate(-3deg)' }], { duration: 1500, easing: 'linear' });
@@ -141,7 +147,8 @@ ${opt.tag ? `<div class="v-tag">${portrait(rider.look)}<b>${esc(rider.name)}</b>
       if (was !== r.place) play(this.place, up ? [{ transform: 'scale(1.7) rotate(-9deg)' }, { transform: 'scale(.94) rotate(2deg)', offset: 0.5 }, { transform: 'none' }] : [{ transform: 'translateY(22%) scale(.8)' }, { transform: 'none' }], { duration: up ? 420 : 260, easing: OUT });
     }
     // First time into new country, one line on how to ride it.
-    if (!counting && !r.finT && r.prog > 0 && r.air <= 0) { const z = T.wet[r.idx % T.N] ? 'Stay in the bright water!' : T.icy(r.s, r.d) ? 'Ice! Drift to grip' : T.bio.green[r.idx % T.N] > 0.8 ? 'Dodge the falling trees!' : ''; if (z && !(this.seen ||= new Set()).has(z)) { this.seen.add(z); this.say(z); } }
+    if (!counting && !r.finT && T.gusty[r.idx % T.N] && this.seen?.has('Big wind! Drift to hold your line')) { const g = T.gust(w.time), n = Math.floor(w.time / 5.4); if (g.warn && this.gustN !== n) { this.gustN = n; this.say(g.side > 0 ? 'Wind blowing right!' : 'Wind blowing left!'); } }
+    if (!counting && !r.finT && r.prog > 0 && r.air <= 0) { const z = T.wet[r.idx % T.N] ? 'Stay in the bright water!' : T.gusty[r.idx % T.N] ? 'Big wind! Drift to hold your line' : T.icy(r.s, r.d) ? 'Ice! Drift to grip' : T.bio.green[r.idx % T.N] > 0.8 && T.def.id === 'river' ? 'Dodge the falling trees!' : (this.near(T, r) || ''); if (z && !(this.seen ||= new Set()).has(z)) { this.seen.add(z); this.say(z); } }
     const lap = w.lap(r); if (this.is('lap', lap)) this.lap.textContent = lap;
     const t = clock(counting ? 0 : r.finT || w.time); if (this.is('time', t)) this.time.textContent = t;
     // Item slot
