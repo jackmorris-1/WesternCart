@@ -15,7 +15,7 @@ const BONE = C('#e6cfa2'), TIP = C('#fff3d8'), DARK = C('#3a2a20');
 
 // a leafy pair of ears held out sideways, lighter inside
 const ears = (b, k, len, wide, up) => both((x) => { k.tube([[0.07 * x, 2.18, 1.1], [(0.07 + len * 0.55) * x, 2.2 + up * 0.6, 1.07], [(0.07 + len) * x, 2.2 + up, 1.06]], [0.03, wide, 0.006], mul(k.coat, 0.8), mul(k.coat, 0.55), H); k.tube([[0.09 * x, 2.185, 1.125], [(0.07 + len * 0.55) * x, 2.2 + up * 0.6, 1.1], [(0.07 + len * 0.85) * x, 2.2 + up * 0.85, 1.09]], [0.01, wide * 0.6, 0.004], C('#e8c3a4'), C('#e8c3a4'), H); });
-const eyes = (b, k, dir = [1, 0.12, 0.42], r = 0.03, from = [0, 2.1, 1.27], w = H) => both((x) => { const p = k.hit(from, [dir[0] * x, dir[1], dir[2]]); b.rough = 0.25; k.ball(p, r, C('#120a08'), w); k.ball([p[0] + r * 0.5 * x, p[1] + r * 0.45, p[2] + r * 0.55], r * 0.36, C('#fff8ea'), w); b.rough = 0.6; });
+const eyes = (b, k, dir = [1, 0.12, 0.42], r = 0.03, from = [0, 2.1, 1.27], w = H) => both((x) => { const p = k.hit(from, [dir[0] * x, dir[1], dir[2]]); b.tile = null; b.rough = 0.25; k.ball(p, r, C('#120a08'), w); k.ball([p[0] + r * 0.5 * x, p[1] + r * 0.45, p[2] + r * 0.55], r * 0.36, C('#fff8ea'), w); b.rough = 0.6; b.tile = 'hair'; });
 const nose = (k, c = C('#160d0a'), w = H, y = 1.8, z = 1.7, spread = 0.034) => both((x) => { const p = k.hit([spread * x, y, z - 0.05], [0.7 * x, 0.1, 0.9]); k.ball(p, 0.017, c, w); });
 // short tail that flicks up white
 const scut = (b, k, c, len = 0.2, r = 0.06) => k.tube([[0, 1.46, -1.0], [0, 1.44, -1.1], [0, 1.36, -1.1 - len * 0.6], [0, 1.26, -1.1 - len]], [r * 0.7, r, r * 0.9, 0.008], c, mul(c, 0.9), [['tail1', 1]]);
@@ -54,17 +54,17 @@ export const MOUNTS = {
     tint: (q, c) => { c = mix(c, C('#8d7a68'), sst(0.95, 0.7, q.y) * 0.75); if (q.z > 1.5) c = mix(c, C('#7a6353'), 0.55); return c; },
     dress: (b, k) => { ears(b, k, 0.2, 0.055, 0.1); eyes(b, k, [1, 0.15, 0.3], 0.026); nose(k, C('#0e0807'), H, 1.76, 1.78, 0.05); scut(b, k, mul(k.coat, 0.9), 0.1, 0.05); beard(b, k, mul(k.coat, 0.75), 0.2, 12, 0, 0.7);
       k.tube([[0, 1.76, 1.24], [0, 1.6, 1.26], [0, 1.42, 1.24], [0, 1.34, 1.23]], [0.05, 0.05, 0.045, 0.005], mul(k.coat, 0.8), mul(k.coat, 0.6), [['neck2', 1]]); // the bell
-      const c = C('#c79a62'); both((x) => { k.tube([[0.06 * x, 2.22, 1.12], [0.2 * x, 2.3, 1.08], [0.36 * x, 2.36, 1.04]], [0.05, 0.045, 0.05], c, c, H);
+      const c = C('#c79a62'); b.tile = 'horn'; both((x) => { k.tube([[0.06 * x, 2.22, 1.12], [0.2 * x, 2.3, 1.08], [0.36 * x, 2.36, 1.04]], [0.05, 0.045, 0.05], c, c, H);
         b.loft([[0.32, 2.35, 1.05, 0.05, 0.045], [0.46, 2.39, 1.03, 0.2, 0.036], [0.66, 2.46, 0.99, 0.33, 0.03], [0.86, 2.58, 0.95, 0.36, 0.026], [0.99, 2.72, 0.92, 0.3, 0.02]].map(([a, y, z, w, t], i) => ({ p: [a * x, y, z], r: [w, t], c: mix(c, TIP, i * 0.13) })), { segs: 10, sideRef: [0, 0, 1], w: H }); // the big flat paddles
         for (let i = 0; i < 6; i++) { const u = i / 5, z = lerp(1.24, 0.62, u), n = Math.sin(u * Math.PI), y = 2.6 + n * 0.1, a = 0.88 + n * 0.1, l = [0.7, 1, 0.75, 1.05, 0.7, 0.9][i]; k.tube([[a * x, y, z], [(a + 0.09 * l) * x, y + 0.1 * l, z + (0.5 - u) * 0.14], [(a + 0.13 * l) * x, y + 0.22 * l, z + (0.5 - u) * 0.2]], [0.07, 0.042, 0.004], mix(c, TIP, 0.4), TIP, H); }
         for (const [z, y] of [[1.36, 2.62], [1.46, 2.5]]) k.tube([[0.44 * x, 2.42, 1.12], [0.5 * x, 2.46, z - 0.06], [0.5 * x, y, z]], [0.04, 0.032, 0.004], c, TIP, H); }); },
-    move: { neck: 0.2, neck2: 0.06, head: -0.12, bound: 0.05, rock: 0.09, waddle: 0.085, nod: 0.09, cadence: 0.88 },
+    move: { rest: 0.42, neck: 0.32, neck2: 0.1, head: -0.24, bound: 0.05, rock: 0.09, waddle: 0.085, nod: 0.09, cadence: 0.88 },
   },
   bull: {
     name: 'Bull', leg: 1.16, wide: 0.52, mouth: [1.8, 1.54], sculpt: (V) => shape(V, { torso: 1.06, rump: 1.05, breast: 1.24, leg: 1.04, shoulder: 1.26, neck: 1.42, crest: 1.75, strap: 1.4, skull: 1.32, muzzle: 1.3 }, [[0, 1.54, 0.38, 0, 1.6, 0.56, 0.22, 0.2, 0.1, 1.05], [0, 1.15, 0.76, 0, 1.5, 1.02, 0.12, 0.1, 0.08, 0.6]], ['dock']),
     tint: (q, c, k) => { c = mix(c, C('#120b0a'), sst(0.2, 0.75, q.z) * 0.62); if (q.z > 1.54) c = mix(c, C('#d9b49a'), sst(1.54, 1.62, q.z) * 0.85); if (q.z > 1.2 && Math.abs(q.x) < 0.07 && q.y > 1.95) c = mix(c, C('#f3e8d6'), 0.8); return c; },
-    dress: (b, k) => { both((x) => { k.tube([[0.12 * x, 2.18, 1.14], [0.26 * x, 2.16, 1.1], [0.37 * x, 2.1, 1.08]], [0.03, 0.062, 0.008], mul(k.coat, 0.7), mul(k.coat, 0.5), H); // ears below the horns
-        k.tube([[0.08 * x, 2.25, 1.2], [0.26 * x, 2.3, 1.2], [0.44 * x, 2.36, 1.27], [0.54 * x, 2.5, 1.38], [0.53 * x, 2.68, 1.46]], [0.075, 0.07, 0.056, 0.036, 0.004], C('#f2e2bd'), C('#1c1210'), H); });
+    dress: (b, k) => { both((x) => { k.tube([[0.12 * x, 2.18, 1.14], [0.26 * x, 2.16, 1.1], [0.37 * x, 2.1, 1.08]], [0.03, 0.062, 0.008], mul(k.coat, 0.7), mul(k.coat, 0.5), H); b.tile = 'horn'; // ears below the horns
+        k.tube([[0.08 * x, 2.25, 1.2], [0.26 * x, 2.3, 1.2], [0.44 * x, 2.36, 1.27], [0.54 * x, 2.5, 1.38], [0.53 * x, 2.68, 1.46]], [0.075, 0.07, 0.056, 0.036, 0.004], C('#f2e2bd'), C('#1c1210'), H); b.tile = 'hair'; });
       eyes(b, k, [1, 0.2, 0.5], 0.03); nose(k, C('#1a0d0a'), H, 1.78, 1.72, 0.06);
       { const pts = []; for (let i = 0; i <= 10; i++) { const a = -0.6 + (i / 10) * 4.34; pts.push([Math.cos(a) * 0.07, 1.705 - Math.sin(a) * 0.075 + 0.02, 1.79]); } b.rough = 0.25; k.tube(pts, pts.map(() => 0.013), C('#ffc531'), C('#ffc531'), H); b.rough = 0.6; } // nose ring
       for (let i = 0; i < 9; i++) k.tube([[(k.rnd() - 0.5) * 0.14, 2.3, 1.17 + k.rnd() * 0.06], [(k.rnd() - 0.5) * 0.2, 2.33, 1.3], [(k.rnd() - 0.5) * 0.2, 2.2, 1.4]], [0.045, 0.04, 0.004], C('#1b100d'), C('#33201a'), H); // curly forelock

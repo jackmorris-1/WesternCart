@@ -38,7 +38,7 @@ export function createHorse(look = 0) {
   look = ((look % RIDERS.length) + RIDERS.length) % RIDERS.length; const MV = MOUNTS[RIDERS[look].mount].move;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: THREE.DoubleSide }), paint = inkSkin(mat, look === 8);
   const mesh = new THREE.SkinnedMesh(BARE, mat); mesh.castShadow = mesh.receiveShadow = true; mesh.scale.setScalar(SCALE); mesh.visible = false; let parts = null;
-  mesh.onBeforeRender = (gl, _, cam) => { const e = cam.matrixWorld.elements, q = mesh.matrixWorld.elements, d = Math.hypot(e[12] - q[12], e[13] - q[13], e[14] - q[14]) * Math.tan((cam.fov || 60) * 0.00873) * (gl.domElement.height / gl.getCurrentViewport(port).w), p = parts[d < 7 ? 0 : d < 17 ? 1 : 2]; mesh.geometry.setDrawRange(p[0], p[1]); }; // how big it looks decides how much of it we draw
+  mesh.onBeforeRender = (gl, _, cam) => { const e = cam.matrixWorld.elements, q = mesh.matrixWorld.elements, d = Math.hypot(e[12] - q[12], e[13] - q[13], e[14] - q[14]) * Math.tan((cam.fov || 60) * 0.00873) * (gl.domElement.height / gl.getCurrentViewport(port).w), p = parts[d < 5.5 ? 0 : d < 17 ? 1 : 2]; mesh.geometry.setDrawRange(p[0], p[1]); }; // how big it looks decides how much of it we draw
   mesh.onBeforeShadow = () => { mesh.geometry.setDrawRange(parts[1][0], parts[1][1]); };
   const bones = BONES.map(([n]) => { const b = new THREE.Bone(); b.name = n; b.rotation.order = 'YXZ'; return b; }), rest = [];
   BONES.forEach(([, par, x, y, z], i) => { const p = par ? BONES[B[par]] : null; rest.push([x - (p ? p[2] : 0), y - (p ? p[3] : 0), z - (p ? p[4] : 0)]); bones[i].position.set(...rest[i]); if (p) bones[B[par]].add(bones[i]); });
@@ -103,7 +103,7 @@ export function createHorse(look = 0) {
       // --- each mount carries itself differently: a deer bounds, a moose lollops, a bull charges head down, a wolf lopes low ---
       if (MV) { const up = 1 - m.air, S1 = Math.sin(TAU * ph + 0.6), S2 = Math.sin(TAU * ph - 0.9), run = wG * up; y += (MV.bound || 0) * run * Math.max(0, S1); pitch += (MV.rock || 0) * run * S2 - (MV.leap || 0) * m.air; roll += (MV.waddle || 0) * (wG + wT) * up * Math.sin(TAU * ph * 0.5);
         add('neck1', (MV.neck || 0) * (1 - 0.35 * m.air) + (MV.nod || 0) * S2 * (wG + wT * 0.6)); add('neck2', MV.neck2 || 0); add('head', (MV.head || 0) - (MV.nod || 0) * 0.6 * S2 * wG);
-        if (wI > 0.01) { add('neck1', Math.max(0, Math.sin(t * 0.7)) * 0.16 * wI, Math.sin(t * 0.9) * 0.22 * wI); add('head', 0, Math.sin(t * 1.1 + 1) * 0.16 * wI); }
+        if (wI > 0.01) { add('neck1', (Math.max(0, Math.sin(t * 0.7)) * 0.16 + (MV.rest || 0)) * wI, Math.sin(t * 0.9) * 0.22 * wI); add('head', 0, Math.sin(t * 1.1 + 1) * 0.16 * wI); }
         if (MV.paw && wI > 0.01) { const p = Math.max(0, Math.sin(t * 1.1)), k = Math.sin(t * 7) * p; leg(1, wI * sst(0, 0.3, p), -0.05, -0.35 + k * 0.45, 0.75 - k * 0.3, 0.35); add('neck1', 0.2 * p * wI); } } // pawing the dirt
       // --- rider base ---
       const crouch = wG * lerp(0.3, 0.4, sst(20, 42, sp)) + m.boost * 0.14;

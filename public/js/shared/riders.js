@@ -11,9 +11,9 @@ export const RIDERS = [
   { name: 'Needles McGraw', color: '#8bd435', shirt: '#5a9418', hat: '#6b4a22', coat: '#6e4a2e', mane: '#2a1a10', skin: '#a56b42', hair: '#33200f' },
   { name: 'Brick Morrow', mount: 'bull', kit: 1, color: '#ff7a2b', shirt: '#b9460c', hat: '#2a1a12', coat: '#5c3524', mane: '#170e0b', skin: '#b97a50', hair: '#1a0f0c' },
   { name: 'Blizzard Belle', mount: 'reindeer', kit: 6, color: '#6fd6ff', shirt: '#2f8fc0', hat: '#f1f6fa', coat: '#8b7563', mane: '#f0e9de', skin: '#f2c6a6', hair: '#e8e2d6' },
-  { name: 'Timber Grady', mount: 'moose', kit: 3, color: '#c9975a', shirt: '#8a5c28', hat: '#3a2716', coat: '#4a3226', mane: '#2a1b14', skin: '#c98a5e', hair: '#5b2412' },
+  { name: 'Timber Grady', mount: 'moose', kit: 3, color: '#23a045', shirt: '#14602a', hat: '#3a2716', coat: '#4a3226', mane: '#2a1b14', skin: '#c98a5e', hair: '#5b2412' },
   { name: 'Dagger Doe', mount: 'deer', kit: 2, color: '#ffa48c', shirt: '#cf6048', hat: '#5a3524', coat: '#bd7337', mane: '#7a4420', skin: '#e0a67e', hair: '#a8401d' },
-  { name: 'Static Thorn', mount: 'elk', kit: 4, color: '#c9b63c', shirt: '#8a7a14', hat: '#33281a', coat: '#b98f5c', mane: '#4c2f1d', skin: '#a56b42', hair: '#2b1a12' },
+  { name: 'Static Thorn', mount: 'elk', kit: 4, color: '#e3dc1c', shirt: '#8f860c', hat: '#33281a', coat: '#b98f5c', mane: '#4c2f1d', skin: '#a56b42', hair: '#2b1a12' },
   { name: 'Cliff Hanger', mount: 'goat', kit: 7, color: '#2fd8cf', shirt: '#0f8f88', hat: '#1d2b2a', coat: '#f0e9da', mane: '#d8cbb2', skin: '#ddb08c', hair: '#33200f' },
   { name: 'Fang Harlow', mount: 'wolf', kit: 5, color: '#b7a6ff', shirt: '#6f5fc4', hat: '#23202e', coat: '#7f889c', mane: '#363a4c', skin: '#c98a5e', hair: '#e8e2d6' },
   { name: 'Ransom Cole', kit: 3, night: 1, color: '#b5173f', shirt: '#6d0d27', hat: '#17121a', coat: '#1a151b', mane: '#e9dcc4', skin: '#6b4027', hair: '#120b0a' }, // night = a black horse, drawn in pale ink instead of dark
