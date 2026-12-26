@@ -1,7 +1,7 @@
 // Mesh making: a builder for lofts, sheets, tubes, boxes and fur, and a sculptor that melts soft volumes into one skin.
 // Every vertex carries colour, bone weights, roughness, and auv = where its drawing comes from:
 //   auv.z 0 = the mount's painting, laid on from outside. 3 = the rider's, the same way. 1 / 2 = a flat piece of the mount's / rider's sheet at auv.xy. A bit over a whole number = fur: same picture, own colour.
-import * as THREE from 'three';
+import * as THREE from '/vendor/three/build/three.module.js';
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t;
 // Flat pieces on the rider's sheet, in 2048ths: [x, y, w, h]. The top half of that sheet is the coat seen from the front, back and side (hides.js).
@@ -15,7 +15,7 @@ export let B = {}; export const setBones = (b) => { B = b; }; // bone name -> nu
 
 // ---------- mesh building ----------
 export class Builder {
-  constructor() { this.p = []; this.c = []; this.si = []; this.sw = []; this.ix = []; this.ro = []; this.a = []; this.ao = []; this.fixed = []; this.weld = []; this.rough = 0.85; this.tile = null; this.proj = null; }
+  constructor() { this.p = []; this.c = []; this.si = []; this.sw = []; this.ix = []; this.ro = []; this.a = []; this.ao = []; this.fixed = []; this.weld = []; this.tufts = []; this.rough = 0.85; this.tile = null; this.proj = null; }
   // tile = which flat piece to draw it with (u, v from the shape), proj = 0 or 3 to be painted from outside instead
   v(x, y, z, col, w, uv, ao = 1) {
     this.p.push(x, y, z); this.c.push(col.r, col.g, col.b); this.ro.push(this.rough); this.ao.push(ao); const q = this.proj !== null ? [0, 0, this.proj] : uv && this.tile ? tileUV(this.tile, uv[0], uv[1]) : WHITE; this.a.push(q[0], q[1], q[2]);
@@ -25,10 +25,10 @@ export class Builder {
   }
   // rings: { p:[x,y,z], r:[side, up, down?], c, w }. `side` is roughly world X, `up` is perpendicular to travel. wrap = the picture goes once round, with the join at angle `seam`
   loft(rings, { segs = 12, w, c, cap = true, sq = 0, twist = 0, sideRef = [1, 0, 0], wrap = false, seam = 0, v0 = 0, v1 = 1 } = {}) {
-    const V = (a) => new THREE.Vector3(...a), n = rings.length, rows = [], X = V(sideRef), cols = wrap ? segs + 1 : segs;
+    const V = (a) => new THREE.Vector3(...a), n = rings.length, rows = [], X = V(sideRef), cols = wrap ? segs + 1 : segs, way = new THREE.Vector3();
     for (let i = 0; i < n; i++) {
       const r = rings[i], P = V(r.p); let a = i, b = i; while (a > 0 && V(rings[a].p).distanceTo(P) < 1e-4) a--; while (b < n - 1 && V(rings[b].p).distanceTo(P) < 1e-4) b++;
-      if (r.pa !== undefined) a = r.pa; const T = V(rings[Math.min(n - 1, Math.max(b, i))].p).sub(V(rings[a].p)); if (i > 0 && i < n - 1) { const q = V(rings[Math.min(n - 1, i + 1)].p).sub(V(rings[i - 1].p)); if (q.length() > 1e-4) T.copy(q); } T.normalize();
+      if (r.pa !== undefined) a = r.pa; const T = V(rings[Math.min(n - 1, Math.max(b, i))].p).sub(V(rings[a].p)); if (i > 0 && i < n - 1) { const q = V(rings[Math.min(n - 1, i + 1)].p).sub(V(rings[i - 1].p)); if (q.length() > 1e-4) T.copy(q); } T.normalize(); if (T.dot(way) < 0) T.negate(); way.copy(T); // a rim that folds back on itself keeps its sides
       const S = X.clone().addScaledVector(T, -X.dot(T)).normalize(), U = new THREE.Vector3().crossVectors(T, S), row = [];
       for (let k = 0; k < cols; k++) {
         const an = wrap ? seam + (k / segs) * TAU : ((k + 0.5) / segs) * TAU + twist; let cs = Math.cos(an), sn = Math.sin(an);
@@ -53,15 +53,15 @@ export class Builder {
   // a hard-edged box. turn = Euler angles
   box(p, size, c, w, turn = [0, 0, 0]) { const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...turn)).setPosition(...p), q = new THREE.Vector3(); for (const [ax, s] of [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]]) { const id = []; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const v = [0, 0, 0]; v[ax] = s; v[(ax + 1) % 3] = a * s; v[(ax + 2) % 3] = b; q.set((v[0] * size[0]) / 2, (v[1] * size[1]) / 2, (v[2] * size[2]) / 2).applyMatrix4(m); const h = ax === 1 ? v[0] : ax === 0 ? v[2] : v[0], k = ax === 1 ? v[2] : v[1]; id.push(this.v(q.x, q.y, q.z, c, w, [h * 0.5 + 0.5, k * 0.5 + 0.5])); } this.ix.push(id[0], id[1], id[2], id[0], id[2], id[3]); } }
   // one lock of fur: three-sided, bent over, seven points
-  tuft(p, n, d, len, wid, c, w, root = 0.5, tip = 1.15) {
+  tuft(p, n, d, len, wid, c, w, root = 0.5, tip = 1.15) { this.tufts.push(this.ix.length);
     let sx = n[1] * d[2] - n[2] * d[1], sy = n[2] * d[0] - n[0] * d[2], sz = n[0] * d[1] - n[1] * d[0]; const l = Math.hypot(sx, sy, sz) || 1; sx /= l; sy /= l; sz /= l; const id = [], uv = [[0, 0], [1, 0], [0.5, 0]], rc = { r: c.r * root, g: c.g * root, b: c.b * root }, tc = { r: c.r * tip, g: c.g * tip, b: c.b * tip };
     const ring = (o, h, k, cc, v) => { for (const [a, b] of [[1, -0.25], [-1, -0.25], [0, 0.6]]) id.push(this.v(p[0] + n[0] * (h + b * k) + d[0] * o + sx * a * k, p[1] + n[1] * (h + b * k) + d[1] * o + sy * a * k, p[2] + n[2] * (h + b * k) + d[2] * o + sz * a * k, cc, w, [uv[id.length % 3][0], v])); };
     ring(0, -0.012, wid, rc, 0); ring(len * 0.45, len * 0.16, wid * 0.8, c, 0.5); id.push(this.v(p[0] + n[0] * len * 0.06 + d[0] * len, p[1] + n[1] * len * 0.06 + d[1] * len, p[2] + n[2] * len * 0.06 + d[2] * len, tc, w, [0.5, 1]));
     for (let k = 0; k < 3; k++) { const m = (k + 1) % 3; this.ix.push(id[k], id[m], id[k + 3], id[m], id[m + 3], id[k + 3], id[k + 3], id[m + 3], id[6]); }
   }
   // drop a sculpted skin in: colour(q, i) paints it, uv(q) gives a flat position if it has one
-  skin(M, colour, uv, seamZ) { const base = this.p.length / 3, q = {}, map = new Map(); const put = (i, side) => { q.x = M.pos[i * 3]; q.y = M.pos[i * 3 + 1]; q.z = M.pos[i * 3 + 2]; const w = []; for (let s = 0; s < M.nb; s++) w.push([M.SEG[s][0], M.w[i * M.nb + s]]); const k = this.v(q.x, q.y, q.z, colour(q, i), w, uv?.(q, side), M.ao[i]); this.fixed.push([k, M.nrm[i * 3], M.nrm[i * 3 + 1], M.nrm[i * 3 + 2]]); return k; }; for (let i = 0; i < M.n; i++) put(i, M.pos[i * 3] >= 0 ? 1 : -1);
-    for (let t = 0; t < M.idx.length; t += 3) { const id = [M.idx[t], M.idx[t + 1], M.idx[t + 2]]; if (seamZ !== undefined && id.every((i) => M.pos[i * 3 + 2] < seamZ) && Math.max(...id.map((i) => M.pos[i * 3])) >= 0 && Math.min(...id.map((i) => M.pos[i * 3])) < 0) { const s = id.filter((i) => M.pos[i * 3] >= 0).length > 1 ? 1 : -1; this.ix.push(...id.map((i) => { if ((M.pos[i * 3] >= 0 ? 1 : -1) === s) return base + i; const k = i * 2 + (s > 0 ? 1 : 0); if (!map.has(k)) map.set(k, put(i, s)); return map.get(k); })); } else this.ix.push(base + id[0], base + id[1], base + id[2]); } }
+  skin(M, colour, uv, seamZ, hole) { const base = this.p.length / 3, q = {}, map = new Map(); const put = (i, side) => { q.x = M.pos[i * 3]; q.y = M.pos[i * 3 + 1]; q.z = M.pos[i * 3 + 2]; const w = []; for (let s = 0; s < M.nb; s++) w.push([M.SEG[s][0], M.w[i * M.nb + s]]); const k = this.v(q.x, q.y, q.z, colour(q, i), w, uv?.(q, side), M.ao[i]); this.fixed.push([k, M.nrm[i * 3], M.nrm[i * 3 + 1], M.nrm[i * 3 + 2]]); return k; }; for (let i = 0; i < M.n; i++) put(i, M.pos[i * 3] >= 0 ? 1 : -1);
+    for (let t = 0; t < M.idx.length; t += 3) { const id = [M.idx[t], M.idx[t + 1], M.idx[t + 2]]; if (hole && id.every((i) => hole(M.pos[i * 3], M.pos[i * 3 + 1], M.pos[i * 3 + 2]))) continue; if (seamZ !== undefined && id.every((i) => M.pos[i * 3 + 2] < seamZ) && Math.max(...id.map((i) => M.pos[i * 3])) >= 0 && Math.min(...id.map((i) => M.pos[i * 3])) < 0) { const s = id.filter((i) => M.pos[i * 3] >= 0).length > 1 ? 1 : -1; this.ix.push(...id.map((i) => { if ((M.pos[i * 3] >= 0 ? 1 : -1) === s) return base + i; const k = i * 2 + (s > 0 ? 1 : 0); if (!map.has(k)) map.set(k, put(i, s)); return map.get(k); })); } else this.ix.push(base + id[0], base + id[1], base + id[2]); } }
   build() {
     const g = new THREE.BufferGeometry(), F = (n, a, k) => g.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); F('position', this.p, 3); F('color', this.c, 3); F('auv', this.a, 3); F('skinWeight', this.sw, 4); F('rough', this.ro, 1); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.si, 4)); g.setIndex(this.ix); g.computeVertexNormals();
     const N = g.attributes.normal, a = new THREE.Vector3(), b = new THREE.Vector3(); for (const [i, j] of this.weld) { a.fromBufferAttribute(N, i); b.fromBufferAttribute(N, j); a.add(b).normalize(); N.setXYZ(i, a.x, a.y, a.z); N.setXYZ(j, a.x, a.y, a.z); } for (const [i, x, y, z] of this.fixed) N.setXYZ(i, x, y, z); return g;
@@ -110,13 +110,13 @@ export function sculpt(name, SEG, box, h = 0.025, passes = 7) { // surface nets 
   for (let K = 0; K <= nz; K += S) for (let J = 0; J <= ny; J += S) for (let I = 0; I <= nx; I += S) { const c = body((I + 1.5) * h, y0 + (J + 1.5) * h, z0 + (K + 1.5) * h), far = Math.abs(c) > h * S * 1.5; for (let k = K; k < Math.min(K + S, nz + 1); k++) for (let j = J; j < Math.min(J + S, ny + 1); j++) for (let i = I; i < Math.min(I + S, nx + 1); i++) F[id(i, j, k)] = far ? c : body(i * h, y0 + j * h, z0 + k * h); }
   const f = (i, j, k) => F[id(Math.abs(i), j, k)], pos = [], idx = [], cell = new Map(), key = (i, j, k) => (i + 100) + 256 * (j + 256 * k);
   const E = [[0, 1], [0, 2], [0, 4], [1, 3], [1, 5], [2, 3], [2, 6], [3, 7], [4, 5], [4, 6], [5, 7], [6, 7]];
-  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = -nx; i < nx; i++) {
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = -nx; i < nx; i++) { if (Math.abs(f(i, j, k)) > h * 3) continue; // nowhere near the surface
     const v = []; let m = 0; for (let q = 0; q < 8; q++) { v[q] = f(i + (q & 1), j + ((q >> 1) & 1), k + (q >> 2)); if (v[q] < 0) m |= 1 << q; } if (!m || m === 255) continue;
     let sx = 0, sy = 0, sz = 0, n = 0; for (const [a, b] of E) if ((v[a] < 0) !== (v[b] < 0)) { const t = v[a] / (v[a] - v[b]); sx += (a & 1) + ((b & 1) - (a & 1)) * t; sy += ((a >> 1) & 1) + (((b >> 1) & 1) - ((a >> 1) & 1)) * t; sz += (a >> 2) + ((b >> 2) - (a >> 2)) * t; n++; }
     cell.set(key(i, j, k), pos.length / 3); pos.push((i + sx / n) * h, y0 + (j + sy / n) * h, z0 + (k + sz / n) * h);
   }
   const quad = (a, b, c, d, flip) => { if ([a, b, c, d].some((q) => q === undefined)) return; flip ? idx.push(a, c, b, a, d, c) : idx.push(a, b, c, a, c, d); };
-  for (let k = 1; k < nz; k++) for (let j = 1; j < ny; j++) for (let i = -nx + 1; i < nx; i++) { const s0 = f(i, j, k) < 0, G = (a, b, c) => cell.get(key(a, b, c));
+  for (let k = 1; k < nz; k++) for (let j = 1; j < ny; j++) for (let i = -nx + 1; i < nx; i++) { if (Math.abs(f(i, j, k)) > h * 3) continue; const s0 = f(i, j, k) < 0, G = (a, b, c) => cell.get(key(a, b, c));
     if (s0 !== f(i + 1, j, k) < 0) quad(G(i, j - 1, k - 1), G(i, j, k - 1), G(i, j, k), G(i, j - 1, k), !s0);
     if (s0 !== f(i, j + 1, k) < 0) quad(G(i - 1, j, k - 1), G(i - 1, j, k), G(i, j, k), G(i, j, k - 1), !s0);
     if (s0 !== f(i, j, k + 1) < 0) quad(G(i - 1, j - 1, k), G(i, j - 1, k), G(i, j, k), G(i - 1, j, k), !s0); }
@@ -127,7 +127,8 @@ export function sculpt(name, SEG, box, h = 0.025, passes = 7) { // surface nets 
     ao[i] = clamp(0.5 * body(x + g[0] * 0.05, y + g[1] * 0.05, z + g[2] * 0.05) / 0.05 + 0.5 * body(x + g[0] * 0.13, y + g[1] * 0.13, z + g[2] * 0.13) / 0.13, 0, 1);
     let t = 0; for (let s = 0; s < nb; s++) { const q = SEG[s], bx = q[4] - q[1], by = q[5] - q[2], bz = q[6] - q[3], u = clamp(((x - q[1]) * bx + (y - q[2]) * by + (z - q[3]) * bz) / (bx * bx + by * by + bz * bz), 0, 1), r = Math.hypot(x - q[1] - bx * u, y - q[2] - by * u, z - q[3] - bz * u) / q[7], v = 1 / (0.05 + r ** 6); w[i * nb + s] = v; t += v; } for (let s = 0; s < nb; s++) w[i * nb + s] /= t;
   }
-  for (let pass = 0; pass < passes; pass++) { const o = w.slice(), c = new Float32Array(n).fill(1); for (let q = 0; q < idx.length; q += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const p = idx[q + a], r = idx[q + b]; for (let s = 0; s < nb; s++) { o[p * nb + s] += w[r * nb + s]; o[r * nb + s] += w[p * nb + s]; } c[p]++; c[r]++; } for (let i = 0; i < n; i++) for (let s = 0; s < nb; s++) o[i * nb + s] /= c[i]; w = o; }
+  const count = new Float32Array(n).fill(1), tri = Uint32Array.from(idx); for (let q = 0; q < tri.length; q++) count[tri[q]] += 2;
+  for (let pass = 0; pass < passes; pass++) { const o = w.slice(); for (let q = 0; q < tri.length; q += 3) { let a = tri[q] * nb, b = tri[q + 1] * nb, c = tri[q + 2] * nb; for (let s = 0; s < nb; s++, a++, b++, c++) { const x = w[a], y = w[b], z = w[c]; o[a] += y + z; o[b] += x + z; o[c] += x + y; } } for (let i = 0, k = 0; i < n; i++) for (let s = 0; s < nb; s++, k++) o[k] /= count[i]; w = o; }
   const out = { pos, idx, nrm, ao, w, n, nb, SEG }; sculpts.set(name, out); return out;
 }
 // distance from the barrel's axis to the skin, for wrapping tack on snugly

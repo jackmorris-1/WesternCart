@@ -3,6 +3,7 @@ import { CARD_SECS, quickCard } from './card.js';
 import { layout, squareName } from '../shared/squares.js';
 import { Session } from './session.js';
 import { Stage } from '../render/stage.js';
+import { forgeRiders } from '../render/riderForge.js';
 import { Sound } from '../audio/sound.js';
 import { Hud, trackMap, clock, suffix, esc } from './hud.js';
 import { icon } from '../shared/icons.js';
@@ -23,6 +24,7 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('ddd.' 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 const session = new Session({ attract: false }), stage = new Stage($('#stage'), { quality: 'high' }), sound = new Sound(), hud = new Hud($('#hud'));
+forgeRiders(stage.renderer); // workers build all the riders while the menus are up, so nothing has to wait for one
 const pick = { look: store.get('look', 0), track: store.get('trail', TRACKS[0].id), level: store.get('level', 1), mode: store.get('mode', 'single'), races: store.get('races', 3), picks: [] };
 const LEVELS = [['Easy', 'They amble'], ['Medium', 'They race'], ['Hard', 'They bite']];
 const tracks = new Map(), trackOf = (id) => { if (!tracks.has(id)) tracks.set(id, new Track(trackById(id))); return tracks.get(id); };
