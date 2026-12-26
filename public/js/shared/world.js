@@ -93,18 +93,18 @@ export class World {
 
   safe(r) { return r.invT > 0 || r.starT > 0 || r.trainT > 0 || r.down > 0 || r.dropT > 0; }
   // Knocked clean out of the saddle: a tumble, then hanging on to the rope until you climb back up.
-  hit(r, kind, by = -1) {
+  hit(r, kind, by = -1, look = kind) {
     if (this.safe(r) || this.predict) return false;
     if (kind === 'snake' || kind === 'shoe' || kind === 'tumble' || kind === 'log') { this.stumble(r, kind, by); r.invT = 1.6; return true; } // small stuff staggers you; it takes something big to unseat you
     if (kind === 'shot') { // one bullet rocks you, a second soon after staggers you. Lead never throws anyone.
       if (r.shotAt > this.time - 2.5) { r.shotAt = -9; this.stumble(r, kind, by); r.invT = 1.8; } else { r.shotAt = this.time; r.speed *= 0.8; r.invT = 0.12; r.drift = 0; r.charge = 0; this.emit('shot', r, { by }); }
       return true;
     }
-    const big = kind === 'boom' || kind === 'devil' || kind === 'goat' || kind === 'train' || kind === 'ball' || kind === 'tree' || kind === 'snowball' || kind === 'ram';
+    const big = kind === 'boom' || kind === 'devil' || kind === 'goat' || kind === 'train' || kind === 'ball' || kind === 'tree' || kind === 'snowball' || kind === 'boulder' || kind === 'worm' || kind === 'strike' || kind === 'ram';
     if (r.trail) { r.trail = 0; r.item = 0; r.itemN = 0; }
     Object.assign(r, { stumbT: 0, spinT: big ? 0.95 : 0.6, spinK: big ? 2 : 1, down: 1, grab: 0, tapT: 0, drift: 0, charge: 0, chain: 0, chainT: 0, boostT: 0, lassoT: 0, lassoTo: -1, trick: 0, trickT: 0 }); r.speed *= 0.45;
     if (big && kind !== 'ram') { r.vy = 10; r.air = 0.01; }
-    this.emit('hit', r, { k: kind, by });
+    this.emit('hit', r, { k: look, by });
     return true;
   }
   stumble(r, k, by = -1) { r.stumbT = 0.75; r.speed *= 0.6; r.drift = 0; r.charge = 0; r.chain = 0; r.chainT = 0; r.boostT = 0; this.emit('stumble', r, { k, by }); }
@@ -202,6 +202,10 @@ export class World {
     if (off && r.starT <= 0) max *= 0.55;
     // RIVER: the bright water is the current and it carries you. Everywhere else you're wading.
     if (T.wet[r.idx % T.N] && r.air <= 0 && r.starT <= 0) { if (Math.abs(r.d - T.flow(r.s)) < T.FLOW) { max += 7; rate = 1.7; } else { max -= 5; rate = 1.3; } }
+    // SOFT GROUND: sand drags you under and lava gives you the hot foot. Go round, or go over.
+    const soft = r.air <= 0 && r.starT <= 0 && r.trainT <= 0 && T.sink.length ? T.sunk(r.s, r.d) : ''; if (soft) { if (soft === 'sand') { max *= 0.52; if (r.speed > max) rate = 3; r.drift = 0; } else if (r.invT <= 0 && !r.down) { this.stumble(r, 'lava'); r.invT = 1.4; r.vy = 8; r.y += 0.05; r.air = 0.01; } }
+    // GALES shove you across the ridge. Dig in with a slide and you hold your ground; get caught in the air and you don't.
+    if (T.gusty[r.idx % T.N] && r.trainT <= 0) { const g = T.gust(this.time).push * (r.drift ? 9 : r.air > 0 ? 40 : 29) * dt; r.kx -= o.tz * g; r.kz += o.tx * g; }
     if (r.draft > 0.15) max += 2.5;
     if (r.starT > 0) { max += 8; rate = 2; }
     if (r.boostT > 0) { max += r.boostV; rate = 4.5; }
@@ -253,7 +257,7 @@ export class World {
     if (g < -50 && r.air <= 0) { r.air = 0.01; r.vy = Math.max(0, r.vy * 0.5); } // nothing underneath any more
     if (r.air > 0 && r.y < road - 1.7) { r.dropT = 1; r.drift = 0; r.charge = 0; r.boostT = 0; r.trainT = 0; r.trick = 0; r.trickT = 0; r.chain = 0; this.emit('plunge', r); return; }
     if (r.air > 0) {
-      r.vy -= G * dt; r.y += r.vy * dt; r.air += dt;
+      const kite = T.glide[r.idx % T.N] && r.vy < 11 && !r.down; r.vy -= (kite ? G * 0.52 : G) * dt; if (kite && r.vy < -15) r.vy = -15; r.y += r.vy * dt; r.air += dt; // cape out: over the big drops you sail
       if (r.y <= g && r.vy <= 6) {
         const big = r.air > 0.45; r.y = g; r.air = 0; r.vy = 0;
         if (r.trick) { const n = r.trick; r.trick = 0; r.trickT = 0; if (!r.hopped) this.earn(r, EARN.trick * n); this.boost(r, (r.hopped ? 0.1 : 0.6) + n * (r.hopped ? 0.12 : 0.35), 12 + n * 1.5); this.emit('boost', r, { k: 'trick', n }); }
@@ -281,16 +285,18 @@ export class World {
     // Cattle, mine carts, the night train.
     for (const h of this.parts) {
       const ds = Math.abs(T.delta(h.s, r.s)); if (h.type === 'shroom') { if (r.air <= 0 && ds < 4 && r.trainT <= 0 && !r.down && (h.x - r.x) ** 2 + (h.z - r.z) ** 2 < 7.5) { r.vy = 13; r.y += 0.05; r.air = 0.01; r.hopped = 0; r.drift = 0; r.charge = 0; this.emit('boing', r); } continue; }
-      if (h.type === 'tree') { if (h.falls && ds < 1.7 && r.d > h.lo - 0.6 && r.d < h.hi + 0.6) { if (h.crush) this.hit(r, 'tree'); else if (r.y - h.y < 1.3) this.hit(r, 'log'); } continue; }
+      if (h.type === 'tree') { if (h.falls && ds < 1.7 && r.d > h.lo - 0.6 && r.d < h.hi + 0.6) { if (h.crush) this.hit(r, 'tree', -1, h.look); else if (r.y - h.y < 1.3) this.hit(r, 'log'); } continue; }
       if (h.type === 'log') { if (ds < 1.3 && Math.abs(r.d - h.d) < h.w + 0.5 && r.y - h.y < 1.1) this.hit(r, 'log'); continue; }
       if (h.type === 'vent') { if (h.on && r.air <= 0 && ds < 4 && (h.x - r.x) ** 2 + (h.z - r.z) ** 2 < h.w * h.w) { r.vy = 14; r.air = 0.01; r.drift = 0; r.charge = 0; this.emit('vent', r); } continue; }
+      if (h.type === 'worm') { if (ds < h.r + 0.6 && r.y - h.y < 3 && ((h.inA && Math.abs(r.d - h.dA) < h.r + 0.5) || (h.inB && Math.abs(r.d - h.dB) < h.r + 0.5))) this.hit(r, 'worm'); continue; }
+      if (h.type === 'strike') { if (h.on && ds < h.r + 0.6 && (h.x - r.x) ** 2 + (h.z - r.z) ** 2 < (h.r + 0.5) ** 2 && r.y - h.y < 6) this.hit(r, 'strike', -1, h.look); continue; }
       if (ds > 6 || !h.r) continue;
       if ((h.type === 'bull' || h.type === 'cow') && r.air > 0.03) { // sail over the stampede and it pays
         if (!this.predict && (r.vaultT ?? -9) < this.time - 1 && (h.x - r.x) ** 2 + (h.z - r.z) ** 2 < (h.r + 2.2) ** 2 && r.y - h.y < 9) { r.vaultT = this.time; this.earn(r, EARN.vault); this.boost(r, 1.1, 14); this.emit('boost', r, { k: 'vault' }); }
         continue;
       }
       if (h.type === 'train') { if (h.running && ds < h.r + 0.9 && r.d < h.front + 0.8 && r.d > h.back - 0.8 && r.y - h.y < 4) this.hit(r, 'train'); }
-      else if ((h.x - r.x) ** 2 + (h.z - r.z) ** 2 < (h.r + 0.7) ** 2 && r.y - h.y < 1.7) this.hit(r, h.type);
+      else if ((h.x - r.x) ** 2 + (h.z - r.z) ** 2 < (h.r + 0.7) ** 2 && r.y - h.y < 1.7) this.hit(r, h.type, -1, h.look);
     }
 
     // Boost strips and item crates.
@@ -483,10 +489,12 @@ export class World {
       else for (const p of T.pads) { const q = T.delta(r.s, p.s); if (q > 5 && q < 60 && skill > 0.55) lane = p.d; }
       for (const e of this.ents) { const q = T.delta(r.s, e.s); if ((e.type === E.SNAKE || e.type === E.TNT) && q > 0 && q < 34 && Math.abs(e.d - lane) < 2.8 && this.rand() < 0.45 + skill * 0.5) lane = e.d + (e.d > lane || e.d > here.hw * 0.6 ? -4 : 4); }
       for (const t of this.racers) { const q = T.delta(r.s, t.s); if (t !== r && q > 0 && q < 9 && Math.abs(t.d - lane) < 2 && t.speed < r.speed - 1) lane += t.d > 0 ? -3.4 : 3.4; }
-      for (const h of this.parts) { const q = T.delta(r.s, h.s); if (h.type !== 'train' && h.type !== 'ball' && h.type !== 'tree' && h.type !== 'shroom' && h.r && q > 0 && q < (h.type === 'cart' || h.type === 'bull' || h.type === 'snowball' ? 62 : 42) && Math.abs(h.d - lane) < 4 && this.rand() < 0.5 + skill * 0.45) lane = h.type === 'cow' ? h.d + (Math.abs(wrapAngle(h.yaw - here.yaw + Math.PI / 2)) < 1 ? -5 : 5) : h.d + (h.d > 0 ? -5.4 : 5.4); }
+      for (const h of this.parts) { const q = T.delta(r.s, h.s); if (h.type !== 'train' && h.type !== 'ball' && h.type !== 'tree' && h.type !== 'shroom' && h.type !== 'worm' && h.type !== 'strike' && h.r && q > 0 && q < (h.type === 'cart' || h.type === 'bull' || h.type === 'snowball' || h.type === 'boulder' ? 62 : 42) && Math.abs(h.d - lane) < 4 && this.rand() < 0.5 + skill * 0.45) lane = h.type === 'cow' ? h.d + (Math.abs(wrapAngle(h.yaw - here.yaw + Math.PI / 2)) < 1 ? -5 : 5) : h.d + (h.d > 0 ? -5.4 : 5.4); }
       for (const h of this.parts) if (h.type === 'ball') { const q = T.delta(r.s, h.s); if (q > 4 && q < 60) { const eta = q / Math.max(r.speed, 14), hz = T.hazards.find((z) => z.type === 'ball' && z.s === h.s), then = T.hazardParts(hz, this.time + eta)[0]; if (this.rand() < 0.55 + skill * 0.45) lane = then.d > 0 ? -here.hw * 0.62 : here.hw * 0.62; } }
       if (T.wet[far.i] && this.rand() < 0.3 + skill * 0.7) { const f = T.flow(r.s + 34); if (!this.parts.some((h) => { const q = T.delta(r.s, h.s); return h.type === 'log' && q > 0 && q < 40 && Math.abs(h.d - f) < 4; })) lane = f; }
       for (const h of this.parts) if (h.type === 'tree') { const q = T.delta(r.s, h.s); if (q > 0 && q < 62 && this.rand() < 0.55 + skill * 0.45) lane = -h.side * here.hw * 0.6; }
+      for (const h of this.parts) if (h.type === 'worm') { const q = T.delta(r.s, h.s); if (q > 0 && q < 55 && this.rand() < 0.5 + skill * 0.5) lane = clamp(lane, -3, 3); } else if (h.type === 'strike' && (h.warn || h.on)) { const q = T.delta(r.s, h.s); if (q > 0 && q < 48 && Math.abs(h.d - lane) < 4.4 && this.rand() < 0.4 + skill * 0.5) lane = h.d + (h.d > 0 ? -5.6 : 5.6); }
+      for (const c of T.sink) { const a = T.delta(r.s, c.s0), b = T.delta(r.s, c.s1); if (b > 0 && a < 60 && Math.abs(lane - c.d) < c.w + 1.6 && this.rand() < 0.6 + skill * 0.4) lane = c.d - Math.sign(c.d) * (c.w + 2.6); }
       for (const b of T.barrels) { const q = T.delta(r.s, b.s); if (q > 0 && q < 50 && Math.abs(b.d - lane) < 2.2) lane = b.d > 0 ? -2 : 2; }
       // Got a run on the horse alongside? Lean on it.
       if (this.level && (r.boostT > 0.2 || this.rand() < 0.1) && !r.down) for (const t of this.racers) if (t !== r && !this.safe(t) && Math.abs(T.delta(r.s, t.s)) < 4 && Math.abs(t.d - r.d) < 6 && this.rand() < 0.3 + this.level * 0.22) { lane = t.d + Math.sign(t.d - r.d) * 4; m.t = 0.3; }

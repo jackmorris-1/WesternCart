@@ -46,6 +46,8 @@ export class Track {
     this.gaps = (def.gaps || []).map((g) => ({ s0: g.from * L, s1: g.to * L }));
     // River you ride down, and sheet ice. `flow` is where the fast water runs.
     this.wet = new Uint8Array(N); flag(def.river, this.wet); this.FLOW = 3; this.ice = (def.ice || []).map((c) => ({ s0: c.from * L, s1: c.to * L, d: c.d, w: c.w }));
+    // Soft spots to steer round, stretches where a jump turns into a glide, and ridges where the wind gets a say.
+    this.sink = (def.sink || []).map((c) => ({ s0: c.from * L, s1: c.to * L, d: c.d, w: c.w, k: c.k })); this.glide = new Uint8Array(N); this.gusty = new Uint8Array(N); flag(def.glide, this.glide); flag(def.wind, this.gusty);
     this.bio = { green: mk(), snow: mk() }; for (const b of def.biomes || []) for (let i = 0; i < N; i++) if (this.inRange(i / N, b.from, b.to)) this.bio[b.k][i] = 1; for (const k in this.bio) for (let p = 0; p < 40; p++) { const c = this.bio[k].slice(); for (let i = 0; i < N; i++) this.bio[k][i] = (c[(i + N - 1) % N] + c[i] + c[(i + 1) % N]) / 3; }
     // Walls are distances from the centre line, separately for each side so shortcuts can open one side up.
     for (let i = 0; i < N; i++) this.wallL[i] = this.wallR[i] = this.hw[i] + (this.edge[i] ? 7 : this.kind[i] === 3 ? 0.4 : this.kind[i] === 2 ? 1 : 4);
@@ -69,17 +71,20 @@ export class Track {
     this.hurdles = (def.hurdles || []).map((h) => { const i = Math.floor(h.u * N) % N; return { ...this.place(h.u * L, h.d * this.hw[i]), w: h.w * this.hw[i] }; }); // w = half length of the log
     // Barrels stand only where a rider sees them early: straight trail well before and after, nothing else close by, one side always open.
     this.barrels = [];
-    { const busy = [...(def.gaps || []).map((g) => ({ s: g.from * L })), ...this.boxes, ...this.pads, ...this.ramps, ...this.hurdles].map((o) => o.s).concat((def.hazards || []).flatMap((h) => (h.from !== undefined ? [h.from * L, h.to * L] : [h.u * L]))), spots = [];
+    { const busy = [...(def.gaps || []).map((g) => ({ s: g.from * L })), ...this.boxes, ...this.pads, ...this.ramps, ...this.hurdles].map((o) => o.s).concat((def.hazards || []).flatMap((h) => (h.at ? [] : h.from !== undefined ? [h.from * L, h.to * L] : [h.u * L]))), spots = [];
       if (!def.nobarrels) for (let s = 150; s < L - 60; s += 6) {
         let bend = 0; for (let q = -70; q <= 25; q += 5) bend = Math.max(bend, Math.abs(this.at(s + q, {}).curv));
         const room = Math.min(...busy.map((b) => Math.abs(this.delta(s, b)))), k = this.at(s, {}).kind; if (bend < 0.0125 && room > 24 && k !== 2) spots.push({ s, q: room - bend * 2500 });
       }
       spots.sort((a, b) => b.q - a.q); const got = []; for (const p of spots) if (got.length < 3 && got.every((g) => Math.abs(this.delta(g.s, p.s)) > L * 0.16)) got.push(p);
       got.sort((a, b) => a.s - b.s).forEach((p, n) => { const hw = this.at(p.s, {}).hw, side = n % 2 ? -1 : 1; for (const d of [0.32, 0.56]) this.barrels.push(this.place(p.s, side * d * hw)); }); }
-    this.hazards = (def.hazards || []).map((h) => (h.from !== undefined ? { ...h, s0: h.from * L, s1: h.to * L } : { ...h, ...this.place(h.u * L, 0), hw: this.hw[Math.floor(h.u * N) % N] }));
+    this.hazards = (def.hazards || []).map((h) => (h.at ? { ...h } : h.from !== undefined ? { ...h, s0: h.from * L, s1: h.to * L } : { ...h, ...this.place(h.u * L, 0), hw: this.hw[Math.floor(h.u * N) % N] }));
   }
   flow(s) { const i = Math.floor(((s % this.length) + this.length) % this.length / this.ds) % this.N; return (Math.sin(s * 0.036) * 0.42 + Math.sin(s * 0.0171 + 1.7) * 0.26) * this.hw[i]; }
   icy(s, d) { for (const c of this.ice) if (s > c.s0 && s < c.s1 && Math.abs(d - c.d) < c.w * Math.min(1, (s - c.s0) / 9, (c.s1 - s) / 9)) return true; return false; }
+  sunk(s, d) { for (const c of this.sink) if (s > c.s0 && s < c.s1) { const m = (c.s0 + c.s1) / 2, h = (c.s1 - c.s0) / 2, q = (s - m) / h; if (Math.abs(d - c.d) < c.w * Math.sqrt(1 - q * q)) return c.k; } return ''; }
+  // The gale: three seconds of quiet, a breath of warning, then two seconds of shove. Swaps sides every time. Returns { push, warn, side }.
+  gust(t) { const T = 5.4, n = Math.floor(t / T), q = t - n * T, side = n % 2 ? 1 : -1; return { side, warn: q > 2.1 && q < 3.1, push: q < 3.1 ? 0 : side * smooth((q - 3.1) / 0.35) * smooth((T - q) / 0.4) }; }
   inRange(u, a, b) { return a <= b ? u >= a && u <= b : u >= a || u <= b; }
   place(s, d) { const p = this.at(s); return { s: p.s, d, x: p.x - p.tz * d, z: p.z + p.tx * d, y: p.y + p.bank * d, yaw: p.yaw }; }
   at(s, o = {}) {
@@ -127,7 +132,13 @@ export class Track {
       out.push({ type: 'tree', i, ...this.place(s, base), side: sd, k, warn: q > 3 && q < 3.9, falls: q > 4.2 && q < 5.75, crush: q < 4.6, lo: Math.min(base, tip), hi: Math.max(base, tip), r: 1 }); });
     else if (h.type === 'snowballs') { const len = h.s1 - h.s0; for (let i = 0; i < h.n; i++) { const q = (t * 14 + (i * len) / h.n) % len, edge = Math.min(1, q / 8, (len - q) / 8), s = h.s1 - q, o = this.at(s, {}), r = 0.9 + 1.9 * (q / len), p = this.place(s, Math.sin(t * 0.5 + i * 2.7) * 0.68 * o.hw); out.push({ type: 'snowball', i, ...p, yaw: p.yaw + Math.PI, r: edge < 0.3 ? 0 : r, size: r, scale: edge, roll: (t * 14) / r }); } }
     else if (h.type === 'shrooms') h.at.forEach(([u, d], i) => { const s = u * this.length, o = this.at(s, {}); out.push({ type: 'shroom', i, ...this.place(s, d * o.hw), r: 0 }); });
+    else if (h.type === 'boulders') { const len = h.s1 - h.s0; for (let i = 0; i < h.n; i++) { const q = (t * 16 + (i * len) / h.n) % len, edge = Math.min(1, q / 8, (len - q) / 8), s = h.s1 - q, o = this.at(s, {}), p = this.place(s, Math.sin(t * 0.55 + i * 2.2) * 0.66 * o.hw), b = Math.abs(Math.sin(q * 0.13)); out.push({ type: 'boulder', i, ...p, y: p.y + b * 0.9, yaw: p.yaw + Math.PI, r: edge < 0.3 ? 0 : 2.1, size: 2.1, scale: edge, roll: (t * 16) / 2.1 }); } }
+    else if (h.type === 'worms') h.at.forEach((u, i) => { // up out of the sand on one side, over your head, and back down the other. The middle is always open
+      const s = u * this.length, o = this.at(s, {}), sd = i % 2 ? 1 : -1, q = (t + i * 1.7) % 6, d0 = sd * o.hw * 0.74, k = clamp((q - 3) / 2.6, 0, 1), a = this.place(s, d0), b = this.place(s, -d0);
+      out.push({ type: 'worm', i, ...this.place(s, 0), side: sd, k, span: Math.abs(d0), ax: a.x, az: a.z, bx: b.x, bz: b.z, warn: q > 1.7 && q <= 3.05, inA: q > 3 && q < 4.9, inB: q > 3.75 && q < 5.6, dA: d0, dB: -d0, r: 3.1 }); });
+    else if (h.type === 'strikes') { const len = h.s1 - h.s0, P = 3.1; for (let i = 0; i < h.n; i++) { const tt = t + i * 0.83, n = Math.floor(tt / P), q = tt - n * P, f = (Math.sin(n * 91.7 + i * 47.3) * 43758.5) % 1, s = h.s0 + ((i + 0.5) / h.n) * len, o = this.at(s, {}), p = this.place(s, f * 0.74 * o.hw); out.push({ type: 'strike', i, ...p, n, k: clamp((q - 0.5) / 1.5, 0, 1), warn: q > 0.5 && q < 2, on: q >= 2 && q < 2.22, left: q >= 2 && q < 2.9 ? 1 - (q - 2) / 0.9 : 0, r: 3.2 }); } }
     else if (h.type === 'train') { const q = t % h.period, SPAN = 52, LEN = 42, V = 32, start = h.period - (SPAN * 2 + LEN) / V, run = q - start, front = -SPAN + run * V, p = this.place(h.s, 0); out.push({ type: 'train', i: 0, ...p, yaw: p.yaw - Math.PI / 2, front: Math.min(front, SPAN), back: Math.max(front - LEN, -SPAN), running: run > 0, warn: start + (SPAN - h.hw) / V - q, span: SPAN, len: LEN, r: 1.9 }); }
+    if (h.look) for (const p of out) p.look = h.look;
     return out;
   }
 }

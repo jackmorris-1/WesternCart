@@ -1,5 +1,6 @@
 // Track definitions. Points are [x, z, height, halfWidth]. `u` values are fractions of a lap.
 // Lanes (`d`) run from -1 (left edge) to 1 (right edge). side: 1 = right of the trail, -1 = left.
+import { WORLDS } from './worlds.js';
 export const TRACKS = [
   { // A figure of eight that jumps over itself. Drawn full size, so the widening below leaves it alone.
     id: 'rodeo', name: 'Rodeo Ring', blurb: 'Jumps over itself. Bulls run the wrong way.', theme: 'hell', laps: 3, seed: 13, raw: true, nobarrels: true,
@@ -30,6 +31,7 @@ export const TRACKS = [
     hazards: [{ type: 'logs', from: 0.196, to: 0.342, n: 5 }, { type: 'trees', at: [0.447, 0.475, 0.508, 0.572, 0.603, 0.634] }, { type: 'shrooms', at: [[0.438, -0.55], [0.466, 0.5], [0.498, -0.5], [0.594, 0.5], [0.625, -0.5]] }, { type: 'snowballs', from: 0.7, to: 0.842, n: 4 }],
     gaps: [{ from: 0.9441, to: 0.9573 }], edges: [], bridges: [{ from: 0.527, to: 0.547 }, { from: 0.928, to: 0.969 }], canyons: [{ from: 0.165, to: 0.338, h: 30 }], tunnels: [], arches: [], town: null,
   },
+  ...WORLDS,
   {
     id: 'sundown', name: 'Sundown Mesa', blurb: 'Wide sweepers, cattle on the trail.', theme: 'sunset', laps: 3, seed: 7,
     points: [
