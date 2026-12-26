@@ -54,3 +54,10 @@ House style: short, plain, sentence-case words on screen; uncluttered menus that
 - `render/env/ink.js`: `WEAR` paints streaks, damp and rust on props; the `mega` material does the same at giant scale. `render/env/sky.js` has the cumulus.
 - `Lens` in `render/fx.js`: distance haze, ground mist, drifting cloud shadows and paper grain (high quality only; low quality uses plain fog).
 - Menu card colours at the end of `host.css` are copied from `AIR`. Change both.
+
+### Close-up detail
+
+- `render/env/detail.js`: leaves, fir boughs, roots, spines, scrub, chips and cliff ledges. They sit in a separate layer (`M.fine`, null on low quality) in 48 m tiles; `stage.js` draws only tiles near each camera, fewer in split screen, none above four views. It has its own random numbers, so changing it moves nothing else.
+- Adding a tree? Call `M.fine?.leaves(matrix, count, size, colour)` or `M.fine?.boughs(...)`, and set `M.tag = 16000` while drawing the canopy so the shader draws foliage on it (32000 = plaster over brick, 48000 = planks, 65535 = plain). Always put the tag back.
+- `ink.js` `hatch()` is the pen shading on faces turned from the sun. `PEN` lowers surface drawing in split screen.
+- Speed, 1600x900 on the build Mac: one view 9 to 10 ms a frame; four views 16 to 20 ms; eight views 25 to 28 ms at reduced resolution.

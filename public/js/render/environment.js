@@ -21,6 +21,7 @@ import { graffiti } from './env/tags.js';
 import { SPOTS } from './env/spots.js';
 import { airy, washAll, lensAir } from './env/air.js';
 import { giants } from './env/colossus.js';
+import { finery, chip } from './env/detail.js';
 import { buildMoons } from './env/moons.js';
 import * as neon from './env/neon.js';
 import * as bahia from './env/bahia.js';
@@ -37,8 +38,9 @@ export { THEMES };
 
 export function buildEnvironment(track, { quality = 'high' } = {}) {
   const th = airy(THEMES[track.def.theme] || THEMES.sunset, track.def.id), hi = quality !== 'low', group = new THREE.Group(), trash = [], keep = (o) => { trash.push(o); return o; }, r = rng(track.def.seed * 13 + 1); group.name = 'environment';
-  const T = templates(track.def.seed), M = new Mesher(BIG[track.def.id]?.cell || 190), Far = new Mesher(700), Rk = new Mesher(BIG[track.def.id]?.cell || 230), ink = (m, k) => (hi ? inked(m, k, { inkA: new THREE.Color(th.paint), inkB: new THREE.Color(th.accent), wear: th.air?.wear }) : m), Sg = new Mesher(Infinity), Gl = new Mesher(Infinity), glow = [], lamps = [], people = [], blades = [], rails = track.hazards.filter((h) => h.type === 'train');
-  const big = BIG[track.def.id], live = [], drops = [], pools = [], land = buildLand(track, th, hi, big?.land?.(track));
+  const T = templates(track.def.seed), M = new Mesher(BIG[track.def.id]?.cell || 190), Far = new Mesher(700), Rk = new Mesher(BIG[track.def.id]?.cell || 230), ink = (m, k) => (hi ? inked(m, k, { inkA: new THREE.Color(th.paint), inkB: new THREE.Color(th.accent), wear: th.air?.wear, sun: new THREE.Vector3(...th.sunDir).normalize() }) : m), Sg = new Mesher(Infinity), Gl = new Mesher(Infinity), glow = [], lamps = [], people = [], blades = [], rails = track.hazards.filter((h) => h.type === 'train');
+  const big = BIG[track.def.id], live = [], drops = [], pools = [], land = buildLand(track, th, hi, big?.land?.(track)), fine = hi ? finery(track, land, T) : null, fr = rng(track.def.seed * 5 + 2);
+  if (fine) { M.fine = Rk.fine = fine; for (const t of [...T.rocks, ...T.big]) t.fine = chip(t, fr); }
 
   const river = track.def.id === 'river'; if (!big || big.mesas) nature.mesas(Rk, Far, track, th, land, hi, river ? (x, z, R) => land.bio(x, z).every((v) => v < 0.2) && land.stream(x, z) > R * 1.8 : null); if (river) wilds(M, Gl, Rk, Far, track, th, land, T, hi); if (big?.wild) wilds(M, Gl, Rk, Far, track, th, land, T, hi, big.wild); nature.canyons(Rk, track, th, land, hi); nature.tunnels(Rk, glow, track, th, land, hi, lamps);
   const wild = track.def.id === 'rodeo'; if (wild) rodeo(M, Gl, track, th, land, people, r);
@@ -54,6 +56,7 @@ export function buildEnvironment(track, { quality = 'high' } = {}) {
   const solid = keep(ink(new THREE.MeshLambertMaterial({ vertexColors: true }), 'prop')), rockMat = keep(ink(new THREE.MeshLambertMaterial({ vertexColors: true }), 'rock')), add = (m) => { group.add(m); return m; };
   let tris = M.tris + Rk.tris + Far.tris + Sg.tris + Gl.tris;
   for (const m of M.build(solid, { name: 'props' })) add(m); for (const m of Rk.build(rockMat, { name: 'rock' })) add(m); for (const m of Far.build(rockMat, { cast: false, receive: false, name: 'far' })) add(m);
+  const near = []; if (fine) { const m = keep(ink(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'prop')); for (const o of fine.build(m, { cast: false, name: 'fine' })) near.push(add(o)); }
   const tex = keep(signTexture(track, th)), signMat = keep(new THREE.MeshLambertMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: th.night ? 0.3 : 0.08 })); for (const m of Sg.build(signMat, { cast: false, name: 'signs' })) add(m);
   if (colossi) { const m = keep(ink(new THREE.MeshLambertMaterial({ vertexColors: true }), 'mega')); for (const o of colossi.mesh.build(m, { cast: false, receive: false, name: 'giants' })) add(o); tris += colossi.mesh.tris; }
   const glowMat = keep(new THREE.MeshBasicMaterial({ vertexColors: true, fog: true })); for (const m of Gl.build(glowMat, { cast: false, receive: false, name: 'glow' })) add(m);
@@ -111,7 +114,7 @@ export function buildEnvironment(track, { quality = 'high' } = {}) {
   const fog = new THREE.Fog(fogC, th.fog[1], th.fog[2]);
 
   return {
-    group, sun, hemi, fog, air: th.air && lensAir(th.air, dir), sites: colossi?.sites || [], background: fogC.clone(), sunDir: dir, heightAt: land.heightAt,
+    group, sun, hemi, fog, fine: near, air: th.air && lensAir(th.air, dir), sites: colossi?.sites || [], background: fogC.clone(), sunDir: dir, heightAt: land.heightAt,
     theme: { dust: th.dust, dust2: th.dust2, exposure: th.exposure, night: th.night },
     stats: { triangles: Math.round(tris), meshes: () => { let n = 0; group.traverse((o) => { if (o.isMesh || o.isPoints) n++; }); return n; } },
     update(t, dt, cam, world) {

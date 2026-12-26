@@ -14,7 +14,7 @@ function butte(M, x, z, base, R, h, th, nz, r, segs, bands) {
   const S = th.strata.map((q) => C(q)), g = C(th.ground), prof = [[2.05, -6, g], [1.7, 0, g], [1.4, h * 0.13, mixc(g, S[0], 0.5)], [1.13, h * 0.28, mixc(g, S[0], 0.85)]], sx = 0.75 + r() * 0.6, rot = r() * 6.28, sd = r() * 99;
   for (let i = 0; i <= bands; i++) prof.push([1 - (i % 2 ? 0.018 : 0) - i * 0.006, h * lerp(0.3, 0.63, i / bands), S[i % S.length], 1]); prof.push([0.91, h * 0.655, S[3]]); for (let i = 0; i <= bands; i++) prof.push([0.885 - (i % 2 ? 0.016 : 0) - i * 0.006, h * lerp(0.66, 0.965, i / bands), S[(i + 2) % S.length], 1]); prof.push([0.76, h, S[5]]);
   const rings = prof.map(([pr, ph, , cliff], i) => { const o = []; for (let k = 0; k < segs; k++) { const a = (k / segs) * Math.PI * 2, w = 1 + (nz.fbm(Math.cos(a) * 2.2 + sd, Math.sin(a) * 2.2 + sd, 3) - 0.5) * 0.95 + (k % 2 ? 0.055 : -0.055) * (cliff ? 1 : 0.35), px = Math.cos(a) * R * pr * w * sx, pz = Math.sin(a) * R * pr * w; o.push([x + px * Math.cos(rot) - pz * Math.sin(rot), base + ph + (i > 3 ? (nz(k * 0.5, sd + i * 0.1) - 0.5) * h * 0.022 : 0), z + px * Math.sin(rot) + pz * Math.cos(rot)]); } return o; });
-  for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < segs; k++) { const n = (k + 1) % segs; M.quad(rings[i][k], rings[i + 1][k], rings[i + 1][n], rings[i][n], shade(prof[i][2], 0.93 + nz(k * 1.7 + sd, i * 0.3) * 0.14)); }
+  for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < segs; k++) { const n = (k + 1) % segs; M.quad(rings[i][k], rings[i + 1][k], rings[i + 1][n], rings[i][n], shade(prof[i][2], 0.93 + nz(k * 1.7 + sd, i * 0.3) * 0.14)); if (M.fine && i > 0 && i < 12 && (i + k) % 2) M.fine.ledge(rings[i][k], k, 1.3, prof[i][2]); }
   const top = rings[rings.length - 1], ctr = [x, base + h * 1.01, z]; for (let k = 0; k < segs; k++) M.tri(top[k], ctr, top[(k + 1) % segs], shade(S[5], 1.08));
 }
 
@@ -38,7 +38,7 @@ export function canyons(M, track, th, land, hi) {
         const i = (a + q) % N, W = sg > 0 ? track.wallR[i] : track.wallL[i], y = track.y[i] + track.bank[i] * W * sg, e = smooth((Math.min(q, n - q) * track.ds) / 26), H = c.h * e * (0.66 + nz.fbm(q * 0.05 + sg * 9, 3.3, 3) * 0.7) + 1.2, flute = (q / st) % 2 ? 0.45 : -0.1;
         rows.push(prof.map(([out, h, wob], k) => { const d = W + 1.6 + Math.max(0.1, out - 0.6 + (nz.fbm(q * 0.09 + sg * 40, k * 0.12, 3) - 0.4) * wob * 2 * e + (wob ? flute : 0)); return wp(track, i, reach(track, i, sg * d), y + (k === prof.length - 1 ? -4 : h * (k ? H : 1))); }));
       }
-      for (let q = 0; q < rows.length - 1; q++) for (let k = 0; k < prof.length - 1; k++) { const A = rows[q][k], B = rows[q + 1][k], D = rows[q + 1][k + 1], E = rows[q][k + 1], col = shade(mixc(prof[k][3], S[(k + 2) % 6], nz(q * 0.07, k * 3) * 0.35), 0.9 + nz(q * 1.3, k * 2.1) * 0.16 + (k === 4 || k === 7 ? 0.1 : 0)); if (sg > 0) M.quad(A, E, D, B, col); else M.quad(A, B, D, E, col); }
+      for (let q = 0; q < rows.length - 1; q++) for (let k = 0; k < prof.length - 1; k++) { const A = rows[q][k], B = rows[q + 1][k], D = rows[q + 1][k + 1], E = rows[q][k + 1], col = shade(mixc(prof[k][3], S[(k + 2) % 6], nz(q * 0.07, k * 3) * 0.35), 0.9 + nz(q * 1.3, k * 2.1) * 0.16 + (k === 4 || k === 7 ? 0.1 : 0)); if (sg > 0) M.quad(A, E, D, B, col); else M.quad(A, B, D, E, col); if (M.fine && k > 1 && k < 11 && q % 3 === k % 3) M.fine.ledge([(A[0] + D[0]) / 2, (A[1] + D[1]) / 2, (A[2] + D[2]) / 2], q, 0.7 + ((q * 7 + k) % 5) * 0.28, col); }
     }
   }
 }
@@ -71,11 +71,12 @@ export function rockArch(M, track, th, land, u) {
 export function saguaro(M, m, th, r, h) {
   const c = C(th.cactus[r() < 0.5 ? 0 : 1], 0.85 + r() * 0.3), c2 = shade(c, 0.72), col = (i, k) => (k % 2 ? c2 : c), P = (a) => a.map((q) => M.v(m, ...q)), R = 0.34 * (h / 5) ** 0.5;
   M.tube(P([[0, -0.4, 0], [0, h * 0.55, 0], [0, h * 0.93, 0], [0, h, 0]]), [R, R * 1.08, R * 0.8, 0], 8, col);
+  M.fine?.spines(m, h, R);
   const arms = r() < 0.2 ? 0 : 1 + (r() < 0.65 ? 1 : 0); for (let q = 0; q < arms; q++) { const s = q ? -1 : 1, y = h * (0.38 + r() * 0.2), l = 0.9 + r() * 0.4, up = h * (0.24 + r() * 0.2), a = r() * 0.8 - 0.4, x = Math.cos(a) * s, z = Math.sin(a); M.tube(P([[0, y, 0], [x * l, y + 0.1, z * l], [x * (l + 0.18), y + 0.5, z * (l + 0.18)], [x * (l + 0.18), y + up, z * (l + 0.18)], [x * (l + 0.18), y + up + 0.3, z * (l + 0.18)]]), [R * 0.7, R * 0.72, R * 0.74, R * 0.6, 0], 6, col); }
 }
 export function deadTree(M, m, th, r, h) {
   const c = th.night ? C('#4a4458') : C('#8d6f57'); const grow = (p, a, el, l, w, dep) => { const e = [p[0] + Math.cos(a) * Math.cos(el) * l, p[1] + Math.sin(el) * l, p[2] + Math.sin(a) * Math.cos(el) * l]; M.tube([M.v(m, ...p), M.v(m, ...e)], [w, dep ? w * 0.62 : 0], 4, c); if (dep) for (let i = 0; i < 2 + (dep > 1 ? 1 : 0); i++) grow(e, a + (r() - 0.5) * 3 + i * 2.1, clamp(el - 0.2 - r() * 0.7, -0.1, 1.3), l * (0.55 + r() * 0.25), w * 0.6, dep - 1); };
-  grow([0, -0.3, 0], r() * 6.28, 1.35, h * 0.42, 0.26 * (h / 6), 2);
+  M.fine?.trunk(m, h * 0.4, 0.26 * (h / 6), c); grow([0, -0.3, 0], r() * 6.28, 1.35, h * 0.42, 0.26 * (h / 6), 2);
 }
 function skull(M, m) { const c = C('#f2ead8'); M.box(m, 0, 0.1, 0, 0.42, 0.36, 0.4, c); M.box(m, 0, 0.02, 0.42, 0.26, 0.26, 0.5, shade(c, 0.95)); const P = (a) => a.map((q) => M.v(m, ...q)); for (const s of [-1, 1]) { M.tube(P([[s * 0.15, 0.35, -0.05], [s * 0.6, 0.42, -0.05], [s * 0.85, 0.75, 0]]), [0.09, 0.07, 0], 4, shade(c, 0.85)); M.box(m, s * 0.14, 0.24, 0.205, 0.1, 0.1, 0.01, C('#1a1210')); } }
 function wheel(M, m, col) { const n = 12, P = (a, r, x) => M.v(m, x, 0.85 + Math.sin(a) * r, Math.cos(a) * r); for (let k = 0; k < n; k++) { const a = (k / n) * 6.283, b = ((k + 1) / n) * 6.283; for (const [r1, r2, x, f] of [[0.72, 0.88, 0.05, 1], [0.72, 0.88, -0.05, 0]]) f ? M.quad(P(a, r1, x), P(b, r1, x), P(b, r2, x), P(a, r2, x), col) : M.quad(P(a, r1, x), P(a, r2, x), P(b, r2, x), P(b, r1, x), col); M.quad(P(a, 0.88, -0.05), P(a, 0.88, 0.05), P(b, 0.88, 0.05), P(b, 0.88, -0.05), shade(col, 1.2)); if (k % 2) M.beam(P(0, 0, 0), P(a, 0.8, 0), 0.07, col); } }
@@ -83,7 +84,7 @@ function wheel(M, m, col) { const n = 12, P = (a, r, x) => M.v(m, x, 0.85 + Math
 export function scatter(M, track, th, land, T, hi, rails) {
   const r = rng(track.def.seed * 77 + 5), N = track.N, sage = th.sage.map((h) => C(h)), grass = th.grass.map((h) => C(h)), rock = th.rock.map((h) => C(h)), stone = C(th.stone), accent = C(th.accent), pick = (a) => a[Math.floor(r() * a.length)], K = (hi ? 1 : 0.5) * (th.sparse ?? 1), P = (s, d) => { const o = track.at(s, {}); return [o.x - o.tz * d, land.besideY(s, d), o.z + o.tx * d]; };
   const nearRail = (x, z, m) => rails.some((h) => { const s = Math.sin(h.yaw), c = Math.cos(h.yaw); return Math.abs((x - h.x) * s + (z - h.z) * c) < m && Math.abs((x - h.x) * -c + (z - h.z) * s) < 108; });
-  const put = (tpl, x, y, z, s, col, up, sy = s) => { const m = mat(x, y, z, r() * 6.28, s, sy, s), b = shade(col, 0.62); M.template(tpl, m, (a, bb, c) => { const f = clamp((a[1] + bb[1] + c[1]) / 2.1, 0, 1); return mixc(b, col, f); }, up); };
+  const put = (tpl, x, y, z, s, col, up, sy = s) => { const m = mat(x, y, z, r() * 6.28, s, sy, s), b = shade(col, 0.62); M.template(tpl, m, (a, bb, c) => { const f = clamp((a[1] + bb[1] + c[1]) / 2.1, 0, 1); return mixc(b, col, f); }, up); const F = M.fine; if (F) { if (T.bush.includes(tpl)) F.bush(m, col); else if (T.grass.includes(tpl)) F.blades(m, col); else if (s > 0.6) F.scree(x, y, z, s, col, T); } };
   for (let i = 0; i < N; i++) {
     const s = i * track.ds, kind = track.kind[i], town = inTown(track, i / N), hw = track.hw[i];
     if (kind === 3) continue;

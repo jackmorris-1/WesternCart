@@ -1,5 +1,6 @@
 // Puts a race on screen: owns the renderer, the split-screen views, every camera, and keeps models in step with the sim.
 import * as THREE from 'three';
+import { PEN } from './env/ink.js';
 import { clamp, lerp, smooth, wrapAngle } from '../shared/track.js';
 import { Track } from '../shared/track.js';
 import { COUNT, DRIFT_LV, E, JAB_REST, SWING, TOP } from '../shared/world.js';
@@ -352,6 +353,7 @@ export class Stage {
   render() {
     const R = this.renderer; if (this.lost || !this.track) return; const t0 = performance.now(); this.pace(t0); this.resize(); R.info.reset();
     const W = this.w, H = this.h, om = this.fx.om.uniforms, sun = this.env.sun; R.setScissorTest(true);
+    PEN.value = this.views.length > 4 ? 0 : this.views.length > 2 ? 1 : 2;
     for (let k = 0; k < this.views.length; k++) {
       const v = this.views[k], q = v.spec, s = v.s; if (!s) continue; const gap = this.views.length > 1 ? 1 : 0, x = Math.round(q.x * W) + gap, w = Math.round((q.x + q.w) * W) - x - gap, y1 = Math.round((q.y + q.h) * H), h = y1 - Math.round(q.y * H) - gap * 2, y = H - y1 + gap; if (w < 4 || h < 4) continue;
       R.setViewport(x, y, w, h); R.setScissor(x, y, w, h);
@@ -362,6 +364,7 @@ export class Stage {
       om.uAmt.value = s.lines; om.uHit.value = s.hit; om.uAspect.value = w / h; om.uCol.value.copy(s.tint);
       this.fx.overlay.visible = s.lines > 0.02 || s.hit > 0.02;
       if (sun?.castShadow) { const c = s.at, f = tmp.subVectors(s.at, s.pos).setY(0).normalize(), tx = Math.round((c.x + f.x * 22) * 4) / 4, tz = Math.round((c.z + f.z * 22) * 4) / 4; sun.target.position.set(tx, c.y, tz); sun.position.copy(this.sunDir).multiplyScalar(150).add(sun.target.position); sun.target.updateMatrixWorld(); sun.updateMatrixWorld(); }
+      { const F = this.env.fine, c = v.cam.position, R2 = this.views.length > 4 ? -1e3 : this.views.length > 2 ? 34 : 68; for (let i = 0; i < F.length; i++) { const b = F[i].geometry.boundingSphere, dx = b.center.x - c.x, dz = b.center.z - c.z, k = R2 + b.radius; F[i].visible = k > 0 && dx * dx + dz * dz < k * k; } } // leaves, spines and chips: only near this camera
       if (this.lens && this.views.length <= 4) {
         const pr = R.getPixelRatio(), L = this.lens, u = L.mat.uniforms, rt = L.target(Math.round(w * pr), Math.round(h * pr)); u.amt.value = s.blur || 0; u.asp.value = w / h; u.seed.value = this.time % 7; u.px.value.set(1 / rt.width, 1 / rt.height); u.near.value = v.cam.near; u.far.value = v.cam.far; u.cell.value = Math.max(3.2, rt.height / 190); u.ink.value = Math.max(1, rt.height / 620); u.t.value = this.time; u.cw.value.copy(v.cam.matrixWorld); u.tn.value.set(1 / v.cam.projectionMatrix.elements[0], 1 / v.cam.projectionMatrix.elements[5]);
         R.setRenderTarget(rt); R.clear(); R.render(this.scene, v.cam); R.setRenderTarget(null); R.setViewport(x, y, w, h); R.setScissor(x, y, w, h); R.render(L.scene, L.cam);

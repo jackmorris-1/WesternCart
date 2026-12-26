@@ -83,8 +83,8 @@ export function gate(M, Tx, track, th, land) {
 
 function building(M, Tx, m, th, r, name, glowBox) {
   const w = 8.5 + r() * 4, dp = 9, h = 4.4 + (r() < 0.45 ? 2.8 : 0), ff = h + 1.6 + r() * 1.3, pal = th.night ? ['#5d566e', '#6d5d60', '#4d5870', '#75697a', '#57505f'] : ['#b0633a', '#d8b27c', '#7e9a94', '#c98f4e', '#9a4a34', '#e6d3a8'], body = C(pal[Math.floor(r() * pal.length)]), trim = C(th.night ? '#9a95ad' : '#f7e6c4'), dk = C(th.wood[2]), pane = th.night ? null : C('#3b3a3e'), roof = shade(dk, 0.8);
-  M.box(m, 0, -3, -dp / 2, w, h + 3, dp, body); M.box(m, 0, h, -dp / 2, w + 0.4, 0.3, dp + 0.2, roof);
-  M.box(m, 0, 2, 0.1, w + 0.3, ff - 2, 0.25, shade(body, 1.12)); const step = r(); if (step < 0.5) M.box(m, 0, ff, 0.1, w * 0.5, 0.9, 0.25, shade(body, 1.12)); M.box(m, 0, ff + (step < 0.5 ? 0.9 : 0), 0.12, step < 0.5 ? w * 0.54 : w + 0.7, 0.28, 0.6, trim); if (step < 0.5) for (const s of [-1, 1]) M.box(m, s * w * 0.39, ff, 0.12, w * 0.24, 0.24, 0.55, trim);
+  M.tag = 48000; M.box(m, 0, -3, -dp / 2, w, h + 3, dp, body); M.box(m, 0, h, -dp / 2, w + 0.4, 0.3, dp + 0.2, roof);
+  M.box(m, 0, 2, 0.1, w + 0.3, ff - 2, 0.25, shade(body, 1.12)); M.tag = 65535; const step = r(); if (step < 0.5) M.box(m, 0, ff, 0.1, w * 0.5, 0.9, 0.25, shade(body, 1.12)); M.box(m, 0, ff + (step < 0.5 ? 0.9 : 0), 0.12, step < 0.5 ? w * 0.54 : w + 0.7, 0.28, 0.6, trim); if (step < 0.5) for (const s of [-1, 1]) M.box(m, s * w * 0.39, ff, 0.12, w * 0.24, 0.24, 0.55, trim);
   for (const s of [-1, 1]) M.box(m, s * (w / 2), 0, 0.2, 0.3, ff, 0.3, trim);
   M.box(m, 0, -2.6, 1.5, w + 0.4, 2.9, 2.8, shade(dk, 1.2)); M.box(m, 0, 3.2, 1.5, w + 0.8, 0.18, 3.1, roof, true); for (let k = 0; k < 4; k++) M.box(m, lerp(-w / 2 + 0.2, w / 2 - 0.2, k / 3), 0.2, 2.7, 0.18, 3, 0.18, trim);
   const win = (x, y, ww, hh) => { M.box(m, x, y - 0.1, 0.24, ww + 0.3, hh + 0.2, 0.08, trim); const q = [[x - ww / 2, y], [x + ww / 2, y], [x + ww / 2, y + hh], [x - ww / 2, y + hh]].map((p) => M.v(m, p[0], p[1], 0.3)); if (pane) M.quad(...q, pane); else { const c = r() < 0.75 ? C('#ffb648', 0.75 + r() * 0.4) : C('#2a2a44'); glowBox.quad(...q, c); } };

@@ -27,7 +27,7 @@ class Bin {
 const to16 = (v) => (v <= 0 ? 0 : v >= 1 ? 65535 : (v * 65535 + 0.5) | 0);
 
 export class Mesher {
-  constructor(cell = 170) { this.cell = cell; this.cells = new Map(); this.tris = 0; this.lx = this.lz = NaN; this.last = null; }
+  constructor(cell = 170) { this.cell = cell; this.cells = new Map(); this.tris = 0; this.lx = this.lz = NaN; this.last = null; this.tag = 65535; this.fine = null; }
   bin(x, z) { const i = Math.floor(x / this.cell) + 0, j = Math.floor(z / this.cell) + 0; if (i === this.lx && j === this.lz) return this.last; const k = i * 65536 + j; let b = this.cells.get(k); if (!b) this.cells.set(k, b = new Bin(`${i},${j}`)); this.lx = i; this.lz = j; return this.last = b; }
   // a,b,c are [x,y,z]; col is one colour or three; up forces an upward normal (foliage)
   tri(a, b, c, col, up = false, uv = null) { const B = this.raw(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], col, up); if (uv) { B.u ||= new Float32Array(B.cap * 2); B.u.set(uv, (B.n - 3) * 2); } }
@@ -35,10 +35,10 @@ export class Mesher {
     const B = this.bin((ax + bx + cx) / 3, (az + bz + cz) / 3); if (B.n + 3 > B.cap) B.grow(); const n = B.n, p = B.p, q = B.nn, k = B.c, i = n * 3, j = n * 4; B.n = n + 3; this.tris++;
     p[i] = ax; p[i + 1] = ay; p[i + 2] = az; p[i + 3] = bx; p[i + 4] = by; p[i + 5] = bz; p[i + 6] = cx; p[i + 7] = cy; p[i + 8] = cz;
     let nx = 0, ny = 1, nz = 0;
-    if (!up) { const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az; nx = uy * vz - uz * vy; ny = uz * vx - ux * vz; nz = ux * vy - uy * vx; const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; nx /= l; ny /= l; nz /= l; }
+    if (up && up.length) { const l = Math.sqrt(up[0] * up[0] + up[1] * up[1] + up[2] * up[2]) || 1; nx = up[0] / l; ny = up[1] / l; nz = up[2] / l; } else if (!up) { const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az; nx = uy * vz - uz * vy; ny = uz * vx - ux * vz; nz = ux * vy - uy * vx; const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; nx /= l; ny /= l; nz /= l; }
     q[j] = q[j + 4] = q[j + 8] = Math.round(nx * 127); q[j + 1] = q[j + 5] = q[j + 9] = Math.round(ny * 127); q[j + 2] = q[j + 6] = q[j + 10] = Math.round(nz * 127);
     if (typeof col[0] === 'number') { k[j] = k[j + 4] = k[j + 8] = to16(col[0]); k[j + 1] = k[j + 5] = k[j + 9] = to16(col[1]); k[j + 2] = k[j + 6] = k[j + 10] = to16(col[2]); } else for (let e = 0; e < 3; e++) { const c = col[e], o = j + e * 4; k[o] = to16(c[0]); k[o + 1] = to16(c[1]); k[o + 2] = to16(c[2]); }
-    k[j + 3] = k[j + 7] = k[j + 11] = 65535; return B;
+    k[j + 3] = k[j + 7] = k[j + 11] = this.tag; return B;
   }
   quad(a, b, c, d, col, up) { if (typeof col[0] === 'number') { this.raw(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], col, up); this.raw(a[0], a[1], a[2], c[0], c[1], c[2], d[0], d[1], d[2], col, up); } else { this.tri(a, b, c, [col[0], col[1], col[2]], up); this.tri(a, c, d, [col[0], col[2], col[3]], up); } }
   uvQuad(a, b, c, d, r) { const w = [1, 1, 1]; this.tri(a, b, c, w, false, [r[0], r[1], r[2], r[1], r[2], r[3]]); this.tri(a, c, d, w, false, [r[0], r[1], r[2], r[3], r[0], r[3]]); }
@@ -66,6 +66,7 @@ export class Mesher {
     for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < seg; k++) { const n = (k + 1) % seg, c = typeof col === 'function' ? col(i, k, rings[i][k]) : col; if (rad[i + 1] === 0) this.tri(rings[i][k], rings[i][n], rings[i + 1][0], c); else this.quad(rings[i][k], rings[i][n], rings[i + 1][n], rings[i + 1][k], c); }
   }
   template(t, m, col, up = false) {
+    if (t.fine && this.fine && this.tag === 65535) { const e = m.elements, s = Math.hypot(e[0], e[1], e[2]); if (s > 0.55 && this.fine.near(e[12], e[14], s > 6 ? 90 : 45)) t = t.fine; }
     const f = typeof col === 'function', e = m.elements, e0 = e[0], e1 = e[1], e2 = e[2], e4 = e[4], e5 = e[5], e6 = e[6], e8 = e[8], e9 = e[9], e10 = e[10], X = e[12], Y = e[13], Z = e[14];
     for (let i = 0; i < t.length; i += 3) { const a = t[i], b = t[i + 1], c = t[i + 2], a0 = a[0], a1 = a[1], a2 = a[2], b0 = b[0], b1 = b[1], b2 = b[2], c0 = c[0], c1 = c[1], c2 = c[2];
       this.raw(e0 * a0 + e4 * a1 + e8 * a2 + X, e1 * a0 + e5 * a1 + e9 * a2 + Y, e2 * a0 + e6 * a1 + e10 * a2 + Z, e0 * b0 + e4 * b1 + e8 * b2 + X, e1 * b0 + e5 * b1 + e9 * b2 + Y, e2 * b0 + e6 * b1 + e10 * b2 + Z, e0 * c0 + e4 * c1 + e8 * c2 + X, e1 * c0 + e5 * c1 + e9 * c2 + Y, e2 * c0 + e6 * c1 + e10 * c2 + Z, f ? col(a, b, c) : col, up); }
