@@ -15,9 +15,10 @@ import { sea, sinks, beam } from './env/big.js';
 import { wonders, dunes, duneLand } from './env/desert.js';
 import { mine, cavern } from './env/depths.js';
 import { jungle, storm, abyss, crag } from './env/heights.js';
+import { peakland, massif } from './env/peak.js';
 
 // The big maps: how each one shapes its land, what gets built on it, and which stock scenery it keeps.
-const BIG = { wonders: { build: wonders, mesas: true, wild: { locals: false, range: false } }, dunes: { build: dunes, land: duneLand }, mine: { build: mine, land: cavern }, falls: { build: jungle, land: abyss }, storm: { build: storm, land: crag, wild: { locals: false, range: false } } };
+const BIG = { wonders: { build: wonders, mesas: true, wild: { locals: false, range: false } }, dunes: { build: dunes, land: duneLand }, mine: { build: mine, land: cavern }, falls: { build: jungle, land: abyss }, storm: { build: storm, land: crag, wild: { locals: false, range: false } }, peak: { build: peakland, land: massif } };
 
 export { THEMES };
 
@@ -51,6 +52,7 @@ export function buildEnvironment(track, { quality = 'high' } = {}) {
   if (track.sink.length) trash.push(add(sinks(track, time)).material);
   if (extra.lava) trash.push(add(sea('lava', ...extra.lava, time, th)).material); if (extra.beam) trash.push(add(beam(...extra.beam, '#ffe0a8')).material);
   if (big && (track.def.id === 'storm' || track.def.id === 'falls')) { const x = track.x.reduce((a, b) => a + b) / track.N, z = track.z.reduce((a, b) => a + b) / track.N; trash.push(add(track.def.id === 'storm' ? sea('cloud', x - 1700, z - 1700, x + 1700, z + 1700, 14, time, th) : sea('mist', x - 420, z - 420, x + 420, z + 420, -9, time, th)).material); }
+  for (const p of extra.live || []) { add(p.object); trash.push(p.object.material); if (p.dispose) trash.push(p); const g = p.object.geometry; tris += (g.index ? g.index.count : p.object.isPoints ? 0 : g.attributes.position.count) / 3; } // moving pieces a map brings with it: { object, update(time, camera) }
   // Boost strips: running chevrons that glow
   if (track.pads.length) {
     const P = [], U = [], I = []; for (const p of track.pads) { const n = 9, b = P.length / 3; for (let k = 0; k <= n; k++) for (const e of [-1, 1]) { const s = p.s + (k / n) * p.len, d = p.d + e * p.w, o = track.at(s, {}); P.push(o.x - o.tz * d, o.y + o.bank * d + 0.07, o.z + o.tx * d); U.push((e + 1) / 2, (k / n) * p.len); } for (let k = 0; k < n; k++) { const q = b + k * 2; I.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); } }
@@ -94,8 +96,8 @@ export function buildEnvironment(track, { quality = 'high' } = {}) {
     group, sun, hemi, fog, background: fogC.clone(), sunDir: dir, heightAt: land.heightAt,
     theme: { dust: th.dust, dust2: th.dust2, exposure: th.exposure, night: th.night },
     stats: { triangles: Math.round(tris), meshes: () => { let n = 0; group.traverse((o) => { if (o.isMesh || o.isPoints) n++; }); return n; } },
-    update(t, dt) {
-      time.value += dt; ufo?.update(time.value); sky.userData.u.t.value = time.value; for (const b of spin) b.rotation.z += dt * 1.1; birds.rotation.y -= dt * 0.16;
+    update(t, dt, cam) {
+      time.value += dt; for (const p of extra.live || []) p.update(time.value, cam); ufo?.update(time.value); sky.userData.u.t.value = time.value; for (const b of spin) b.rotation.z += dt * 1.1; birds.rotation.y -= dt * 0.16;
       if (cross) { const p = track.hazardParts(lamps.crossHazard, t)[0], on = p.running || p.warn < 3.5, f = Math.floor(time.value * 4) % 2; cross.forEach((c, i) => { c.material.uniforms.k.value = on ? (i === f ? 1.6 : 0.1) : 0.12; }); }
     },
     dispose() { group.traverse((o) => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); }); for (const t of trash) t.dispose(); group.removeFromParent(); },
