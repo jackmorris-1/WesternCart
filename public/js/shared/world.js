@@ -15,7 +15,7 @@ export const KICKS = 3, TAP = 0.2, HOP_WAIT = 0.6, JAB_REST = 0.8; // most kicks
 export const EARN = { slide: [0, 0.34, 1, 1.5], ramp: 1, box: 0.5, trick: 0.2, vault: 0.5, boot: 0.5 };
 const G = 30, RAD = 1.15, COAST = 15;
 export const LAUNCH = 9.4;
-export const TRAIN = { t: 6.5, top: 74, wide: 4.6, long: 6.5 }; // nearly twice a gallop, and it flattens half the trail
+export const TRAIN = { t: 6.5, top: 74, wide: 4.6, long: 6.5, rest: 60 }; // nearly twice a gallop, and it flattens half the trail
 const TRAILS = new Set(['snake', 'horseshoe', 'tumbleweed', 'dynamite']); // items you can hold behind you as a shield
 
 // Every field here is copied into network snapshots, in this order.
@@ -299,6 +299,7 @@ export class World {
       if (this.boxT[b] > 0) continue; const c = T.boxes[b], dx = c.x - r.x, dz = c.z - r.z;
       if (dx * dx + dz * dz < 4.6 && r.y - c.y < 4) { this.boxT[b] = 3; this.emit('box', r, { b }); this.earn(r, EARN.box); if (!r.item && r.rollT <= 0) r.rollT = 1.25; }
     }
+    if (r.item === ITEM.train && !this.predict && !r.finT) { r.offT = r.place === this.racers.length ? 0 : (r.offT || 0) + dt; if (r.offT > 1.5) this.swapTrain(r); } // climb out of last with one in hand and it leaves without you
     if (r.rollT > 0) {
       r.rollT -= dt;
       if (r.rollT <= 0) {
@@ -306,7 +307,7 @@ export class World {
           r.rollT = 0; const busy = this.ents.some((e) => e.type === E.DEVIL);
           // THE GOAT. Only ever offered to whoever is dead last, and mostly once somebody has run away with it.
           const gap = Math.max(...this.racers.map((q) => (q.finT ? -1e9 : q.prog))) - r.prog, n = this.racers.length, goat = r.place === n && n > 2 && this.time > 20 && !this.ents.some((e) => e.type === E.GOAT) && this.rand() < clamp((gap - 110) / 420, 0.03, 0.6);
-          r.item = goat ? ITEM.goat : pickItem(r.place, this.racers.length, this.rand, { devil: busy || this.time < 20, train: this.time < 15 }); r.itemN = ITEMS[r.item].n || 1; this.emit('item', r, { item: r.item });
+          r.item = goat ? ITEM.goat : pickItem(r.place, this.racers.length, this.rand, { devil: busy || this.time < 20, train: !this.trainOk(r) }); r.itemN = ITEMS[r.item].n || 1; this.emit('item', r, { item: r.item });
         }
       }
     }
@@ -334,7 +335,12 @@ export class World {
     const p = T.place(s, 0); r.prog += T.delta(r.s, p.s); Object.assign(r, { dropT: 0, x: p.x, y: p.y, z: p.z, yaw: p.yaw, vyaw: p.yaw, s: p.s, d: 0, idx: Math.round(p.s / T.ds) % T.N, air: 0, vy: 0, speed: 9, down: 0, grab: 0, spinT: 0, stumbT: 0, hopT: 0, hopped: 0, invT: 1.6, kx: 0, kz: 0 }); this.emit('back', r);
   }
 
+  // THE IRON HORSE is for dead last and nobody else: to be given one, and to fire it. One on the trail at a time, and a long wait before the same rider gets another.
+  trainOk(r) { const n = this.racers.length; return n > 1 && r.place === n && this.time > 15 && this.time > (r.railAt ?? -1e9) + TRAIN.rest && !this.racers.some((q) => q !== r && (q.trainT > 0 || q.item === ITEM.train)); }
+  swapTrain(r) { r.offT = 0; r.item = pickItem(r.place, this.racers.length, this.rand, { train: true }); r.itemN = ITEMS[r.item].n || 1; this.emit('item', r, { item: r.item }); }
+
   use(r) {
+    if (r.item === ITEM.train && r.place !== this.racers.length) { if (!this.predict) this.swapTrain(r); return; }
     const id = ITEMS[r.item].id, T = this.track; let ok = true, face = 1;
     const nextAhead = () => { let best = null; for (const t of this.racers) if (t !== r && !t.finT && t.prog > r.prog && (!best || t.prog < best.prog)) best = t; return best; };
     const spawn = (type, o) => { if (this.ents.length > 28) { const k = this.ents.findIndex((e) => e.type === E.SNAKE); this.ents.splice(Math.max(0, k), 1); } this.ents.push({ id: this.nextId = (this.nextId % 60000) + 1, type, s: r.s, d: r.d, h: 0, vs: 0, vd: 0, vh: 0, owner: r.i, target: -1, t: 0, ...o }); };
@@ -346,7 +352,7 @@ export class World {
     else if (id === 'dynamite') spawn(E.TNT, { s: r.s + 2, h: 2, vs: r.speed + 15, vh: 11, vd: Math.sin(clamp(head, -0.5, 0.5)) * 30 });
     else if (id === 'lasso') { const t = nextAhead(); if (t && t.prog - r.prog < 85) { r.lassoTo = t.i; r.lassoT = 2.6; } else ok = false; }
     else if (id === 'star') { r.starT = 6.5; }
-    else if (id === 'train') { r.trainT = TRAIN.t; r.drift = 0; r.charge = 0; r.stumbT = 0; r.spinT = 0; r.speed = Math.max(r.speed, 48); }
+    else if (id === 'train') { r.railAt = this.time; r.trainT = TRAIN.t; r.drift = 0; r.charge = 0; r.stumbT = 0; r.spinT = 0; r.speed = Math.max(r.speed, 48); }
     else if (id === 'devil') spawn(E.DEVIL, { s: r.s + 5, vs: 78 });
     else if (id === 'goat') spawn(E.GOAT, { s: r.s + 4, vs: 60 });
     else if (id === 'sixshooter') { // two rounds a pull, aimed where the next rider is heading. Swerve after the bang and they miss.

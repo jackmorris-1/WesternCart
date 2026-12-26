@@ -10,7 +10,7 @@ export const ITEMS = [
   { id: 'lasso', name: 'Lasso', hint: 'Reel in the rider ahead' },
   { id: 'star', name: "Sheriff's Star", hint: 'Fast and untouchable' },
   { id: 'devil', name: 'Dust Devil', hint: 'Hunts down first place' },
-  { id: 'train', name: 'Iron Horse', hint: 'Nearly twice the speed. Flattens everyone' },
+  { id: 'train', name: 'Iron Horse', hint: 'Dead last only. Flattens everyone' },
   { id: 'sixshooter', name: 'Sixshooter', hint: 'Three pulls. Two hits stagger a rider', n: 3 },
   { id: 'shotgun', name: 'Shotgun', hint: 'Blasts whoever is close. Nobody ahead? It launches you', n: 2 },
   { id: 'goat', name: 'Angry Goat', hint: 'Runs all the way up and butts first place' }, // last place only, see world.js
@@ -26,7 +26,7 @@ const W = {
   horseshoe:  [0,     16,   18,  16,  10],
   dynamite:   [0,     12,   16,  12,  8],
   lasso:      [0,     4,    12,  18,  16],
-  train:      [0,     0,    4,   18,  42],
+  train:      [0,     0,    0,   0,   46], // dead last only, see trainOk in world.js
 };
 export function pickItem(place, count, rand, block = {}) {
   const f = count < 2 ? 0.4 : (place - 1) / (count - 1), q = f * 4, a = Math.min(3, Math.floor(q)), t = q - a;

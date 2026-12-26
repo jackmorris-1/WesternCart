@@ -29,3 +29,7 @@ Uses `js/host/session.js` (lead owns): `new Session()`; `on('change'|'race'|'res
 ## F. `audio/sound.js`, `shared/icons.js`
 - `new Sound()`: `unlock()` (from a tap), `muted`, `music('menu'|'race'|'final'|'results'|null)`, `event(e, gain)`, `frame({ riders:[{ speed, gain, surface:'dirt'|'wood'|'scrub', drift, level, boost, star, train, air }], hazards:[{type,gain,warn}] })`, `ui('tap'|'join'|'ready'|'back')`. All synthesised, no files.
 - `icons.js`: `icon(id, size?) -> svg string` for all item ids + `slide hop star4 crown phone keyboard wifi mute sound horse play back tilt thumb`.
+
+## Rider attacks and character sheets
+- `render/arms.js` draws each rider's own side kick (`ARMS` in `shared/riders.js`). Looks only: reach, timing and force live in `World.sideKick` and are the same for all eight. Bench: `/dev/arms.html`.
+- `art/sheets/*.jpg` are the character sheets. Rebuild with `node tools/sheets.js` while the game is running.

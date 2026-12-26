@@ -9,3 +9,8 @@ export const RIDERS = [
   { name: 'Rosie Teague', color: '#ff6fae', shirt: '#cf3f82', hat: '#f6e3d2', coat: '#c0713a', mane: '#efd9b0', skin: '#f2c6a6', hair: '#a8401d' },
   { name: 'Cactus Jack', color: '#8bd435', shirt: '#5a9418', hat: '#6b4a22', coat: '#6e4a2e', mane: '#2a1a10', skin: '#a56b42', hair: '#33200f' },
 ];
+// What each rider hits with when they kick a rival. Looks only: reach, timing and force are the same for all eight. Same order as RIDERS.
+export const ARMS = [
+  { id: 'boot', name: 'Big Boot', did: 'Booted' }, { id: 'hammer', name: 'Sledgehammer', did: 'Hammered' }, { id: 'sword', name: 'Long Sword', did: 'Sliced' }, { id: 'gun', name: 'Hand Cannon', did: 'Blasted' },
+  { id: 'guitar', name: 'Electric Guitar', did: 'Shredded' }, { id: 'scythe', name: 'Ghost Scythe', did: 'Reaped' }, { id: 'pan', name: 'Frying Pan', did: 'Panned' }, { id: 'cactus', name: 'Whole Cactus', did: 'Spiked' },
+];

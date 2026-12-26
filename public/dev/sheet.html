@@ -1,0 +1,46 @@
+<!doctype html><meta charset="utf-8"><title>Character sheet</title>
+<style>@font-face{font-family:Rye;src:url(/vendor/@fontsource/rye/files/rye-latin-400-normal.woff2)}@font-face{font-family:Barlow;font-weight:700;src:url(/vendor/@fontsource/barlow-condensed/files/barlow-condensed-latin-700-normal.woff2)}body{margin:0;background:#222}canvas{width:100%;display:block}</style>
+<script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js"}}</script>
+<script type="module">
+// One rider in every pose, drawn through the game's own ink pass.  ?look=0..7, or ?all for the whole cast.  node tools/sheets.js saves them as pictures.
+import * as THREE from 'three'; import { createHorse } from '/js/render/horse.js'; import { Lens } from '/js/render/fx.js'; import { RIDERS, ARMS } from '/js/shared/riders.js';
+const q = new URLSearchParams(location.search), look = +(q.get('look') || 0), all = q.has('all'), W = 3600, INK = '#1b1016', PAPER = '#efe0c0';
+await Promise.all([document.fonts.load('90px Rye'), document.fonts.load('700 40px Barlow')]);
+const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); R.toneMapping = THREE.ACESFilmicToneMapping; R.setPixelRatio(1);
+const S = new THREE.Scene(); S.background = new THREE.Color('#f3e2bf'); S.add(new THREE.HemisphereLight('#fff0dc', '#a07a5a', 2.3)); const sun = new THREE.DirectionalLight('#fff2dc', 3.2), front = new THREE.DirectionalLight('#ffe9d0', 1.5); sun.position.set(6, 10, 7); front.position.set(-5, 6, -8); S.add(sun, front);
+const L = new Lens(), C = new THREE.PerspectiveCamera(30, 1, 1, 60); L.mat.fragmentShader = L.mat.fragmentShader.replace('0.26*smoothstep', '0.0*smoothstep');
+function draw(w, h, cam, at, fov = 30) {
+  const k = 1.5, rw = Math.round(w * k), rh = Math.round(h * k), u = L.mat.uniforms, rt = L.target(rw, rh); R.setSize(rw, rh, false); C.fov = fov; C.aspect = w / h; C.updateProjectionMatrix(); C.position.set(...cam); C.lookAt(...at);
+  u.amt.value = 0; u.asp.value = w / h; u.px.value.set(1 / rw, 1 / rh); u.near.value = C.near; u.far.value = C.far; u.cell.value = 5; u.ink.value = 1.7; u.imp.value.set(0, 0, 9, 0); u.duo.value = 0;
+  R.setRenderTarget(rt); R.clear(); R.render(S, C); R.setRenderTarget(null); R.render(L.scene, L.cam); return R.domElement;
+}
+const base = (o) => ({ speed: 36, steer: 0, drift: 0, level: 0, boost: false, air: 0, trick: 0, spinT: 0, spinK: 0, stumbT: 0, starT: 0, trainT: 0, roped: 0, lasso: false, finished: false, place: 1, time: 0, jabT: 0, jabS: -1, down: false, grab: 0, hopT: 0, ...o });
+const pose = (lk, fn, n = 1, ph = null) => { const z = createHorse(lk); S.add(z.group); for (let i = 0; i < 70; i++) z.animate(base(n === 0 ? fn(0) : null), 1 / 60); for (let i = 1; i <= n; i++) z.animate(base(fn(i / 60)), 1 / 60); if (ph !== null) z.freeze(ph); return z; };
+const drop = (z) => { z.group.removeFromParent(); z.dispose(); };
+const RIDER = new Set(['seat', 'spine', 'ribs', 'rhead', 'scarf', 'scarf2', 'auL', 'auR', 'alL', 'alR', 'ahL', 'ahR', 'luL', 'luR', 'llL', 'llR']);
+function only(z, rider) { const g = z.mesh.geometry.clone(), si = g.attributes.skinIndex, sw = g.attributes.skinWeight, ix = g.index.array, out = [], isR = (v) => { let b = 0; for (let k = 1; k < 4; k++) if (sw.getComponent(v, k) > sw.getComponent(v, b)) b = k; return RIDER.has(z.mesh.skeleton.bones[si.getComponent(v, b)].name); }; for (let i = 0; i < ix.length; i += 3) if (isR(ix[i]) === rider) out.push(ix[i], ix[i + 1], ix[i + 2]); g.setIndex(out); z.mesh.geometry = g; if (!rider) z.mesh.children.forEach((c) => { if (c.isMesh) c.visible = false; }); }
+const cv = document.createElement('canvas'), c = cv.getContext('2d'); let y = 0; document.body.append(cv);
+const text = (t, x, yy, size, col = INK, font = 'Barlow', align = 'left') => { c.font = `${font === 'Rye' ? '' : '700 '}${size}px ${font}`; c.fillStyle = col; c.textAlign = align; c.fillText(t, x, yy); };
+const bar = (t) => { c.fillStyle = INK; c.fillRect(0, y, W, 74); text(t, 40, y + 54, 48, '#fff3dc', 'Rye'); y += 74; };
+const cell = (img, x, w, h, label) => { c.drawImage(img, x, y, w, h); c.strokeStyle = 'rgba(27,16,22,.25)'; c.lineWidth = 3; c.strokeRect(x, y, w, h); if (label) { c.font = '700 38px Barlow'; c.fillStyle = '#ded5c2'; c.fillRect(x + 8, y + 8, c.measureText(label).width + 28, 54); text(label, x + 22, y + 46, 38); } };
+const F = [-3.9, 2.5, 6.6], AT = [0, 1.55, 0.1], swing = (u) => () => ({ jabT: 0.8 - u * 0.62, jabS: -1 });
+if (all) {
+  cv.width = W; cv.height = 240 + 74 * 2 + 760 * 4; c.fillStyle = PAPER; c.fillRect(0, 0, W, cv.height); c.fillStyle = INK; c.fillRect(0, 0, W, 240); text('Dust Devil Derby: the cast', 50, 165, 130, '#ffb81f', 'Rye'); y = 240;
+  for (const hit of [false, true]) { bar(hit ? 'How they hit you' : 'Riders and horses'); for (let i = 0; i < 8; i++) { const z = hit ? pose(i, swing(0.1), 1) : pose(i, () => ({ speed: 0 }), 0); cell(hit ? draw(900, 760, [1.4, 3, 9.2], [1.5, 2.25, 0], 36) : draw(900, 760, F, AT, 32), (i % 4) * 900, 900, 760, null); c.fillStyle = RIDERS[i].color; c.fillRect((i % 4) * 900, y + 690, 900, 70); text(hit ? ARMS[i].name : RIDERS[i].name, (i % 4) * 900 + 450, y + 742, 48, INK, 'Rye', 'center'); drop(z); if (i % 4 === 3) y += 760; } }
+} else {
+  const r = RIDERS[look], arm = ARMS[look]; cv.width = W; cv.height = 240 + 74 * 4 + 780 + 640 + 480 * 3 + 620; c.fillStyle = PAPER; c.fillRect(0, 0, W, cv.height); c.fillStyle = r.color; c.fillRect(0, 0, W, 240); text(r.name, 50, 165, 140, INK, 'Rye'); text(`Rider ${look + 1} of 8. Hits with: ${arm.name}`, W - 50, 150, 64, INK, 'Barlow', 'right'); y = 240;
+  bar('All the way round'); { const z = pose(look, () => ({ speed: 0 }), 0), D = 8.2; [['Front', 0], ['Three-quarter front', 0.7], ['Side', 1.571], ['Three-quarter back', 2.45], ['Back', 3.1416]].forEach(([n, a], i) => cell(draw(720, 780, [-Math.sin(a) * D, 2.3, Math.cos(a) * D], AT, 29), i * 720, 720, 780, n)); drop(z); y += 780; }
+  bar('Close up, pulled apart, and colours'); { const z = pose(look, () => ({ speed: 0 }), 0); cell(draw(720, 640, [-1.5, 3, 3.6], [0, 2.65, 0.05], 26), 0, 720, 640, 'Rider, close up'); cell(draw(720, 640, [-3.6, 2.5, 3.4], [0, 1.95, 1.15], 24), 720, 720, 640, 'Horse, close up'); drop(z);
+    const a = pose(look, () => ({ speed: 0 }), 0); let cloth = null; a.mesh.traverse((m) => { if (m.isMesh && m !== a.mesh && m.material.map) cloth ||= m.material.map.image; }); only(a, true); cell(draw(720, 640, [-3, 2.8, 5], [0, 2.3, 0], 26), 1440, 720, 640, 'Rider alone'); drop(a);
+    const b = pose(look, () => ({ speed: 0 }), 0); only(b, false); cell(draw(720, 640, F, [0, 1.35, 0.1], 29), 2160, 720, 640, 'Horse alone'); drop(b);
+    if (cloth) c.drawImage(cloth, 2920, y + 70, 330, 330 * cloth.height / cloth.width > 500 ? 500 : 330 * cloth.height / cloth.width); text('Cloak pattern', 2902, y + 46, 38);
+    [['color', 'Main'], ['shirt', 'Shirt'], ['hat', 'Hat'], ['coat', 'Horse'], ['mane', 'Mane'], ['skin', 'Skin'], ['hair', 'Hair']].forEach(([k, n], i) => { const yy = y + 70 + i * 78; c.fillStyle = r[k]; c.fillRect(3290, yy, 90, 62); c.strokeStyle = INK; c.strokeRect(3290, yy, 90, 62); text(n, 3396, yy + 28, 30); text(r[k], 3396, yy + 58, 28); }); y += 640; }
+  bar('Every move'); const up = (o) => (t) => ({ air: t + 0.05, ...o });
+  const M = [['Gallop 1', () => ({}), 1, 0], ['Gallop 2', () => ({}), 1, 0.25], ['Gallop 3', () => ({}), 1, 0.5], ['Gallop 4', () => ({}), 1, 0.75], ['Lean into a bend', () => ({ steer: 0.9 }), 30], ['Drift', () => ({ drift: 1, steer: 0.7, level: 2 }), 30],
+    ['Kick your horse', (t) => ({ hopT: Math.max(0, 0.45 - t) }), 7], ['Boost', () => ({ boost: true, speed: 48 }), 25], ['Jump', up(), 22], ['Trick 1', up({ trick: 1 }), 20], ['Trick 2', up({ trick: 2 }), 20], ['Trick 3', up({ trick: 3 }), 20],
+    ['Lasso', () => ({ lasso: true }), 25], ['Stumble', () => ({ stumbT: 0.4 }), 16], ['Thrown off', () => ({ down: true, grab: 0 }), 18], ['Dragged', () => ({ down: true, grab: 0.2 }), 75], ['Rear up', (t) => ({ speed: 0, spinT: 0.8 - t * 0.3, spinK: 3 }), 40], ['Win', () => ({ speed: 2, finished: true, place: 1 }), 95]];
+  M.forEach(([n, fn, k, ph], i) => { const z = pose(look, fn, k, ph ?? null), far = n === 'Thrown off' || n === 'Dragged', side = n.startsWith('Gallop'); cell(draw(600, 480, side ? [-8.6, 1.9, 0.6] : far ? [-10.4, 3, 1] : [-4.6, 2.7, 7.4], far ? [0, 1.4, -0.9] : [0, 1.75, 0]), (i % 6) * 600, 600, 480, n); drop(z); if (i % 6 === 5) y += 480; });
+  bar(`The hit: ${arm.name}`); ['Wind up', 'The blow', 'Follow through', 'Hold', 'Put away'].forEach((n, i) => { const z = pose(look, swing([0.025, 0.08, 0.16, 0.35, 0.7][i]), 1); cell(draw(720, 620, [1.4, 3, 9.2], [1.45, 2.3, 0], 38), i * 720, 720, 620, n); drop(z); }); y += 620;
+}
+window.sheet = () => cv.toDataURL('image/jpeg', 0.93); window.done = true;
+</script>

@@ -2,7 +2,7 @@
 // and everything that moves each frame moves by transform.
 import { icon } from '../shared/icons.js';
 import { ITEMS } from '../shared/items.js';
-import { RIDERS } from '../shared/riders.js';
+import { RIDERS, ARMS } from '../shared/riders.js';
 import { DRIFT_LV, OVERCOOK, E } from '../shared/world.js';
 import { wrapAngle } from '../shared/track.js';
 
@@ -114,11 +114,11 @@ ${opt.tag ? `<div class="v-tag">${portrait(rider.look)}<b>${esc(rider.name)}</b>
       case 'boing': return this.say('Boing!');
       case 'apex': return this.say('Tight line!');
       case 'barrel': return this.say('Barrel!', 'bad');
-      case 'jabhit': return this.say(`Booted ${name(e.j)}!`);
+      case 'jabhit': return this.say(`${ARMS[this.hud.riders[this.i]?.look]?.did || 'Booted'} ${name(e.j)}!`);
       case 'plunge': return this.say('Mind the gap!', 'bad');
       case 'mount': return this.say('Back in the saddle!');
       case 'clear': return;
-      case 'stumble': return this.say({ snake: 'Snake bite!', shoe: 'Clanged!', tumble: 'Tumbleweed!', overcook: 'Held it too long!', shot: 'Shot up!', blast: 'Blasted!', kick: 'Booted!' }[e.k] || 'Tripped! Hit logs at a gallop', 'bad');
+      case 'stumble': if (e.k === 'kick' && e.by >= 0) return this.say(`${ARMS[this.hud.riders[e.by]?.look]?.did || 'Booted'} by ${name(e.by)}!`, 'bad'); return this.say({ snake: 'Snake bite!', shoe: 'Clanged!', tumble: 'Tumbleweed!', overcook: 'Held it too long!', shot: 'Shot up!', blast: 'Blasted!', kick: 'Booted!' }[e.k] || 'Tripped! Hit logs at a gallop', 'bad');
       case 'spur': return this.gotKick(e.n);
       case 'dry': return this.say('No kicks! Drift to earn one', 'bad');
       case 'shot': return this.say('Under fire! Swerve!', 'bad');

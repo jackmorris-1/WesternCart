@@ -4,7 +4,7 @@ import { E } from '../shared/world.js'; import { RIDERS } from '../shared/riders
 const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, flatShading: true }), glow = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.2, emissive: '#ffb020', emissiveIntensity: 0.55, flatShading: true });
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler(), col = new THREE.Color();
 // part = [geometry, colour, [x,y,z], [rx,ry,rz], scale]
-function merge(parts, material = mat) {
+export function merge(parts, material = mat) {
   const P = [], N = [], C = [];
   for (const [g0, c, p = [0, 0, 0], r = [0, 0, 0], s = 1] of parts) {
     const g = (g0.index ? g0.toNonIndexed() : g0.clone()).applyMatrix4(m4.compose(new THREE.Vector3(...p), q.setFromEuler(eu.set(...r)), Array.isArray(s) ? new THREE.Vector3(...s) : new THREE.Vector3(s, s, s)));
@@ -13,7 +13,7 @@ function merge(parts, material = mat) {
   const g = new THREE.BufferGeometry(); for (const [k, a] of [['position', P], ['normal', N], ['color', C]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3)); g.computeBoundingSphere();
   const mesh = new THREE.Mesh(g, material); mesh.castShadow = true; return mesh;
 }
-const box = (x, y, z) => new THREE.BoxGeometry(x, y, z), cyl = (a, b, h, n = 10) => new THREE.CylinderGeometry(a, b, h, n), ball = (r, d = 1) => new THREE.IcosahedronGeometry(r, d), tor = (r, t, a = Math.PI * 2, n = 14) => new THREE.TorusGeometry(r, t, 6, n, a), cone = (r, h, n = 8) => new THREE.ConeGeometry(r, h, n);
+export const box = (x, y, z) => new THREE.BoxGeometry(x, y, z), cyl = (a, b, h, n = 10) => new THREE.CylinderGeometry(a, b, h, n), ball = (r, d = 1) => new THREE.IcosahedronGeometry(r, d), tor = (r, t, a = Math.PI * 2, n = 14) => new THREE.TorusGeometry(r, t, 6, n, a), cone = (r, h, n = 8) => new THREE.ConeGeometry(r, h, n);
 const PI = Math.PI, cache = new Map();
 const once = (k, f) => { if (!cache.has(k)) cache.set(k, f()); return cache.get(k).clone(); }; // clones share geometry
 const wrap = (...kids) => { const group = new THREE.Group(); kids.forEach((k) => group.add(k)); return { group, animate() {} }; };

@@ -4,7 +4,7 @@ import { clamp, lerp, smooth, wrapAngle } from '../shared/track.js';
 import { Track } from '../shared/track.js';
 import { COUNT, DRIFT_LV, E, TOP } from '../shared/world.js';
 import { ITEMS } from '../shared/items.js';
-import { RIDERS } from '../shared/riders.js';
+import { RIDERS, ARMS } from '../shared/riders.js';
 import { FX, LEVEL, Lens, rgb } from './fx.js';
 import { createHorse } from './horse.js';
 import * as props from './props.js';
@@ -148,12 +148,12 @@ export class Stage {
 
   // A blow the whole screen feels. The riders in it get the full treatment; anyone close by sees a smaller one.
   // sg = which way the victim flies (1 = to their right), by = racer whose colour paints it. The hard flash is rationed.
-  strike(poses, a, b, { sg = 1, k = 1, col, by = a, flash = true } = {}) {
+  strike(poses, a, b, { sg = 1, k = 1, col, by = a, flash = true, arm = 0 } = {}) {
     const q = poses[b], p = poses[a] ?? q; if (!q) return; const h = this.horses[b], c = col || rgb(RIDERS[this.horses[by]?.look ?? 0].color), rx = -Math.cos(q.yaw) * sg, rz = Math.sin(q.yaw) * sg;
     const x = lerp(p.x, q.x, 0.6), y = Math.max(p.y, q.y), z = lerp(p.z, q.z, 0.6); this.fx.wham(x, y, z, (h?.vx || 0) * 0.8, (h?.vz || 0) * 0.8, rx, rz, c, k);
     if (h) h.fling = { t: 0, sg, k, c }; if (k > 0.7) for (const i of new Set([a, b])) if (this.horses[i]) this.horses[i].hold = 0.075;
     for (const v of this.views) { const s = v.s; if (!s) continue; const me = v.spec.racer, inIt = me === a || me === b, d = Math.hypot(v.cam.position.x - x, v.cam.position.z - z); if (!inIt && d > 42) continue; const w = inIt ? k : k * 0.5 * (1 - d / 60); if (s.imp && s.imp.t < 0.12 && s.imp.k > w) continue;
-      s.imp = { t: 0, k: w, a, b, seed: Math.random() * 90, sg, c }; if (inIt) { if (flash && k > 0.7 && !CALM && this.time - (s.flashAt ?? -9) > 0.9) { s.flashAt = this.time; s.duo = 1; } s.punch = k; s.shake = Math.max(s.shake, (me === b ? 1.15 : 0.7) * k); s.knock = (me === b ? 0.2 : -0.09) * k * sg; } else s.shake = Math.max(s.shake, 0.25 * w); }
+      s.imp = { t: 0, k: w, a, b, arm, seed: Math.random() * 90, sg, c }; if (inIt) { if (flash && k > 0.7 && !CALM && this.time - (s.flashAt ?? -9) > 0.9) { s.flashAt = this.time; s.duo = 1; } s.punch = k; s.shake = Math.max(s.shake, (me === b ? 1.15 : 0.7) * k); s.knock = (me === b ? 0.2 : -0.09) * k * sg; } else s.shake = Math.max(s.shake, 0.25 * w); }
   }
 
   event(e, world, poses) {
@@ -181,7 +181,11 @@ export class Stage {
         if (ITEMS[e.item]?.id === 'star') fx.boostPop(x, y, z, vx, vz, LEVEL[3]); else if (e.item) fx.poof(x, y + 0.5, z, fx.dust, 0.5); break;
       case 'buck': fx.land(x, y, z, 0, 0, 0.7); break;
       case 'kick': fx.boostPop(x, y, z, vx, vz, LEVEL[2]); mine((s) => { s.kick = Math.max(s.kick, 0.8); }); break;
-      case 'jabhit': this.strike(poses, e.i, e.j, { sg: e.sg, k: e.hard ? 1.35 : 1 }); quake(30, 0.4, x, z); mine((s) => { s.kick = 0.8; }); break;
+      case 'jab': { const kind = ARMS[h?.look]?.id, yaw = p?.yaw || 0, sx = -Math.cos(yaw) * e.sg, sz = Math.sin(yaw) * e.sg; if (kind !== 'gun' && kind !== 'cactus') break; // the gun goes off and the cactus sheds, hit or miss
+        const mx = x + sx * 2.6, mz = z + sz * 2.6; if (kind === 'cactus') { for (let i = fx.n(14); i--;) fx.p(2, mx, y + 2, mz, vx + sx * (8 + Math.random() * 16), Math.random() * 7 - 1, vz + sz * (8 + Math.random() * 16), 0.35, 0.07, 1, rgb('#fff6d8'), 1, 1, -8); break; }
+        fx.p(7, mx, y + 2.1, mz, vx, 0, vz, 0.14, 5, 1, LEVEL[3], 1, 0.2, 0); fx.p(3, mx, y + 2.1, mz, vx + sx * 8, 0.5, vz + sz * 8, 0.24, 0.8, 3.4, LEVEL[2], 1, 2, 0); for (let i = fx.n(40); i--;) { const w = 14 + Math.random() * 40, a = (Math.random() - 0.5) * 9; fx.p(2, mx, y + 2.1, mz, vx + sx * w + sz * a, (Math.random() - 0.4) * 8, vz + sz * w - sx * a, 0.12 + Math.random() * 0.2, 0.11, 2.4, LEVEL[3], 1, 1, 0); } for (let i = fx.n(10); i--;) fx.p(0, mx, y + 2.1, mz, vx * 0.85 + sx * 6 * Math.random(), 1 + Math.random(), vz * 0.85 + sz * 6 * Math.random(), 0.8, 0.5, 2.6, rgb('#e8e2d8'), 0.6, 2, 0.5);
+        mine((s) => { s.shake = Math.max(s.shake, 0.4); }); break; }
+      case 'jabhit': this.strike(poses, e.i, e.j, { sg: e.sg, k: e.hard ? 1.35 : 1, arm: ['sword', 'scythe'].includes(ARMS[h?.look]?.id) ? 2 : 1 }); quake(30, 0.4, x, z); mine((s) => { s.kick = 0.8; }); break;
       case 'slam': { const q = poses[e.j], sg = q && (q.x - x) * -Math.cos(p.yaw) + (q.z - z) * Math.sin(p.yaw) < 0 ? -1 : 1; this.strike(poses, e.i, e.j, { sg, k: 1.35 }); quake(40, 0.6, x, z); mine((s) => { s.kick = 1; }); break; }
       case 'shot': this.strike(poses, e.i, e.i, { sg: Math.random() < 0.5 ? -1 : 1, k: 0.5, by: e.by >= 0 ? e.by : e.i, flash: false }); break;
       case 'mount': fx.poof(x, y, z, fx.dust, 0.25); break; case 'boing': { let b = null, bd = 1e9; for (const z of this.hazards) for (const q of z.parts) if (q.m.boing) { const d = Math.hypot(q.m.group.position.x - x, q.m.group.position.z - p.z); if (d < bd) { bd = d; b = q; } } b?.m.boing(); fx.boostPop(x, y, z, vx, vz, rgb('#ff6ac8')); mine((s) => { s.punch = 0.3; }); break; }
@@ -269,7 +273,7 @@ export class Stage {
       // Anyone riding right between the lens and your horse goes see-through in your view only.
       const me = q.racer !== undefined ? this.poses?.[q.racer] : null; if (me) { const cx = v.cam.position.x, cz = v.cam.position.z, dx = me.x - cx, dz = me.z - cz, L = Math.hypot(dx, dz) || 1; for (let i = 0; i < this.horses.length; i++) { const p = this.poses[i]; if (!p) continue; let o = 1; if (i !== q.racer) { const ax = p.x - cx, az = p.z - cz, al = (ax * dx + az * dz) / L, sd = Math.abs(ax * dz - az * dx) / L; if (al > -2.5 && al < L - 0.9) o = Math.max(0.14, smooth((sd - 0.9) / 0.9)); } this.horses[i].m.material.opacity = o; this.horses[i].m.material.depthWrite = o > 0.9; } } else for (const z of this.horses) { z.m.material.opacity = 1; z.m.material.depthWrite = true; }
       if (this.fill.parent) this.fill.position.copy(v.cam.position).setY(v.cam.position.y + 1.6);
-      om.uAmt.value = s.lines; om.uHit.value = s.hit; om.uAspect.value = w / h; om.uCol.value.copy(s.tint); let live = 0; om.uImp.value.x = 9; om.uFlash.value = 0; const im = s.imp; if (im && im.t < 0.5) { const A = this.poses?.[im.a], Bp = this.poses?.[im.b]; if (Bp) { const o = A || Bp; tmp.set(lerp(o.x, Bp.x, 0.6), lerp(o.y, Bp.y, 0.6) + 1.5, lerp(o.z, Bp.z, 0.6)).project(v.cam); const back = tmp.z > 1, ix = clamp(back ? -tmp.x : tmp.x, -0.92, 0.92), iy = clamp(back ? -0.7 : tmp.y, -0.85, 0.85); live = im.k; om.uImp.value.set(im.t, im.k, im.seed, im.sg > 0 ? 0.32 : Math.PI - 0.32); om.uIC.value.set(ix, iy); om.uICol.value.setRGB(...im.c); if (this.lens) this.lens.mat.uniforms.imp.value.set(ix * 0.5 + 0.5, iy * 0.5 + 0.5, im.t, im.k); } }
+      om.uAmt.value = s.lines; om.uHit.value = s.hit; om.uAspect.value = w / h; om.uCol.value.copy(s.tint); let live = 0; om.uImp.value.x = 9; om.uFlash.value = 0; const im = s.imp; if (im && im.t < 0.5) { const A = this.poses?.[im.a], Bp = this.poses?.[im.b]; if (Bp) { const o = A || Bp; const f = im.arm ? 0.95 : 0.6; om.uArm.value = im.arm; tmp.set(lerp(o.x, Bp.x, f), lerp(o.y, Bp.y, f) + (im.arm ? 2.1 : 1.5), lerp(o.z, Bp.z, f)).project(v.cam); const back = tmp.z > 1, ix = clamp(back ? -tmp.x : tmp.x, -0.92, 0.92), iy = clamp(back ? -0.7 : tmp.y, -0.85, 0.85); live = im.k; om.uImp.value.set(im.t, im.k, im.seed, im.sg > 0 ? 0.32 : Math.PI - 0.32); om.uIC.value.set(ix, iy); om.uICol.value.setRGB(...im.c); if (this.lens) this.lens.mat.uniforms.imp.value.set(ix * 0.5 + 0.5, iy * 0.5 + 0.5, im.t, im.k); } }
       const deep = this.lens && this.views.length <= 4; if (this.lens) { const u = this.lens.mat.uniforms; if (!live) u.imp.value.set(0, 0, 9, 0); u.duo.value = s.duo > 0 ? 1 : 0; if (im) u.icol.value.setRGB(...im.c); } if (!deep) om.uFlash.value = s.duo > 0 ? 0.45 : 0;
       this.fx.overlay.visible = live > 0 || om.uFlash.value > 0 || s.lines > 0.02 || s.hit > 0.02;
       if (sun?.castShadow) { const c = s.at, f = tmp.subVectors(s.at, s.pos).setY(0).normalize(), tx = Math.round((c.x + f.x * 22) * 4) / 4, tz = Math.round((c.z + f.z * 22) * 4) / 4; sun.target.position.set(tx, c.y, tz); sun.position.copy(this.sunDir).multiplyScalar(150).add(sun.target.position); sun.target.updateMatrixWorld(); sun.updateMatrixWorld(); }

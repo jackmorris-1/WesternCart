@@ -111,20 +111,20 @@ export class FX {
     this.SEG = 14; this.ropes = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.055, 0.055, 1, 5), new THREE.MeshLambertMaterial({ color: '#e2bd7c' }), 8 * (this.SEG + 12)); this.ropes.frustumCulled = false; this.ropes.count = 0; this.group.add(this.ropes);
 
     // Full-screen speed lines, one draw per view.
-    this.om = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false, uniforms: { uAmt: { value: 0 }, uTime: this.pm.uniforms.uTime, uAspect: { value: 1.6 }, uCol: { value: new THREE.Color('#fff') }, uHit: { value: 0 }, uImp: { value: new THREE.Vector4(9, 0, 0, 0) }, uIC: { value: new THREE.Vector2() }, uICol: { value: new THREE.Color('#fff') }, uFlash: { value: 0 }, uC: { value: new THREE.Vector2(0, 0.08) } },
+    this.om = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false, uniforms: { uAmt: { value: 0 }, uTime: this.pm.uniforms.uTime, uAspect: { value: 1.6 }, uCol: { value: new THREE.Color('#fff') }, uHit: { value: 0 }, uImp: { value: new THREE.Vector4(9, 0, 0, 0) }, uIC: { value: new THREE.Vector2() }, uArm: { value: 0 }, uICol: { value: new THREE.Color('#fff') }, uFlash: { value: 0 }, uC: { value: new THREE.Vector2(0, 0.08) } },
       vertexShader: 'varying vec2 vP; void main(){ vP=position.xy*2.0; gl_Position=vec4(vP,0.0,1.0); }',
-      fragmentShader: `varying vec2 vP; uniform float uAmt,uTime,uAspect,uHit,uFlash; uniform vec3 uCol,uICol; uniform vec2 uC,uIC; uniform vec4 uImp; // uImp: age, strength, seed, direction
+      fragmentShader: `varying vec2 vP; uniform float uAmt,uTime,uAspect,uHit,uFlash,uArm; /* uArm: 0 plain hit, 1 a weapon (stay out of its way), 2 a blade */ uniform vec3 uCol,uICol; uniform vec2 uC,uIC; uniform vec4 uImp; // uImp: age, strength, seed, direction
         float h(float n){ return fract(sin(n*127.1)*43758.5453); }
         // A comic-book hit: ink and colour wedges rushing out of the contact point, a jagged star, and one hard slash along the blow.
         vec4 over(vec4 a, vec4 b){ float A=b.a+a.a*(1.0-b.a); return vec4((b.rgb*b.a+a.rgb*a.a*(1.0-b.a))/max(A,0.001),A); }
         vec4 impact(){ float age=uImp.x, k=uImp.y, sd=uImp.z; if(age>0.5||k<=0.0) return vec4(0.0);
           vec2 q=(vP-uIC)*vec2(uAspect,1.0); float r=length(q), an=atan(q.y,q.x)/6.28318+0.5; vec4 o=vec4(0.0); vec3 ink=vec3(0.03,0.01,0.03), pale=vec3(1.0,0.97,0.88), hot=mix(uICol,vec3(1.0,0.62,0.05),0.25);
           float tk=floor(age*24.0), life=1.0-smoothstep(0.2,0.44,age);
-          for(int i=0;i<2;i++){ float n=i==0?34.0:61.0, id=floor(an*n), f=abs(fract(an*n)-0.5), s=h(id+sd*13.0+tk*3.0+float(i)*51.0), inner=mix(0.3,1.15,smoothstep(0.0,0.4,age))+0.55*h(id*2.3+sd), w=mix(0.05,0.5,smoothstep(inner,inner+1.5,r));
+          for(int i=0;i<2;i++){ float n=i==0?34.0:61.0, id=floor(an*n), f=abs(fract(an*n)-0.5), s=h(id+sd*13.0+tk*3.0+float(i)*51.0), inner=mix(0.3,1.15,smoothstep(0.0,0.4,age))+0.55*h(id*2.3+sd)+(uArm>0.5?0.42:0.0), w=mix(0.05,0.5,smoothstep(inner,inner+1.5,r));
             float a=step(1.0-0.62*min(1.0,k),s)*smoothstep(w,w-0.08,f)*step(inner,r)*life; vec3 c=s>0.86?pale:s>0.66?hot:ink; o=over(o,vec4(c,a*min(1.0,k+0.15))); }
-          float pop=1.0-pow(1.0-clamp(age/0.08,0.0,1.0),3.0), shut=1.0-smoothstep(0.15,0.27,age), n=13.0, a0=an+sd*0.37+age*0.12, id=floor(a0*n), tooth=1.0-2.0*abs(fract(a0*n)-0.5), len=0.62+0.6*h(id+sd), R=0.5*k*pop*shut*(0.42+0.58*tooth*len);
+          float pop=1.0-pow(1.0-clamp(age/0.08,0.0,1.0),3.0), shut=1.0-smoothstep(0.15,0.27,age), n=13.0, a0=an+sd*0.37+age*0.12, id=floor(a0*n), tooth=1.0-2.0*abs(fract(a0*n)-0.5), len=0.62+0.6*h(id+sd), R=(uArm>0.5?0.27:0.5)*k*pop*shut*(0.42+0.58*tooth*len);
           if(R>0.005){ o=over(o,vec4(ink,smoothstep(R*1.16+0.012,R*1.16,r))); o=over(o,vec4(hot,smoothstep(R+0.006,R,r))); o=over(o,vec4(1.0,0.82,0.16,smoothstep(R*0.78+0.006,R*0.78,r))); o=over(o,vec4(pale,smoothstep(R*0.55+0.006,R*0.55,r))); }
-          vec2 dir=vec2(cos(uImp.w),sin(uImp.w)), nn=vec2(-dir.y,dir.x); float al=dot(q,dir), pr=abs(dot(q,nn)+0.05*al*al), L=1.9*k*pop, wd=0.075*k*(1.0-smoothstep(0.06,0.24,age))*max(0.0,1.0-abs(al)/L);
+          vec2 dir=vec2(cos(uImp.w),sin(uImp.w)), nn=vec2(-dir.y,dir.x); float al=dot(q,dir), pr=abs(dot(q,nn)+0.05*al*al), L=1.9*k*pop, wd=(uArm>1.5?0.034:uArm>0.5?0.0:0.075)*k*(1.0-smoothstep(0.06,0.24,age))*max(0.0,1.0-abs(al)/L);
           if(wd>0.002){ o=over(o,vec4(ink,smoothstep(wd*1.7+0.004,wd*1.7,pr))); o=over(o,vec4(pale,smoothstep(wd+0.004,wd,pr))); }
           return o; }
         void main(){ vec2 p=(vP-uC)*vec2(uAspect,1.0); float r=length(p)/length(vec2(uAspect,1.0)), an=(atan(p.y,p.x)/6.28318+0.5), a=0.0;

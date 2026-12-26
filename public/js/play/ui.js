@@ -3,7 +3,7 @@ import { layout as screenCells, squareName } from '../shared/squares.js';
 import { Client } from './client.js';
 import { Tilt, pictureRotation, screenAngle, tiltPossible } from './tilt.js';
 import { icon } from '../shared/icons.js';
-import { RIDERS } from '../shared/riders.js';
+import { RIDERS, ARMS } from '../shared/riders.js';
 import { ITEMS } from '../shared/items.js';
 import { TRACKS, trackById } from '../shared/tracks.js';
 
@@ -273,14 +273,16 @@ function drawHud(was = {}) {
   const face = it || (hud.rolling ? ITEMS[1 + (rollI = (rollI + 3) % (ITEMS.length - 1))] : null); $('.held i').innerHTML = icon(face?.id || 'crate'); $('.held b').textContent = hud.rolling ? 'Wait for it' : it ? it.name : 'No item'; $('.held small').textContent = hud.rolling ? '' : it ? 'Swipe up!' : 'Ride through a crate';
   if (it && it !== ITEMS[was.item || 0]) { item.classList.remove('got'); void item.offsetWidth; item.classList.add('got'); buzz([12, 40, 24]); }
 }
+const did = (i) => ARMS[race?.riders?.[i]?.look]?.did || 'Booted';
 const HITS = { snake: 'Snakebit!', tumble: 'Tumbled!', shoe: 'Horseshoed!', boom: 'Kaboom!', devil: 'Twisted!', ram: 'Flattened!', train: 'Train!', cow: 'Moo!', cart: 'Mine cart!', goat: 'The goat!', bull: 'Bull!', ball: 'Wrecked!', wall: 'Splat!', kick: 'Kicked off!', slam: 'Slammed!', tree: 'Timber!', snowball: 'Snowballed!' };
 function onFx(e) {
+  if (snd && race?.riders) snd.looks = race.riders.map((r) => r.look);
   if (!deck || deck.finish) return; if (e.i === race?.you) { if (e.type === 'boost' && e.k === 'slide') learn('slide'); if (e.type === 'use') learn('item'); if (e.type === 'boost' && e.k === 'trick') learn('trick'); } if (deck.sound && !deck.stage) snd?.event(e, 1);
   if (e.type === 'hit') { shout(HITS[e.k] || 'Oof!', 'Tap to climb back on', 1.1); deck.el.classList.remove('hit'); void deck.el.offsetWidth; deck.el.classList.add('hit'); buzz([80, 40, 120]); }
-  else if (e.type === 'jabhit') { learn('jab'); if (e.i === race?.you) { shout('Booted!', null, 0.6); buzz([70, 20, 110]); } else buzz([140, 30, 90]); } else if (e.type === 'jab') buzz(25);
+  else if (e.type === 'jabhit') { learn('jab'); if (e.i === race?.you) { shout(`${did(e.i)}!`, null, 0.6); buzz([70, 20, 110]); } else buzz([140, 30, 90]); } else if (e.type === 'jab') buzz(25);
   else if (e.type === 'spur') { shout('+1 kick', null, 0.6); buzz([15, 25, 35]); } else if (e.type === 'dry') { shout('No kicks!', 'Drift to earn one', 0.7); buzz(8); } else if (e.type === 'shot') { shout('Under fire!', 'Swerve!', 0.6); buzz([25, 15, 25]); }
   else if (e.type === 'kick') { learn('kick'); buzz([30, 20, 50]); }
-  else if (e.type === 'boost') buzz(e.k === 'pad' ? 30 : [20, 20, 60]); else if (e.type === 'charge') buzz(10 + e.lv * 8); else if (e.type === 'stumble') { shout({ snake: 'Snake bite!', shoe: 'Clanged!', tumble: 'Tumbleweed!', overcook: 'Held too long!', shot: 'Shot up!', blast: 'Blasted!', kick: 'Booted!' }[e.k] || 'Tripped!', null, 0.8); buzz(70); } else if (e.type === 'clear') buzz(18); else if (e.type === 'barrel') { shout('Barrel!', null, 0.6); buzz(45); } else if (e.type === 'apex') { shout('Tight line!', null, 0.6); buzz([10, 20, 30]); } else if (e.type === 'slam') { shout('Slam!', null, 0.8); buzz([60, 20, 90]); } else if (e.type === 'mount') { shout('Back on!', null, 0.6); buzz([20, 20, 20]); } else if (e.type === 'plunge') { shout('Whoops!', null, 1); buzz(160); } else if (e.type === 'vent') buzz(60);
+  else if (e.type === 'boost') buzz(e.k === 'pad' ? 30 : [20, 20, 60]); else if (e.type === 'charge') buzz(10 + e.lv * 8); else if (e.type === 'stumble') { shout(e.k === 'kick' && e.by >= 0 ? `${did(e.by)}!` : { snake: 'Snake bite!', shoe: 'Clanged!', tumble: 'Tumbleweed!', overcook: 'Held too long!', shot: 'Shot up!', blast: 'Blasted!', kick: 'Booted!' }[e.k] || 'Tripped!', null, 0.8); buzz(70); } else if (e.type === 'clear') buzz(18); else if (e.type === 'barrel') { shout('Barrel!', null, 0.6); buzz(45); } else if (e.type === 'apex') { shout('Tight line!', null, 0.6); buzz([10, 20, 30]); } else if (e.type === 'slam') { shout('Slam!', null, 0.8); buzz([60, 20, 90]); } else if (e.type === 'mount') { shout('Back on!', null, 0.6); buzz([20, 20, 20]); } else if (e.type === 'plunge') { shout('Whoops!', null, 1); buzz(160); } else if (e.type === 'vent') buzz(60);
   else if (e.type === 'block') { shout('Blocked!', null, 0.8); buzz(40); } else if (e.type === 'nope') { shout('Nobody in reach', null, 0.6); buzz(8); } else if (e.type === 'buck') shout('Too eager!', null, 1); else if (e.type === 'lap' && e.last) { shout('Last lap!', null, 1.2); buzz([40, 40, 40]); }
 }
 

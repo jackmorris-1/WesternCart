@@ -32,7 +32,7 @@ async function showAttract(id) {
   const world = new World(def, riders.map(() => ({ bot: true })), { level: 1, laps: 99, seed: (Math.random() * 1e6) | 0, count: 0.01 });
   for (let i = 0; i < 60 * 9; i++) { world.step([]); world.events.length = 0; }
   body.classList.add('loading'); await frames(2); if (attract !== my || racing) return;
-  await stage.load(def, riders); if (attract !== my) return;
+  await stage.load(def, riders); if (attract !== my) return; sound.looks = riders.map((r) => r.look);
   for (const h of stage.horses || []) h.tag.material.visible = false; // name labels would show through the logo
   stage.setViews([{ director: true, x: 0, y: 0, w: 1, h: 1 }]); Object.assign(my, { world, poses: new Poses(8), acc: 0 }); my.poses.capture(world); body.classList.remove('loading');
 }
@@ -188,7 +188,7 @@ async function wipe(text, work) {
 async function enterRace() {
   clearTimeout(endTimer); busy = false; hold = true; paused = false; body.classList.remove('loading');
   await wipe(session.trackDef.name, async () => {
-    busy = true; attract = null; ui.innerHTML = ''; await frames(1); await stage.load(session.trackDef, session.riders); racing = true; lastPoses = new Poses(session.world.racers.length); lastPoses.capture(session.world); lastPoses = lastPoses.at(1); setupViews(); screen = 'race'; body.dataset.screen = 'race'; hud.root.hidden = false; last = performance.now(); busy = false; play('race');
+    busy = true; attract = null; ui.innerHTML = ''; await frames(1); await stage.load(session.trackDef, session.riders); sound.looks = session.riders.map((r) => r.look); racing = true; lastPoses = new Poses(session.world.racers.length); lastPoses.capture(session.world); lastPoses = lastPoses.at(1); setupViews(); screen = 'race'; body.dataset.screen = 'race'; hud.root.hidden = false; last = performance.now(); busy = false; play('race');
   });
   if (locals().length && !store.get('howto2', false)) howto(); else raceScreen();
 }
