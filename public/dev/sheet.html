@@ -11,7 +11,7 @@ const S = new THREE.Scene(); S.background = new THREE.Color('#f3e2bf'); S.add(ne
 const L = new Lens(), C = new THREE.PerspectiveCamera(30, 1, 1, 60); L.mat.fragmentShader = L.mat.fragmentShader.replace('0.26*smoothstep', '0.0*smoothstep');
 function draw(w, h, cam, at, fov = 30) {
   const k = 1.5, rw = Math.round(w * k), rh = Math.round(h * k), u = L.mat.uniforms, rt = L.target(rw, rh); R.setSize(rw, rh, false); C.fov = fov; C.aspect = w / h; C.updateProjectionMatrix(); C.position.set(...cam); C.lookAt(...at);
-  u.amt.value = 0; u.asp.value = w / h; u.px.value.set(1 / rw, 1 / rh); u.near.value = C.near; u.far.value = C.far; u.cell.value = 5; u.ink.value = 1.7; u.imp.value.set(0, 0, 9, 0); u.duo.value = 0;
+  u.amt.value = 0; u.asp.value = w / h; u.px.value.set(1 / rw, 1 / rh); u.near.value = C.near; u.far.value = C.far; u.cell.value = 5; u.ink.value = 1.7;
   R.setRenderTarget(rt); R.clear(); R.render(S, C); R.setRenderTarget(null); R.render(L.scene, L.cam); return R.domElement;
 }
 const base = (o) => ({ speed: 36, steer: 0, drift: 0, level: 0, boost: false, air: 0, trick: 0, spinT: 0, spinK: 0, stumbT: 0, starT: 0, trainT: 0, roped: 0, lasso: false, finished: false, place: 1, time: 0, jabT: 0, jabS: -1, down: false, grab: 0, hopT: 0, ...o });

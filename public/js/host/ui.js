@@ -73,7 +73,7 @@ function hear(w, poses, events) {
   for (const e of events) sound.event(e, e.i === undefined || e.i < 0 ? (e.x === undefined ? 1 : fall(near(e.x, e.z))) : listen.includes(e.i) || listen.includes(e.to) || (e.type === 'cancel' && listen.includes(e.j)) ? own : 0.45 * fall(near(poses[e.i].x, poses[e.i].z)));
   if (paused || hold) return;
   frameArg.riders = w.racers.map((r, i) => { const o = w.track, k = o.kind[r.idx % o.N]; return { speed: r.speed, gain: listen.includes(i) ? own / Math.sqrt(listen.length) : 0.45 * fall(near(poses[i].x, poses[i].z)), surface: k >= 2 ? 'wood' : Math.abs(r.d) > o.hw[r.idx % o.N] + 0.3 ? 'scrub' : 'dirt', drift: r.drift, level: DRIFT_LV.filter((c) => r.charge >= c).length, boost: r.boostT > 0, star: r.starT > 0, train: r.trainT > 0, air: r.air > 0 }; });
-  frameArg.hazards = []; for (const h of w.track.hazards) for (const p of w.track.hazardParts(h, w.time)) frameArg.hazards.push({ type: h.type, gain: fall(near(p.x, p.z) * 0.6), warn: p.warn, running: p.running });
+  frameArg.hazards = []; for (const h of w.track.hazards) for (const p of w.track.hazardParts(h, w.time)) frameArg.hazards.push({ type: h.type, look: h.look, gain: fall(near(p.x, p.z) * 0.6), warn: p.warn, running: p.running, on: p.on || p.falls || p.inA || (h.type === 'ball' && Math.abs(p.a) < 0.45) });
   sound.frame(frameArg);
 }
 

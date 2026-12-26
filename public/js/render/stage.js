@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, smooth, wrapAngle } from '../shared/track.js';
 import { Track } from '../shared/track.js';
-import { COUNT, DRIFT_LV, E, TOP } from '../shared/world.js';
+import { COUNT, DRIFT_LV, E, JAB_REST, SWING, TOP } from '../shared/world.js';
 import { ITEMS, LOCAL, ROLLERS } from '../shared/items.js';
 import { RIDERS, ARMS } from '../shared/riders.js';
 import { FX, LEVEL, Lens, rgb } from './fx.js';
@@ -27,8 +27,8 @@ export class Stage {
     this.maxRatio = Math.min(globalThis.devicePixelRatio || 1, this.low ? 1.5 : 2); this.minRatio = this.low ? 0.6 : 0.65; this.ratio = this.maxRatio; this.ceil = this.maxRatio;
     this.onLost = (e) => { e.preventDefault(); this.lost = true; }; this.onBack = () => { this.lost = false; this.resize(true); };
     canvas.addEventListener('webglcontextlost', this.onLost); canvas.addEventListener('webglcontextrestored', this.onBack);
-    this.scene = new THREE.Scene(); this.fx = new FX({ low: this.low }); this.scene.add(this.fx.group); this.comic = new Comic(); document.fonts?.load?.('400 90px Rye').then(() => this.comic.warm()); this.lens = this.low ? null : new Lens();
-    this.views = []; this.horses = []; this.time = 0; this.resize(true);
+    this.scene = new THREE.Scene(); this.fx = new FX({ low: this.low }); this.scene.add(this.fx.group); this.comic = new Comic(); setTimeout(() => this.comic.warm(), 300); this.lens = this.low ? null : new Lens();
+    this.views = []; this.cameos = []; this.horses = []; this.time = 0; this.resize(true);
   }
 
   // ---- Loading ----
@@ -43,13 +43,13 @@ export class Stage {
     this.fx.setTheme(env.theme || { dust: '#d9a066', dust2: '#8a5a34' }, env.sun, env.hemi);
     this.crates = T.boxes.map((b, i) => { const m = obj(props.createCrate()); m.group.position.set(b.x, b.y, b.z); S.add(m.group); return { m, b, k: 1, ph: i * 0.9 }; });
     this.barrels = T.barrels.map((c) => { const m = obj(props.createBarrel()); m.group.position.set(c.x, c.y, c.z); S.add(m.group); return { m, b: c, down: 0, v: new THREE.Vector3(), w: new THREE.Vector3(), k: 1 }; });
-    this.hazards = T.hazards.map((h) => ({ h, parts: T.hazardParts(h, 0).map((p) => { const m = obj(createPeril(p.type, p.look) || (p.type === 'cow' ? props.createCow() : p.type === 'cart' ? props.createCart() : p.type === 'bull' ? props.createBull() : p.type === 'ball' ? props.createBall() : p.type === 'vent' ? props.createVent() : p.type === 'log' ? props.createLog() : p.type === 'tree' ? props.createTree() : p.type === 'snowball' ? props.createSnowball() : p.type === 'shroom' ? props.createShroom() : props.createTrain(p.len))); S.add(m.group); if (p.type === 'train') this.clipTrain(m, h, p); return { m, p }; }) }));
+    this.hazards = T.hazards.map((h) => ({ h, parts: T.hazardParts(h, 0).map((p) => { const m = obj(createPeril(p.type, p.look) || (p.type === 'cow' ? props.createCow(p.i) : p.type === 'cart' ? props.createCart() : p.type === 'bull' ? props.createBull() : p.type === 'ball' ? props.createBall() : p.type === 'vent' ? props.createVent() : p.type === 'log' ? props.createLog() : p.type === 'tree' ? props.createTree() : p.type === 'snowball' ? props.createSnowball() : p.type === 'shroom' ? props.createShroom() : props.createTrain(p.len))); S.add(m.group); if (p.type === 'train') this.clipTrain(m, h, p); return { m, p }; }) }));
     this.ents = new Map(); this.setRiders(riders); this.setViews(this.views.length ? this.views.map((v) => v.spec) : [{ director: true, x: 0, y: 0, w: 1, h: 1 }]);
     this.fill ||= new THREE.PointLight('#ffd9b0', 0, 17, 1.6); this.fill.intensity = env.theme?.night ? 26 : 0; if (env.theme?.night) S.add(this.fill); else this.fill.removeFromParent(); // lantern glow so riders read at night
     this.fresh = true;
   }
   unload(keep) { // keep = leave the scenery standing
-    if (!this.track) return; for (const c of [...this.crates, ...this.barrels]) free(c.m); for (const z of this.hazards) for (const p of z.parts) free(p.m); for (const e of this.ents.values()) free(e.m); this.ents.clear();
+    if (!this.track) return; for (const c of [...this.crates, ...this.barrels]) free(c.m); for (const z of this.hazards) for (const p of z.parts) free(p.m); for (const e of this.ents.values()) free(e.m); this.ents.clear(); for (const c of this.cameos) free(c.m); this.cameos.length = 0;
     this.clearRiders(); if (keep) return; this.env.dispose?.(); this.env.group.removeFromParent(); this.track = null;
   }
   clearRiders() { for (const h of this.horses) { free(h.m); if (h.loco) free(h.loco); h.tag.material.map.dispose(); h.tag.material.dispose(); h.tag.removeFromParent(); } this.horses = []; }
@@ -100,14 +100,16 @@ export class Stage {
     const hill = -Math.atan(slopeF), tx = air ? clamp(-r.vy * 0.02, -0.3, 0.25) : hill, tz = air ? 0 : -Math.atan(bankR); if (air !== h.flying) { h.flying = air; h.ex = (h.px ?? tx) - tx; h.ez = (h.pz ?? tz) - tz; } { const k = Math.exp(-15 * dt); h.ex *= k; h.ez *= k; } h.px = tx + h.ex; h.pz = tz + h.ez; // take-off and landing ease from one tilt to the other
     g.position.set(p.x, p.y + Math.max(0, Math.abs(Math.sin(h.px - hill)) - Math.max(0, p.y - gy)), p.z); g.rotation.set(h.px, p.yaw, h.pz, 'YXZ'); // tilt with the hill, front or back feet touching first; the horse adds its own lean on top
     const st = h.state || (h.state = {}); Object.assign(st, { speed: r.speed, steer: r.steer, drift: r.drift, level: r.drift ? level : 0, boost, air: r.air, left: air ? world.airLeft(r) : 0, trick: r.trick, spinT: r.spinT, spinK: r.spinK, stumbT: r.stumbT || 0, starT: r.starT, trainT: r.trainT, roped: r.roped, lasso: r.lassoT > 0, down: r.down > 0, grab: r.grab, hopT: r.hopT, gatT: r.gatT, gatF: r.gatF, rideT: r.rideT, jabT: r.jabT, jabS: r.jabS, finished: r.finT > 0, place: r.place, time: this.time });
-    { const f = h.fling; if (f) { f.t += dt; const u = f.t / 0.55; if (u >= 1) { h.fling = null; g.scale.set(1, 1, 1); } else { const w = Math.sin(Math.min(1, u * 3.2) * Math.PI / 2) * (1 - smooth((u - 0.3) / 0.7)), sq = f.t < 0.09 ? 1 : 0; // squash on contact, then thrown over sideways and stretched along the flight
+    this.swing(h, r, p, st, world);
+    { const f = h.fling; st.hurt = f ? f.sg * Math.sin(Math.min(1, f.t / 0.06) * Math.PI / 2) * (1 - smooth((f.t - 0.25) / 0.3)) : 0; if (f) { f.t += dt; const u = f.t / 0.55; if (u >= 1) { h.fling = null; g.scale.set(1, 1, 1); } else { const w = Math.sin(Math.min(1, u * 3.2) * Math.PI / 2) * (1 - smooth((u - 0.3) / 0.7)), sq = f.t < 0.09 ? 1 : 0; // squash on contact, then thrown over sideways and stretched along the flight
       g.rotation.z += f.sg * 0.62 * f.k * w; g.position.y += 0.35 * w * f.k; g.scale.set(sq ? 0.72 : 1 + 0.26 * w, sq ? 1.2 : 1 - 0.12 * w, 1); if (f.t > 0.05 && f.t < 0.3) fx.fling(p.x, p.y, p.z, vx, vz, Math.cos(p.yaw) * f.sg, -Math.sin(p.yaw) * f.sg, f.c); } } }
     if (h.flat > 0) { h.flat -= dt; const u = h.flat, k = u > 0.35 ? 1 : Math.sin((u / 0.35) * 7.8) * 0.35 * (u / 0.35) + smooth(u / 0.35) * 0.5; g.scale.set(1 + 0.55 * k, 1 - 0.8 * k, 1 + 0.3 * k); if (h.flat <= 0) g.scale.set(1, 1, 1); } // run over: flat as a tortilla, then it pops back up
     st.far = this.far(p.x, p.z); h.m.animate(st, hold ? 0 : dt); const id = r.trail && r.item ? ITEMS[r.item].id : null; if (id !== h.trail) { h.trail = id; h.m.setTrailItem?.(id); }
     // Iron Horse swap.
     if (train && !h.loco) { h.loco = obj(props.createLoco(h.look)); this.scene.add(h.loco.group); fx.poof(p.x, p.y + 1, p.z, rgb('#e8e2d8'), 2); }
     if (h.loco) { h.loco.group.visible = train; if (train) { h.loco.group.position.copy(g.position); h.loco.group.rotation.copy(g.rotation); h.loco.group.scale.setScalar(1.45 + Math.sin(this.time * 26) * 0.025); for (let i = fx.n(dt * 80); i--;) { const e = Math.random() < 0.5 ? -1 : 1, X = -Math.cos(p.yaw), Z = Math.sin(p.yaw); fx.p(2, p.x + X * e * 1.9, p.y + 0.2, p.z + Z * e * 1.9, vx * 0.5 + X * e * 9, 2 + Math.random() * 6, vz * 0.5 + Z * e * 9, 0.35, 0.12, 1.7, LEVEL[2], 1, 1, -14); } h.loco.animate?.(st, dt); const f = Math.sin(p.yaw), c = Math.cos(p.yaw); for (let i = fx.n(1.6); i--;) fx.smoke(p.x + f * 1.4, p.y + 4.6, p.z + c * 1.4, vx * 0.8, vz * 0.8, i % 2); fx.boost(p.x - f * 1.5, p.y, p.z - c * 1.5, vx, vz, true); } }
-    g.visible = !train && !(r.invT > 0 && r.spinT <= 0 && !(r.starT > 0) && world.phase === 'race' && Math.floor(this.time * 14) % 6 === 0);
+    if (h.ghost) { if (r.invT <= 0) h.ghost = false; else if (this.near(p.x, p.z)) for (let i = fx.n(dt * 60); i--;) fx.p(3, p.x + (Math.random() - 0.5) * 1.4, p.y + 0.4 + Math.random() * 2, p.z + (Math.random() - 0.5) * 1.4, vx * 0.75, 0.6 + Math.random(), vz * 0.75, 0.4, 0.7, 0.2, GHOUL, 0.5, 1, 0); } // Ghost Ride: half here, trailing cold fire
+    g.visible = !train && !(r.invT > 0 && !h.ghost && r.spinT <= 0 && !(r.starT > 0) && world.phase === 'race' && Math.floor(this.time * 14) % 6 === 0);
     fx.shadow(p.x, gy, p.z, p.yaw, train ? 3.2 : 1.7, train ? 6 : 3.4, slopeF, bankR, clamp(1 - (p.y - gy) * 0.09, 0.45, 1));
 
     const fxX = Math.sin(p.yaw), fxZ = Math.cos(p.yaw), rx = -fxZ, rz = fxX, grounded = !air, near = this.near(p.x, p.z), wood = o.kind === 3;
@@ -132,18 +134,34 @@ export class Stage {
     if (r.spinT > 0 && !r.down && grounded && r.speed > 5) fx.slide(p.x, gy, p.z, vx, vz, Math.sin(this.time * 14), Math.cos(this.time * 14), 0, 0.6);
     const post = r.lassoT > 0 && r.lassoTo === -2, t = post ? this.post(h, r) : r.lassoT > 0 && r.lassoTo >= 0 && this.poses[r.lassoTo | 0]; if (h.post) h.post.visible = !!post; h.ropeT = t ? h.ropeT + dt : 0; const hd = h.m.hand?.y ? h.m.hand : tmp.set(p.x + rx * 0.35, p.y + 2.75, p.z + rz * 0.35); h.lasso = t ? [hd.x, hd.y, hd.z, t.x, t.y + 2.05, t.z] : r.down > 0 && h.m.hand?.y ? [p.x - fxX * 0.4, p.y + 1.75, p.z - fxZ * 0.4, h.m.hand.x, h.m.hand.y, h.m.hand.z] : null; if (r.down > 0) h.ropeT = 1;
   }
+  // Who a side attack is about to land on, and where they are from the saddle, so the weapon meets them and not the air beside them. Same pick as landKick in world.js.
+  swing(h, r, p, st, world) {
+    const t = st.aim || (st.aim = { on: false, x: 0, y: 0, z: 0 }), left = r.jabT - (JAB_REST - SWING); if (r.jabT <= 0) { h.armed = false; t.on = false; return; }
+    if (left > 0) { h.armed = true; let best = 5.4, k = -1; for (let i = 0; i < this.horses.length; i++) { const o = world.racers[i]; if (!o || o === r || o.finT || Math.abs(this.track.delta(r.s, o.s)) > 3.8 || Math.abs(o.y - r.y) > 2.4) continue; const side = (o.d - r.d) * r.jabS; if (side > 0.2 && side < best) { best = side; k = i; } } h.aimed = k; }
+    const q = h.aimed >= 0 ? this.poses[h.aimed] : null, o = this.horses[h.aimed]; if (left > -0.03) { t.on = !!q; if (q) { const bones = o.m.bones, e = o.m.mesh.skeleton.bones[bones.ribs].matrixWorld.elements, c = Math.cos(p.yaw), f = Math.sin(p.yaw), g = o.m.group.position, dx = q.x - p.x + e[12] - g.x, dz = q.z - p.z + e[14] - g.z; t.x = dx * c - dz * f; t.z = dx * f + dz * c; t.y = q.y - p.y + e[13] - g.y; } }
+    if (h.armed && left <= 0) { h.armed = false; this.discharge(h, r, p); }
+  }
+  discharge(h, r, p) { // the cannon goes off and the cactus sheds, hit or miss, on the beat it lands
+    const kind = ARMS[h.look]?.id; if (kind !== 'gun' && kind !== 'cactus') return; const fx = this.fx, vx = h.vx, vz = h.vz, sx = -Math.cos(p.yaw) * r.jabS, sz = Math.sin(p.yaw) * r.jabS, t = h.state.aim, L = t.on ? Math.max(1.2, Math.abs(t.x) - 0.7) : 2.4, mx = p.x + sx * L, mz = p.z + sz * L, y = p.y + 2.15;
+    if (kind === 'cactus') { for (let i = fx.n(16); i--;) fx.p(2, mx, y, mz, vx + sx * (2 + Math.random() * 10), Math.random() * 8 - 1, vz + sz * (2 + Math.random() * 10), 0.35, 0.06, 0.8, rgb('#fff6d8'), 1, 1, -8); return; }
+    fx.p(9, mx, y, mz, vx, 0, vz, 0.1, 1.7, 2.8, LEVEL[2], 1, 0.2, 0); for (let i = fx.n(18); i--;) { const w = 10 + Math.random() * 26, b = (Math.random() - 0.5) * 9; fx.p(2, mx, y, mz, vx + sx * w + sz * b, (Math.random() - 0.4) * 8, vz + sz * w - sx * b, 0.1 + Math.random() * 0.14, 0.09, 1.6, LEVEL[3], 1, 1, 0); }
+    for (let i = fx.n(6); i--;) fx.p(0, mx, y + 0.3, mz, vx * 0.9 - sx * 2 * Math.random(), 2 + Math.random() * 2, vz * 0.9 - sz * 2 * Math.random(), 0.5, 0.3, 1.2, rgb('#e8e2d8'), 0.6, 2, 0.5);
+    for (const v of this.views) if (v.s && v.spec.racer === r.i) v.s.shake = Math.max(v.s.shake, 0.35);
+  }
   // Nobody to rope? A hitching post stands just off the trail for as long as you are hanging on to it.
   post(h, r) {
     if (!h.post) { const g = h.post = new THREE.Group(), wood = new THREE.MeshLambertMaterial({ color: '#7a4a26' }), hot = new THREE.MeshLambertMaterial({ color: '#ffb81f', emissive: '#ff7a10', emissiveIntensity: 0.6 }); const a = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.55, 5.4, 7), wood), b = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.5, 7), hot), c = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.4, 0.4), wood); a.position.y = 1.7; b.position.y = 3.2; c.position.y = 3.9; g.add(a, b, c); this.scene.add(g); }
     const T = this.track, o = T.at(r.ancS, loc2), g = h.post; g.position.set(o.x - o.tz * r.ancD, T.surface(r.ancS, clamp(r.ancD, -o.hw, o.hw)), o.z + o.tx * r.ancD); g.rotation.y = Math.atan2(o.tx, o.tz); return tmp2.set(g.position.x, g.position.y + 0.9, g.position.z);
   }
   // The trail's own special: the same animals and rocks you meet as hazards, sent on purpose.
-  roller() {
-    const R = ROLLERS[LOCAL[this.track.def.id]] || ROLLERS.tumblers, g = new THREE.Group(), spin = new THREE.Group(); g.add(spin); let m, ball = 0;
-    if (R.look === 'bull') m = props.createBull(); else if (R.look === 'cow') m = props.createCow(); else if (R.look === 'cart') m = props.createCart(); else if (R.look === 'snowball') { m = props.createSnowball(); ball = 2.4; } else if (R.look === 'boulder') { m = createPeril('boulder', 'rock') || props.createSnowball(); ball = 1.9; } else if (R.look === 'flood') m = props.createWave(); else { m = props.createEntity(E.TUMBLE); }
-    m = obj(m); spin.add(m.group); if (ball) { m.group.scale.setScalar(ball); spin.position.y = ball; }
-    return { group: g, animate: (e, dt) => { if (ball) spin.rotation.x += (dt || 0) * 14; else if (R.look === 'bull' || R.look === 'cow') { spin.position.y = Math.abs(Math.sin((e?.t || 0) * 13)) * 0.5; spin.rotation.x = Math.sin((e?.t || 0) * 13) * 0.16; } m.animate?.(e, dt); }, dispose: () => m.dispose?.() };
+  roller(id) {
+    const L = (ROLLERS[LOCAL[this.track.def.id]] || ROLLERS.tumblers).look, g = new THREE.Group(), spin = new THREE.Group(), p = { walk: 0, size: 1, roll: 0 }; g.add(spin); let ball = 0;
+    const m = obj(L === 'bull' ? props.createBull() : L === 'cow' ? props.createCow(id) : L === 'cart' ? props.createCart() : L === 'flood' ? props.createWave() : (ball = L === 'snowball' ? 2.5 : L === 'boulder' ? 2.2 : 1.6, L === 'snowball' ? props.createSnowball() : L === 'boulder' ? createPeril('boulder', 'idol') : props.createThicket()));
+    spin.add(m.group); if (ball) { m.group.scale.setScalar(ball); spin.position.y = ball; if (L === 'snowball') m.group.position.y = -ball * 0.92; }
+    return { group: g, animate: (e, dt) => { const t = e?.t || 0; if (ball) { spin.rotation.x += (dt || 0) * 38 / ball * 0.6; if (L === 'tumble') spin.position.y = ball + Math.abs(Math.sin(t * 6 + id)) * 0.9; } else if (L === 'bull' || L === 'cow') { p.walk = t * 1.25 + id; spin.position.y = Math.abs(Math.sin(p.walk * 14)) * 0.3; spin.rotation.x = Math.sin(p.walk * 14) * 0.1; m.animate?.(p, dt); } else m.animate?.(p, dt); }, dispose: () => m.dispose?.() };
   }
+  // A thing that turns up for a moment and goes: the worm that answers the call, the mushroom under your hooves.
+  cameo(m, x, y, z, yaw, life, move) { m = obj(m); m.group.position.set(x, y, z); m.group.rotation.y = yaw; this.scene.add(m.group); this.cameos.push({ m, t: 0, life, move }); }
   // 0 = close enough to see every fold of the cape, 1 = in the distance, 2 = behind every camera, so not worth moving at all.
   far(x, z) {
     if (this.fresh || this.views.some((v) => v.spec.director)) return 0; let k = 2; const many = this.views.length > 2 ? 22 : 38;
@@ -166,8 +184,9 @@ export class Stage {
       else { g.position.set(p.x, p.y, p.z); g.rotation.y = q.yaw = q.yaw === undefined ? p.yaw : dampA(q.yaw, p.yaw, 6, dt); g.visible = (p.scale ?? 1) > 0.05; g.scale.setScalar(Math.max(0.05, p.scale ?? 1)); if (g.visible) fx.shadow(p.x, p.y, p.z, p.yaw, 1.7, 3, 0, 0, p.scale ?? 1); }
       if (q.fly > 0) { q.fly -= dt; const u = 1.5 - q.fly, sx = -Math.cos(p.yaw + Math.PI) * q.fs, sz = Math.sin(p.yaw + Math.PI) * q.fs; if (q.burst || q.fly < 0.25) g.visible = false; else { g.position.x += sx * 20 * u; g.position.z += sz * 20 * u; g.position.y += 15 * u - 13 * u * u; g.rotation.z = q.fs * u * 7; } q.flew = 1; } else if (q.flew) { q.flew = 0; g.visible = true; g.rotation.z = 0; }
       q.m.animate?.(p, dt); }); }
+    for (let i = this.cameos.length; i--;) { const c = this.cameos[i]; c.t += dt; if (c.t >= c.life) { free(c.m); this.cameos.splice(i, 1); } else c.move(c.m, c.t / c.life, dt); }
     const live = new Set();
-    for (const e of world.ents) { live.add(e.id); let v = this.ents.get(e.id); if (!v || v.type !== e.type) { if (v) free(v.m); v = { type: e.type, m: obj(e.type === E.ROLL ? this.roller() : props.createEntity(e.type)), a: 0, x: 0, z: 0 }; this.scene.add(v.m.group); this.ents.set(e.id, v); }
+    for (const e of world.ents) { live.add(e.id); let v = this.ents.get(e.id); if (!v || v.type !== e.type) { if (v) free(v.m); v = { type: e.type, m: obj(e.type === E.ROLL ? this.roller(e.id) : props.createEntity(e.type)), a: 0, x: 0, z: 0 }; this.scene.add(v.m.group); this.ents.set(e.id, v); }
       const p = T.place(e.s, e.d), g = v.m.group, ty = p.y + e.h; if (!v.a) { v.x = p.x; v.z = p.z; } const mx = p.x - v.x, mz = p.z - v.z, my = v.a ? ty - v.y : 0, vx = mx / Math.max(dt, 0.004), vz = mz / Math.max(dt, 0.004); v.a++; v.y = ty; v.x = p.x; v.z = p.z; g.position.set(p.x, ty, p.z); g.rotation.y = e.vs || e.vd ? p.yaw - Math.atan2(e.vd, e.vs < -1 ? e.vs : Math.max(1, e.vs)) : p.yaw; v.m.animate?.(e, dt); fx.shadow(p.x, p.y, p.z, p.yaw, e.type === E.DEVIL ? 4 : 1.5, e.type === E.DEVIL ? 4 : 1.5, 0, 0, 1); if (!this.near(p.x, p.z)) continue;
       if (e.type === E.ROLL) { const wet = ROLLERS[LOCAL[T.def.id]]?.look === 'flood'; for (let k = fx.n(dt * (wet ? 150 : 60)); k--;) { const w = (Math.random() - 0.5) * (wet ? 13 : 3); fx.p(k % 3 ? 0 : 1, p.x + Math.cos(p.yaw) * w, p.y + 0.3 + (wet ? Math.random() * 3 : 0), p.z - Math.sin(p.yaw) * w, vx * 0.6 + (Math.random() - 0.5) * 6, 2 + Math.random() * 6, vz * 0.6 + (Math.random() - 0.5) * 6, 0.8, k % 3 ? 0.7 : 0.25, k % 3 ? 2.6 : 0, wet ? FOAM : fx.dust, 0.8, 1.5, k % 3 ? 0 : -16); } this.thump(p.x, p.z, 0.12); }
       else if (e.type === E.BOLT) { if (dt > 0) { fx.p(4, p.x, p.y + 0.25, p.z, 0, 0, 0, 0.16, 5 - e.t * 2.4, 3.4 - e.t * 1.6, e.h ? LEVEL[2] : LEVEL[1], 1, 0.1, 0); if (Math.random() < 0.6) fx.p(2, p.x + (Math.random() - 0.5) * 5, p.y + 9, p.z + (Math.random() - 0.5) * 5, 0, -40, 0, 0.2, 0.1, 3, LEVEL[1], 1, 0.1, 0); } }
@@ -191,14 +210,15 @@ export class Stage {
     this.scrawl(x, y, z, h, c, k, sg);
     if (h) h.fling = { t: 0, sg, k: k * 1.25, c }; if (k > 0.7) for (const i of new Set([a, b])) if (this.horses[i]) this.horses[i].hold = 0.1; // both of them freeze on contact, weapon still out, so you see who hit whom
     for (const v of this.views) { const s = v.s; if (!s) continue; const me = v.spec.racer, inIt = me === a || me === b, d = Math.hypot(v.cam.position.x - x, v.cam.position.z - z); if (!inIt && d > 42) continue; const w = inIt ? k : k * 0.5 * (1 - d / 60);
-      if (inIt) { s.punch = k * 0.6; s.shake = Math.max(s.shake, (me === b ? 0.6 : 0.3) * k); // felt through the camera. Nothing is drawn over the riders
+      if (inIt) { if (me === a && a !== b) s.wide = Math.max(s.wide || 0, k); else s.punch = k * 0.5; // your own hit: the lens opens so you see them go. Taking one: it lurches in
+        s.shake = Math.max(s.shake, (me === b ? 0.6 : 0.22) * k); // felt through the camera. Nothing is drawn over the riders
         s.knock = (me === b ? 0.2 : -0.09) * k * sg; } else s.shake = Math.max(s.shake, 0.12 * w); }
   }
 
   // One small splat of paint where the blow lands, gone in a blink, and cracks underfoot for a big one. The swing and the fall are the show.
   scrawl(x, y, z, h, c, k, sg) {
     if (!this.near(x, z)) return; const m = this.comic, vx = (h?.vx || 0) * 1.75, vz = (h?.vz || 0) * 1.75, l = Math.hypot(vx, vz) || 1, sx = (-vz / l) * sg, sz = (vx / l) * sg, r = Math.random, o = { vx, vz, c };
-    m.add(C.SPLAT, x + sx * 1.2, y + 1.9, z + sz * 1.2, { ...o, size: 1.15 * Math.min(1.2, k), life: 0.2, tilt: r() * 6 }); if (k > 1.2) m.add(C.CRACKS, x, y, z, { ...o, vx: 0, vz: 0, size: 4.5, life: 0.8, flat: 1, tilt: r() * 6 });
+    m.add(C.SPLAT, x + sx * 1.2, y + 2, z + sz * 1.2, { ...o, size: 0.95 * Math.min(1.2, k), life: 0.2, tilt: r() * 6 }); if (k > 1.2) m.add(C.CRACKS, x, y, z, { ...o, vx: 0, vz: 0, size: 4.5, life: 0.8, flat: 1, tilt: r() * 6 });
   }
 
   event(e, world, poses) {
@@ -210,28 +230,30 @@ export class Stage {
       case 'hop': fx.poof(x, y - 0.3, z, fx.dust, 0.35); break;
       case 'reel': mine((s) => { s.kick = Math.max(s.kick, 0.18 + e.p * 0.045); s.shake = Math.max(s.shake, 0.1); s.dip = 0.12; }); if (h?.m.hand?.y) fx.p(7, h.m.hand.x, h.m.hand.y, h.m.hand.z, vx, 0, vz, 0.14, 0.8, 1.8 + e.p * 0.12, LEVEL[e.p > 6 ? 3 : 2], 1, 0.2, 0); break;
       case 'jump': if (e.k === 'log') { const a = p?.yaw || 0; fx.spray(x, y, z, vx, vz, -Math.cos(a), Math.sin(a), FOAM); } else fx.land(x, y, z, vx, vz, 0.45); break;
-      case 'rip': { const c = rgb(RIDERS[h?.look ?? 0].color), big = e.k !== 'ramp'; fx.boostPop(x, y, z, vx, vz, big ? LEVEL[3] : LEVEL[2]); fx.land(x, y, z, vx * 0.6, vz * 0.6, 0.9); mine((s) => { s.rip = big ? 1 : 0.7; s.kick = Math.max(s.kick, big ? 1.1 : 0.8); s.shake = Math.max(s.shake, big ? 0.55 : 0.32); s.tear = Math.max(s.tear || 0, big ? 0.4 : 0.22); s.tint.setRGB(...c).lerp(WHITE, 0.4); });
-        this.comic.add(C.RAYS, x, y + 1.2, z, { vx: vx * 0.6, vz: vz * 0.6, size: 5, life: 0.28, c }); if (big) this.comic.add(C.RIP, x - (vz / (r2len(vx, vz))) * 3, y + 3.2, z + (vx / (r2len(vx, vz))) * 3, { vx: vx * 1.7, vz: vz * 1.7, size: 2.7, life: 0.6, c, tilt: -0.15 }); break; }
-      case 'stomp': { const c = rgb(RIDERS[h?.look ?? 0].color); this.comic.add(C.BOOM, x, y + 3.8, z, { vx: vx * 1.7, vz: vz * 1.7, size: 3, life: 0.7, c }); fx.boostPop(x, y, z, vx * 0.5, vz * 0.5, LEVEL[3]); quake(24, 0.5, x, z); break; }
+      case 'rip': { const c = rgb(RIDERS[h?.look ?? 0].color), big = e.k !== 'ramp'; fx.boostPop(x, y, z, vx, vz, big ? LEVEL[3] : LEVEL[2]); fx.land(x, y, z, vx * 0.6, vz * 0.6, 0.9); mine((s) => { s.rip = big ? 1 : 0.7; s.kick = Math.max(s.kick, big ? 1.1 : 0.8); s.shake = Math.max(s.shake, big ? 0.55 : 0.32); s.tint.setRGB(...c).lerp(WHITE, 0.4); });
+        break; }
+      case 'stomp': { const c = rgb(RIDERS[h?.look ?? 0].color); if (this.near(x, z)) this.comic.add(C.TORN, x, y, z, { size: 4.2, life: 0.55, flat: 1, tilt: Math.random() * 6, c }); fx.boostPop(x, y, z, vx * 0.5, vz * 0.5, LEVEL[3]); quake(24, 0.5, x, z); break; }
       case 'land': { const k = clamp((e.v || 18) / 26, 0.5, 1.8); fx.land(x, y, z, vx, vz, k); if (k > 0.8 && this.near(x, z)) this.comic.add(C.CRACKS, x, y, z, { size: 5.5 * k, life: 1, flat: 1, tilt: Math.random() * 6, c: rgb(RIDERS[h?.look ?? 0].color) }); mine((s) => { s.dip = -0.9 - k * 0.45; s.dipV = -k * 5; s.shake = Math.max(s.shake, 0.28 + k * 0.3); s.punch = Math.max(s.punch || 0, k * 0.3); s.rip = 0; }); break; }
       case 'trick': h?.m.stunt(e.k, e.t); // falls through
       case 'clear': fx.clean(x, y + 0.4, z, vx * 0.8, vz * 0.8); break;
       case 'bump': fx.impact(x, y, z, vx, vz, clamp((e.v || 8) / 18, 0.4, 1.2)); mine((s) => { s.shake = Math.max(s.shake, clamp((e.v || 8) / 45, 0.12, 0.5)); }); break;
       case 'clash': { const q = poses[e.j]; if (q) fx.impact((x + q.x) / 2, y + 0.4, (z + q.z) / 2, vx, vz, clamp((e.v || 4) / 12, 0.35, 0.9)); mine((s) => { s.shake = Math.max(s.shake, 0.14); }); break; }
       case 'box': { const b = this.track.boxes[e.b]; if (b) fx.shatter(b.x, b.y, b.z, vx, vz); break; }
-      case 'hit': quake(30, 0.5, x, z); if (e.k === 'ram' && this.horses[e.i]) this.horses[e.i].flat = 0.6; mine((s) => { s.hit = 0.25; s.shake = Math.max(s.shake, 0.45); }); if (e.k !== 'slam' && e.k !== 'kick') this.strike(poses, e.by >= 0 && poses[e.by] && e.k === 'ram' ? e.by : e.i, e.i, { sg: Math.random() < 0.5 ? -1 : 1, k: e.k === 'ram' ? 1.5 : 1, by: e.by >= 0 ? e.by : e.i }); fx.impact(x, y + 0.5, z, vx, vz, 0.7); fx.land(x, y, z, vx * 0.5, vz * 0.5, 0.35); for (let i = 5; i--;) fx.p(6, x, y + 2.2, z, vx * 0.4 + Math.cos(i * 1.25) * 4, 3, vz * 0.4 + Math.sin(i * 1.25) * 4, 0.9, 1.1, 0.3, LEVEL[3], 1, 1.5, -3); break;
+      case 'hit': quake(30, 0.5, x, z); if (e.k === 'ram' && this.horses[e.i]) this.horses[e.i].flat = 0.6; mine((s) => { s.hit = 0.25; s.shake = Math.max(s.shake, 0.45); }); if (e.k !== 'slam' && e.k !== 'kick') this.strike(poses, e.by >= 0 && poses[e.by] && e.k === 'ram' ? e.by : e.i, e.i, { sg: Math.random() < 0.5 ? -1 : 1, k: e.k === 'ram' ? 1.5 : 1, by: e.by >= 0 ? e.by : e.i }); fx.impact(x, y + 0.5, z, vx, vz, 0.7); fx.land(x, y, z, vx * 0.5, vz * 0.5, 0.35); break;
       case 'block': fx.impact(x, y, z, vx, vz, 1.3); break;
-      case 'boom': { const k = e.big ? 1.6 : 1; fx.explode(e.x, e.y, e.z, k, this.lite); if (this.near(e.x, e.z)) { this.comic.add(C.BOOM, e.x, e.y + 4.5 * k, e.z, { vy: 3, size: 4.4 * k, life: 0.8, c: LEVEL[2], late: 0.06 }); this.comic.add(C.CRACKS, e.x, e.y, e.z, { size: 11 * k, life: 1.3, flat: 1, c: LEVEL[3] }); } quake(75 * k, e.big ? 1.7 : 1.2); for (const v of this.views) if (v.s) { const d = Math.hypot(v.cam.position.x - e.x, v.cam.position.z - e.z), n = 1 - d / (34 * k); if (n > 0) v.s.punch = Math.max(v.s.punch || 0, 0.7 * n); } break; }
+      case 'boom': { const k = e.big ? 1.6 : 1; fx.explode(e.x, e.y, e.z, k, this.lite); if (this.near(e.x, e.z)) { this.comic.add(C.CRACKS, e.x, e.y, e.z, { size: 8 * k, life: 1, flat: 1, c: LEVEL[3] }); } quake(75 * k, e.big ? 1.7 : 1.2); for (const v of this.views) if (v.s) { const d = Math.hypot(v.cam.position.x - e.x, v.cam.position.z - e.z), n = 1 - d / (34 * k); if (n > 0) v.s.punch = Math.max(v.s.punch || 0, 0.7 * n); } break; }
       case 'gat': { const f = e.face < 0 ? -1 : 1, dx = Math.sin(p?.yaw || 0) * f, dz = Math.cos(p?.yaw || 0) * f, hd = h?.m.hand; if (!this.near(x, z)) break; fx.gat((hd?.y ? hd.x : x) + dx * 1.6, hd?.y ? hd.y + 0.18 : y + 2, (hd?.y ? hd.z : z) + dz * 1.6, dx, dz, vx, vz, this.lite, f < 0 ? 0.55 : 1); mine((s) => { s.shake = Math.max(s.shake, 0.14); }); break; }
       case 'cancel': { const q = poses[e.j], o = this.horses[e.j]; if (!p || !q) break; fx.clang((x + q.x) / 2, Math.max(y, q.y) + 1.7, (z + q.z) / 2, vx, vz, -Math.cos(p.yaw) * e.sg, Math.sin(p.yaw) * e.sg);
         for (const [k, sg] of [[h, -e.sg], [o, e.sg]]) if (k) { k.fling = { t: 0, sg, k: 0.5, c: LEVEL[3] }; k.hold = 0.06; } for (const v of this.views) if (v.s && (v.spec.racer === e.i || v.spec.racer === e.j)) { v.s.shake = Math.max(v.s.shake, 0.55); v.s.punch = Math.max(v.s.punch || 0, 0.5); } break; }
-      case 'zap': { for (let k = 0, x0 = e.x, z0 = e.z; k < 9; k++) { const c = LEVEL[k % 2 ? 1 : 3]; fx.p(2, x0, e.y + 2 + k * 4, z0, (Math.random() - 0.5) * 14, 60, (Math.random() - 0.5) * 14, 0.28, 0.7, 7, c, 1, 0.1, 0); } fx.explode(e.x, e.y, e.z, 0.7, true); quake(80, 1.1); if (this.near(e.x, e.z)) { this.comic.add(C.BOLT, e.x, e.y + 5, e.z, { size: 9, life: 0.4, c: LEVEL[1] }); this.comic.add(C.CRACKS, e.x, e.y, e.z, { size: 9, life: 1.2, flat: 1, c: LEVEL[3] }); this.comic.add(C.CRACK, e.x, e.y + 4, e.z, { size: 3.6, life: 0.7, c: LEVEL[1], late: 0.08 }); } for (const v of this.views) if (v.s && Math.hypot(v.cam.position.x - e.x, v.cam.position.z - e.z) < 50) v.s.tear = 0.8; break; }
+      case 'zap': { for (let k = 0, x0 = e.x, z0 = e.z; k < 9; k++) { const c = LEVEL[k % 2 ? 1 : 3]; fx.p(2, x0, e.y + 2 + k * 4, z0, (Math.random() - 0.5) * 14, 60, (Math.random() - 0.5) * 14, 0.28, 0.7, 7, c, 1, 0.1, 0); } fx.explode(e.x, e.y, e.z, 0.7, true); quake(80, 1.1); if (this.near(e.x, e.z)) { this.comic.add(C.BOLT, e.x, e.y + 5, e.z, { size: 9, life: 0.3, c: LEVEL[1] }); this.comic.add(C.CRACKS, e.x, e.y, e.z, { size: 6.5, life: 1, flat: 1, c: LEVEL[3] }); } break; }
       case 'poof': fx.poof(e.x, e.y, e.z); break;
       case 'stumble': fx.land(x, y, z, vx, vz, 0.8); for (let i = fx.n(12); i--;) fx.p(1, x, y + 0.4, z, vx * 0.6 + (Math.random() - 0.5) * 9, 3 + Math.random() * 5, vz * 0.6 + (Math.random() - 0.5) * 9, 0.9, 0.22, 0, rgb('#8a5a2c'), 1, 0.4, -20); if (e.by >= 0 && e.k !== 'kick') this.strike(poses, e.i, e.i, { sg: Math.random() < 0.5 ? -1 : 1, k: e.k === 'blast' ? 1.15 : 0.75, by: e.by }); mine((s) => { s.shake = Math.max(s.shake, 0.55); s.dip = -0.7; }); break;
       case 'barrel': { const b = this.barrels[e.c]; if (!b) break; { fx.impact(b.b.x, b.b.y, b.b.z, vx, vz, 1); if (b.down <= 0) { b.down = 3.2; const a = Math.random() - 0.5; b.v.set(vx * 0.75 - vz * a * 0.4, 8 + Math.random() * 3, vz * 0.75 + vx * a * 0.4); b.w.set(9 + Math.random() * 6, 0, (Math.random() - 0.5) * 14); } } break; }
       case 'use': { const id = ITEMS[e.item]?.id; if (id === 'sixshooter' || id === 'shotgun') h?.m.act(id, e.face || 1); else if (THROWN.has(id)) { const f = e.face < 0 || id === 'snake' ? -1 : 1, dx = Math.sin(p?.yaw || 0) * f, dz = Math.cos(p?.yaw || 0) * f; h?.m.act('toss', f); // a puff and a few lines the way it went
           for (let i = fx.n(16); i--;) fx.p(2, x + dx * 2, y + 1.6 + Math.random(), z + dz * 2, vx + dx * (10 + Math.random() * 20), Math.random() * 3, vz + dz * (10 + Math.random() * 20), 0.2, 0.1, 2.2, LEVEL[3], 0.9, 1, 0); for (let i = fx.n(id === 'rocket' ? 26 : 9); i--;) fx.p(0, x + dx * 2, y + 1.5, z + dz * 2, vx * 0.85 - (id === 'rocket' ? dx * 9 * Math.random() : 0) + (Math.random() - 0.5) * 5, 1 + Math.random() * 2, vz * 0.85 - (id === 'rocket' ? dz * 9 * Math.random() : 0) + (Math.random() - 0.5) * 5, 0.7, 0.5, 2.2, rgb('#e8e2d8'), 0.6, 2, 0.5);
           if (id === 'rocket') { fx.p(9, x + dx * 2.4, y + 1.6, z + dz * 2.4, vx, 0, vz, 0.12, 2, 3.4, LEVEL[2], 1, 0.2, 0); mine((s) => { s.shake = Math.max(s.shake, 0.3); }); } break; }
+        if (id === 'thumper' || id === 'bouncer') { const yaw = p?.yaw || 0; if (this.near(x, z)) { if (id === 'bouncer') { const s = props.createShroom(); s.boing(); this.cameo(s, x, h.ground, z, yaw, 0.9, (m, u, d) => { m.group.scale.setScalar(Math.max(0.01, Math.min(1, u * 9) * (1 - smooth((u - 0.7) / 0.3)) * 1.25)); m.animate(null, d); }); } else { const q = { span: 7, side: h.look % 2 ? 1 : -1, k: 0, inA: true }; this.cameo(createPeril('worm', ''), x + Math.sin(yaw) * 26, h.ground, z + Math.cos(yaw) * 26, yaw, 1.5, (m, u, d) => { q.k = Math.min(0.999, 0.12 + u * 0.88); m.animate(q, d); }); } } fx.land(x, y, z, vx * 0.3, vz * 0.3, 1.3); break; }
+        if (id === 'phantom') h.ghost = true;
         if (id === 'gatling') break; if (id === 'saddle') { fx.boostPop(x, y, z, vx, vz, LEVEL[2]); mine((s) => { s.punch = 0.6; s.shake = Math.max(s.shake, 0.5); }); break; }
         if (id === 'sixshooter' || id === 'shotgun') { const f = e.face || 1, big = id === 'shotgun', dx = Math.sin(p?.yaw || 0) * f, dz = Math.cos(p?.yaw || 0) * f, mx = x + dx * 2.2, mz = z + dz * 2.2;
         fx.p(7, mx, y + 2, mz, vx, 0, vz, 0.12, big ? 5 : 2.6, 1, LEVEL[3], 1, 0.2, 0); fx.p(3, mx, y + 2, mz, vx + dx * 9, 0.5, vz + dz * 9, 0.22, 0.8, big ? 3.4 : 1.8, LEVEL[2], 1, 2, 0); for (let i = fx.n(big ? 60 : 18); i--;) { const a = (Math.random() - 0.5) * (big ? 0.75 : 0.25), ca = Math.cos(a), sa = Math.sin(a), w = 14 + Math.random() * (big ? 46 : 30); fx.p(2, mx, y + 2, mz, vx + (dx * ca - dz * sa) * w, (Math.random() - 0.4) * 7, vz + (dz * ca + dx * sa) * w, 0.12 + Math.random() * 0.2, 0.11, 2.4, LEVEL[3], 1, 1, 0); } for (let i = fx.n(big ? 14 : 5); i--;) fx.p(0, mx, y + 2, mz, vx * 0.8 + dx * 6 * Math.random(), 1 + Math.random(), vz * 0.8 + dz * 6 * Math.random(), 0.8, 0.5, big ? 3 : 1.6, rgb('#e8e2d8'), 0.6, 2, 0.5);
@@ -239,13 +261,9 @@ export class Stage {
         if (ITEMS[e.item]?.id === 'star') fx.boostPop(x, y, z, vx, vz, LEVEL[3]); else if (e.item) fx.poof(x, y + 0.5, z, fx.dust, 0.5); break;
       case 'buck': fx.land(x, y, z, 0, 0, 0.7); break;
       case 'kick': fx.boostPop(x, y, z, vx, vz, LEVEL[2]); mine((s) => { s.kick = Math.max(s.kick, 0.8); }); break;
-      case 'jab': { const kind = ARMS[h?.look]?.id, yaw = p?.yaw || 0, sx = -Math.cos(yaw) * e.sg, sz = Math.sin(yaw) * e.sg; if (kind !== 'gun' && kind !== 'cactus') break; // the gun goes off and the cactus sheds, hit or miss
-        const mx = x + sx * 2.6, mz = z + sz * 2.6; if (kind === 'cactus') { for (let i = fx.n(14); i--;) fx.p(2, mx, y + 2, mz, vx + sx * (8 + Math.random() * 16), Math.random() * 7 - 1, vz + sz * (8 + Math.random() * 16), 0.35, 0.07, 1, rgb('#fff6d8'), 1, 1, -8); break; }
-        fx.p(7, mx, y + 2.1, mz, vx, 0, vz, 0.14, 5, 1, LEVEL[3], 1, 0.2, 0); fx.p(3, mx, y + 2.1, mz, vx + sx * 8, 0.5, vz + sz * 8, 0.24, 0.8, 3.4, LEVEL[2], 1, 2, 0); for (let i = fx.n(40); i--;) { const w = 14 + Math.random() * 40, a = (Math.random() - 0.5) * 9; fx.p(2, mx, y + 2.1, mz, vx + sx * w + sz * a, (Math.random() - 0.4) * 8, vz + sz * w - sx * a, 0.12 + Math.random() * 0.2, 0.11, 2.4, LEVEL[3], 1, 1, 0); } for (let i = fx.n(10); i--;) fx.p(0, mx, y + 2.1, mz, vx * 0.85 + sx * 6 * Math.random(), 1 + Math.random(), vz * 0.85 + sz * 6 * Math.random(), 0.8, 0.5, 2.6, rgb('#e8e2d8'), 0.6, 2, 0.5);
-        mine((s) => { s.shake = Math.max(s.shake, 0.4); }); break; }
       case 'parry': { // steel on stone: sparks, a ring, and the thing goes flying
         const sx = -Math.cos(p?.yaw || 0) * e.sg, sz = Math.sin(p?.yaw || 0) * e.sg, fx1 = x + Math.sin(p?.yaw || 0) * 2.4 + sx, fz1 = z + Math.cos(p?.yaw || 0) * 2.4 + sz, q = e.n >= 0 ? this.hazards.flatMap((z) => z.parts)[e.n] : null;
-        fx.boostPop(x, y, z, vx, vz, rgb('#fff3c0')); fx.impact(fx1, y + 0.6, fz1, vx, vz, 1.3); fx.p(7, fx1, y + 2, fz1, vx, 0, vz, 0.2, 7, 2, rgb('#fff3c0'), 1, 0.2, 0);
+        fx.impact(fx1, y + 0.6, fz1, vx, vz, 0.8);
         for (let i = fx.n(34); i--;) { const a = Math.random() * 6.28, v = 8 + Math.random() * 22; fx.p(2, fx1, y + 2, fz1, vx * 0.6 + Math.cos(a) * v, 2 + Math.random() * 12, vz * 0.6 + Math.sin(a) * v, 0.25 + Math.random() * 0.3, 0.12, 2.4, LEVEL[3], 1, 0.8, -14); }
         if (q) { q.fly = 1.5; q.fs = e.sg; const soft = q.p?.type === 'snowball', hard = q.p?.type === 'boulder'; if (soft || hard) { q.burst = 1; for (let i = fx.n(30); i--;) fx.p(1, fx1, y + 1 + Math.random() * 2, fz1, vx * 0.5 + (Math.random() - 0.5) * 24, 3 + Math.random() * 11, vz * 0.5 + (Math.random() - 0.5) * 24, 1, 0.3 + Math.random() * 0.4, 0, soft ? rgb('#f4fbff') : fx.clod, 1, 0.3, -22); } else q.burst = 0; }
         quake(40, 0.4, x, z); mine((s) => { s.kick = 1; s.punch = 0.6; s.shake = Math.max(s.shake, 0.5); }); break; }
@@ -263,7 +281,7 @@ export class Stage {
   // ---- Cameras ----
   camera(v, world, poses, dt) {
     const s = v.s || (v.s = { yaw: 0, y: 0, dist: 6, swing: 0, look: 0, fov: 62, kick: 0, shake: 0, dip: 0, dipV: 0, hit: 0, roll: 0, pitch: 0, lines: 0, orbit: 0, bob: 0, blur: 0, init: true, tint: new THREE.Color('#fff'), cut: -1, cutT: 0, pos: new THREE.Vector3(), at: new THREE.Vector3() });
-    s.tear = Math.max(0, (s.tear || 0) - dt * 2.3); s.rip = Math.max(0, (s.rip || 0) - dt * 1.1); s.punch = Math.max(0, (s.punch || 0) - dt * 3.2); s.knock = (s.knock || 0) * Math.exp(-7 * dt); s.duo = Math.max(0, (s.duo || 0) - dt / 0.075); if (s.imp) s.imp.t += dt;
+    s.wide = Math.max(0, (s.wide || 0) - dt * 2.4); s.rip = Math.max(0, (s.rip || 0) - dt * 1.1); s.punch = Math.max(0, (s.punch || 0) - dt * 3.2); s.knock = (s.knock || 0) * Math.exp(-7 * dt);
     s.kick = Math.max(0, s.kick - dt * 1.1); s.shake *= Math.exp(-5.5 * dt); s.hit = Math.max(0, s.hit - dt * 1.4); s.dipV += (-s.dip * 170 - s.dipV * 17) * dt; s.dip += s.dipV * dt;
     const i = v.spec.racer, r = i !== undefined ? world.racers[i] : null, cam = v.cam; let pos = s.pos, at = s.at, fov = 62, roll = 0;
     if (!r) fov = this.director(v, s, world, poses, dt); else {
@@ -274,7 +292,7 @@ export class Stage {
       } else { s.orbit = 0; if (world.phase === 'count') fov = this.intro(s, world.count, r, p, fov); }
     }
     const a = s.shake, t = this.time; cam.position.copy(pos); if (a > 0.004) { cam.position.x += Math.sin(t * 71) * a * 0.3; cam.position.y += Math.sin(t * 83 + 1) * a * 0.34; cam.position.z += Math.sin(t * 67 + 2) * a * 0.3; }
-    cam.up.set(0, 1, 0); cam.lookAt(at); fov -= 13 * s.punch * s.punch; cam.rotateZ(roll + s.knock + Math.sin(t * 59) * a * 0.03);
+    cam.up.set(0, 1, 0); cam.lookAt(at); fov += 9 * s.wide * (2 - s.wide) - 13 * s.punch * s.punch; cam.rotateZ(roll + s.knock + Math.sin(t * 59) * a * 0.03);
     const asp = cam.aspect, H = 59 * (Math.PI / 180); const need = (2 * Math.atan(Math.tan(H / 2) / asp) * 180) / Math.PI; cam.fov = Math.min(96, Math.max(fov, Math.min(need, 80) + (fov - 62) * 0.7)); cam.updateProjectionMatrix(); s.init = false;
   }
   chase(s, r, p, h, dt) {
@@ -337,11 +355,10 @@ export class Stage {
       R.setViewport(x, y, w, h); R.setScissor(x, y, w, h);
       for (let i = 0; i < this.horses.length; i++) { const hz = this.horses[i], p = this.poses?.[i]; if (!p) continue; const d = Math.hypot(p.x - v.cam.position.x, p.z - v.cam.position.z), t = hz.tag; t.visible = i !== q.racer && d < 75 && d > 6.5 && !(this.world.phase === 'count' && this.world.count > COUNT - PRE); if (t.visible) { t.position.set(p.x, p.y + 3.7 + d * 0.012, p.z); const S = 0.26 + d * 0.021; t.scale.set(S * t.userData.aspect, S, 1); t.material.opacity = clamp((75 - d) / 20, 0, 1) * clamp((d - 6.5) / 2, 0, 1) * 0.92; } }
       // Anyone riding right between the lens and your horse goes see-through in your view only.
-      const me = q.racer !== undefined ? this.poses?.[q.racer] : null; if (me) { const cx = v.cam.position.x, cz = v.cam.position.z, dx = me.x - cx, dz = me.z - cz, L = Math.hypot(dx, dz) || 1; for (let i = 0; i < this.horses.length; i++) { const p = this.poses[i]; if (!p) continue; let o = 1; if (i !== q.racer) { const ax = p.x - cx, az = p.z - cz, al = (ax * dx + az * dz) / L, sd = Math.abs(ax * dz - az * dx) / L; if (al > -2.5 && al < L - 0.9) o = Math.max(0.14, smooth((sd - 0.9) / 0.9)); } this.horses[i].m.material.opacity = o; this.horses[i].m.material.depthWrite = o > 0.9; } } else for (const z of this.horses) { z.m.material.opacity = 1; z.m.material.depthWrite = true; }
+      const me = q.racer !== undefined ? this.poses?.[q.racer] : null; if (me) { const cx = v.cam.position.x, cz = v.cam.position.z, dx = me.x - cx, dz = me.z - cz, L = Math.hypot(dx, dz) || 1; for (let i = 0; i < this.horses.length; i++) { const p = this.poses[i]; if (!p) continue; let o = this.horses[i].ghost ? 0.65 : 1; if (i !== q.racer) { const ax = p.x - cx, az = p.z - cz, al = (ax * dx + az * dz) / L, sd = Math.abs(ax * dz - az * dx) / L; if (al > -2.5 && al < L - 0.9) o = Math.min(o, Math.max(0.14, smooth((sd - 0.9) / 0.9))); } this.horses[i].m.material.opacity = o; this.horses[i].m.material.depthWrite = o > 0.6; } } else for (const z of this.horses) { z.m.material.opacity = 1; z.m.material.depthWrite = true; }
       if (this.fill.parent) this.fill.position.copy(v.cam.position).setY(v.cam.position.y + 1.6);
-      om.uAmt.value = s.lines; om.uHit.value = s.hit; om.uAspect.value = w / h; om.uCol.value.copy(s.tint); let live = 0; om.uImp.value.x = 9; om.uFlash.value = 0; const im = s.imp; if (im && im.t < 0.5) { const A = this.poses?.[im.a], Bp = this.poses?.[im.b]; if (Bp) { const o = A || Bp; const f = im.arm ? 0.95 : 0.6; om.uArm.value = im.arm; tmp.set(lerp(o.x, Bp.x, f), lerp(o.y, Bp.y, f) + (im.arm ? 2.1 : 1.5), lerp(o.z, Bp.z, f)).project(v.cam); const back = tmp.z > 1, ix = clamp(back ? -tmp.x : tmp.x, -0.92, 0.92), iy = clamp(back ? -0.7 : tmp.y, -0.85, 0.85); live = im.k; om.uImp.value.set(im.t, im.k, im.seed, im.sg > 0 ? 0.32 : Math.PI - 0.32); om.uIC.value.set(ix, iy); om.uICol.value.setRGB(...im.c); if (this.lens) this.lens.mat.uniforms.imp.value.set(ix * 0.5 + 0.5, iy * 0.5 + 0.5, im.t, im.k); } }
-      const deep = this.lens && this.views.length <= 4; if (this.lens) { const u = this.lens.mat.uniforms; if (!live) u.imp.value.set(0, 0, 9, 0); u.duo.value = s.duo > 0 ? 1 : 0; if (im) u.icol.value.setRGB(...im.c); u.tear.value = CALM ? 0 : Math.min(1, s.tear || 0); } if (!deep) om.uFlash.value = s.duo > 0 ? 0.45 : 0;
-      this.fx.overlay.visible = live > 0 || om.uFlash.value > 0 || s.lines > 0.02 || s.hit > 0.02;
+      om.uAmt.value = s.lines; om.uHit.value = s.hit; om.uAspect.value = w / h; om.uCol.value.copy(s.tint);
+      this.fx.overlay.visible = s.lines > 0.02 || s.hit > 0.02;
       if (sun?.castShadow) { const c = s.at, f = tmp.subVectors(s.at, s.pos).setY(0).normalize(), tx = Math.round((c.x + f.x * 22) * 4) / 4, tz = Math.round((c.z + f.z * 22) * 4) / 4; sun.target.position.set(tx, c.y, tz); sun.position.copy(this.sunDir).multiplyScalar(150).add(sun.target.position); sun.target.updateMatrixWorld(); sun.updateMatrixWorld(); }
       if (this.lens && this.views.length <= 4) {
         const pr = R.getPixelRatio(), L = this.lens, u = L.mat.uniforms, rt = L.target(Math.round(w * pr), Math.round(h * pr)); u.amt.value = s.blur || 0; u.asp.value = w / h; u.seed.value = this.time % 7; u.px.value.set(1 / rt.width, 1 / rt.height); u.near.value = v.cam.near; u.far.value = v.cam.far; u.cell.value = Math.max(3.2, rt.height / 190); u.ink.value = Math.max(1, rt.height / 620);
@@ -361,10 +378,8 @@ export class Stage {
   project(view, racer) { const v = this.views[view], p = this.poses?.[racer]; if (!v || !p) return null; tmp.set(p.x, p.y + 2, p.z).project(v.cam); const q = v.spec; return { x: (q.x + (tmp.x * 0.5 + 0.5) * q.w) * this.w, y: (q.y + (0.5 - tmp.y * 0.5) * q.h) * this.h, visible: tmp.z < 1 && Math.abs(tmp.x) < 1 && Math.abs(tmp.y) < 1 }; }
   dispose() { this.unload(); this.fx.dispose(); this.comic.dispose(); this.lens?.dispose(); this.canvas.removeEventListener('webglcontextlost', this.onLost); this.canvas.removeEventListener('webglcontextrestored', this.onBack); this.renderer.dispose(); }
 }
-const r2len = (x, z) => Math.hypot(x, z) || 1;
 const THROWN = new Set(['snake', 'horseshoe', 'tumbleweed', 'dynamite', 'rocket', 'keg']);
-const GALE = rgb('#7a58d8'), GRIT = rgb('#2a1048'), FOAM = [rgb('#d8fff6'), rgb('#2fb8b8')], POWDER = [rgb('#f4f8ff'), rgb('#c8dcff')], MULCH = [rgb('#b89a5a'), rgb('#4a5a24')];
-const CALM = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const GALE = rgb('#7a58d8'), GRIT = rgb('#2a1048'), GHOUL = rgb('#6ff4ff'), FOAM = [rgb('#d8fff6'), rgb('#2fb8b8')], POWDER = [rgb('#f4f8ff'), rgb('#c8dcff')], MULCH = [rgb('#b89a5a'), rgb('#4a5a24')];
 const WHITE = new THREE.Color('#ffffff');
 
 function nameTag(name, color) {
