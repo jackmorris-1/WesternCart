@@ -28,7 +28,7 @@ export class Stage {
     this.onLost = (e) => { e.preventDefault(); this.lost = true; }; this.onBack = () => { this.lost = false; this.resize(true); };
     canvas.addEventListener('webglcontextlost', this.onLost); canvas.addEventListener('webglcontextrestored', this.onBack);
     this.scene = new THREE.Scene(); this.fx = new FX({ low: this.low }); this.scene.add(this.fx.group); this.comic = new Comic(); setTimeout(() => this.comic.warm(), 300); this.lens = this.low ? null : new Lens();
-    this.views = []; this.horses = []; this.time = 0; this.resize(true);
+    this.views = []; this.cameos = []; this.horses = []; this.time = 0; this.resize(true);
   }
 
   // ---- Loading ----
@@ -43,13 +43,13 @@ export class Stage {
     this.fx.setTheme(env.theme || { dust: '#d9a066', dust2: '#8a5a34' }, env.sun, env.hemi);
     this.crates = T.boxes.map((b, i) => { const m = obj(props.createCrate()); m.group.position.set(b.x, b.y, b.z); S.add(m.group); return { m, b, k: 1, ph: i * 0.9 }; });
     this.barrels = T.barrels.map((c) => { const m = obj(props.createBarrel()); m.group.position.set(c.x, c.y, c.z); S.add(m.group); return { m, b: c, down: 0, v: new THREE.Vector3(), w: new THREE.Vector3(), k: 1 }; });
-    this.hazards = T.hazards.map((h) => ({ h, parts: T.hazardParts(h, 0).map((p) => { const m = obj(createPeril(p.type, p.look) || (p.type === 'cow' ? props.createCow() : p.type === 'cart' ? props.createCart() : p.type === 'bull' ? props.createBull() : p.type === 'ball' ? props.createBall() : p.type === 'vent' ? props.createVent() : p.type === 'log' ? props.createLog() : p.type === 'tree' ? props.createTree() : p.type === 'snowball' ? props.createSnowball() : p.type === 'shroom' ? props.createShroom() : props.createTrain(p.len))); S.add(m.group); if (p.type === 'train') this.clipTrain(m, h, p); return { m, p }; }) }));
+    this.hazards = T.hazards.map((h) => ({ h, parts: T.hazardParts(h, 0).map((p) => { const m = obj(createPeril(p.type, p.look) || (p.type === 'cow' ? props.createCow(p.i) : p.type === 'cart' ? props.createCart() : p.type === 'bull' ? props.createBull() : p.type === 'ball' ? props.createBall() : p.type === 'vent' ? props.createVent() : p.type === 'log' ? props.createLog() : p.type === 'tree' ? props.createTree() : p.type === 'snowball' ? props.createSnowball() : p.type === 'shroom' ? props.createShroom() : props.createTrain(p.len))); S.add(m.group); if (p.type === 'train') this.clipTrain(m, h, p); return { m, p }; }) }));
     this.ents = new Map(); this.setRiders(riders); this.setViews(this.views.length ? this.views.map((v) => v.spec) : [{ director: true, x: 0, y: 0, w: 1, h: 1 }]);
     this.fill ||= new THREE.PointLight('#ffd9b0', 0, 17, 1.6); this.fill.intensity = env.theme?.night ? 26 : 0; if (env.theme?.night) S.add(this.fill); else this.fill.removeFromParent(); // lantern glow so riders read at night
     this.fresh = true;
   }
   unload(keep) { // keep = leave the scenery standing
-    if (!this.track) return; for (const c of [...this.crates, ...this.barrels]) free(c.m); for (const z of this.hazards) for (const p of z.parts) free(p.m); for (const e of this.ents.values()) free(e.m); this.ents.clear();
+    if (!this.track) return; for (const c of [...this.crates, ...this.barrels]) free(c.m); for (const z of this.hazards) for (const p of z.parts) free(p.m); for (const e of this.ents.values()) free(e.m); this.ents.clear(); for (const c of this.cameos) free(c.m); this.cameos.length = 0;
     this.clearRiders(); if (keep) return; this.env.dispose?.(); this.env.group.removeFromParent(); this.track = null;
   }
   clearRiders() { for (const h of this.horses) { free(h.m); if (h.loco) free(h.loco); h.tag.material.map.dispose(); h.tag.material.dispose(); h.tag.removeFromParent(); } this.horses = []; }
@@ -107,7 +107,8 @@ export class Stage {
     // Iron Horse swap.
     if (train && !h.loco) { h.loco = obj(props.createLoco(h.look)); this.scene.add(h.loco.group); fx.poof(p.x, p.y + 1, p.z, rgb('#e8e2d8'), 2); }
     if (h.loco) { h.loco.group.visible = train; if (train) { h.loco.group.position.copy(g.position); h.loco.group.rotation.copy(g.rotation); h.loco.group.scale.setScalar(1.45 + Math.sin(this.time * 26) * 0.025); for (let i = fx.n(dt * 80); i--;) { const e = Math.random() < 0.5 ? -1 : 1, X = -Math.cos(p.yaw), Z = Math.sin(p.yaw); fx.p(2, p.x + X * e * 1.9, p.y + 0.2, p.z + Z * e * 1.9, vx * 0.5 + X * e * 9, 2 + Math.random() * 6, vz * 0.5 + Z * e * 9, 0.35, 0.12, 1.7, LEVEL[2], 1, 1, -14); } h.loco.animate?.(st, dt); const f = Math.sin(p.yaw), c = Math.cos(p.yaw); for (let i = fx.n(1.6); i--;) fx.smoke(p.x + f * 1.4, p.y + 4.6, p.z + c * 1.4, vx * 0.8, vz * 0.8, i % 2); fx.boost(p.x - f * 1.5, p.y, p.z - c * 1.5, vx, vz, true); } }
-    g.visible = !train && !(r.invT > 0 && r.spinT <= 0 && !(r.starT > 0) && world.phase === 'race' && Math.floor(this.time * 14) % 6 === 0);
+    if (h.ghost) { if (r.invT <= 0) h.ghost = false; else if (this.near(p.x, p.z)) for (let i = fx.n(dt * 60); i--;) fx.p(3, p.x + (Math.random() - 0.5) * 1.4, p.y + 0.4 + Math.random() * 2, p.z + (Math.random() - 0.5) * 1.4, vx * 0.75, 0.6 + Math.random(), vz * 0.75, 0.4, 0.7, 0.2, GHOUL, 0.5, 1, 0); } // Ghost Ride: half here, trailing cold fire
+    g.visible = !train && !(r.invT > 0 && !h.ghost && r.spinT <= 0 && !(r.starT > 0) && world.phase === 'race' && Math.floor(this.time * 14) % 6 === 0);
     fx.shadow(p.x, gy, p.z, p.yaw, train ? 3.2 : 1.7, train ? 6 : 3.4, slopeF, bankR, clamp(1 - (p.y - gy) * 0.09, 0.45, 1));
 
     const fxX = Math.sin(p.yaw), fxZ = Math.cos(p.yaw), rx = -fxZ, rz = fxX, grounded = !air, near = this.near(p.x, p.z), wood = o.kind === 3;
@@ -152,12 +153,14 @@ export class Stage {
     const T = this.track, o = T.at(r.ancS, loc2), g = h.post; g.position.set(o.x - o.tz * r.ancD, T.surface(r.ancS, clamp(r.ancD, -o.hw, o.hw)), o.z + o.tx * r.ancD); g.rotation.y = Math.atan2(o.tx, o.tz); return tmp2.set(g.position.x, g.position.y + 0.9, g.position.z);
   }
   // The trail's own special: the same animals and rocks you meet as hazards, sent on purpose.
-  roller() {
-    const R = ROLLERS[LOCAL[this.track.def.id]] || ROLLERS.tumblers, g = new THREE.Group(), spin = new THREE.Group(); g.add(spin); let m, ball = 0;
-    if (R.look === 'bull') m = props.createBull(); else if (R.look === 'cow') m = props.createCow(); else if (R.look === 'cart') m = props.createCart(); else if (R.look === 'snowball') { m = props.createSnowball(); ball = 2.4; } else if (R.look === 'boulder') { m = createPeril('boulder', 'rock') || props.createSnowball(); ball = 1.9; } else if (R.look === 'flood') m = props.createWave(); else { m = props.createEntity(E.TUMBLE); }
-    m = obj(m); spin.add(m.group); if (ball) { m.group.scale.setScalar(ball); spin.position.y = ball; }
-    return { group: g, animate: (e, dt) => { if (ball) spin.rotation.x += (dt || 0) * 14; else if (R.look === 'bull' || R.look === 'cow') { spin.position.y = Math.abs(Math.sin((e?.t || 0) * 13)) * 0.5; spin.rotation.x = Math.sin((e?.t || 0) * 13) * 0.16; } m.animate?.(e, dt); }, dispose: () => m.dispose?.() };
+  roller(id) {
+    const L = (ROLLERS[LOCAL[this.track.def.id]] || ROLLERS.tumblers).look, g = new THREE.Group(), spin = new THREE.Group(), p = { walk: 0, size: 1, roll: 0 }; g.add(spin); let ball = 0;
+    const m = obj(L === 'bull' ? props.createBull() : L === 'cow' ? props.createCow(id) : L === 'cart' ? props.createCart() : L === 'flood' ? props.createWave() : (ball = L === 'snowball' ? 2.5 : L === 'boulder' ? 2.2 : 1.6, L === 'snowball' ? props.createSnowball() : L === 'boulder' ? createPeril('boulder', 'idol') : props.createThicket()));
+    spin.add(m.group); if (ball) { m.group.scale.setScalar(ball); spin.position.y = ball; if (L === 'snowball') m.group.position.y = -ball * 0.92; }
+    return { group: g, animate: (e, dt) => { const t = e?.t || 0; if (ball) { spin.rotation.x += (dt || 0) * 38 / ball * 0.6; if (L === 'tumble') spin.position.y = ball + Math.abs(Math.sin(t * 6 + id)) * 0.9; } else if (L === 'bull' || L === 'cow') { p.walk = t * 1.25 + id; spin.position.y = Math.abs(Math.sin(p.walk * 14)) * 0.3; spin.rotation.x = Math.sin(p.walk * 14) * 0.1; m.animate?.(p, dt); } else m.animate?.(p, dt); }, dispose: () => m.dispose?.() };
   }
+  // A thing that turns up for a moment and goes: the worm that answers the call, the mushroom under your hooves.
+  cameo(m, x, y, z, yaw, life, move) { m = obj(m); m.group.position.set(x, y, z); m.group.rotation.y = yaw; this.scene.add(m.group); this.cameos.push({ m, t: 0, life, move }); }
   // 0 = close enough to see every fold of the cape, 1 = in the distance, 2 = behind every camera, so not worth moving at all.
   far(x, z) {
     if (this.fresh || this.views.some((v) => v.spec.director)) return 0; let k = 2; const many = this.views.length > 2 ? 22 : 38;
@@ -180,8 +183,9 @@ export class Stage {
       else { g.position.set(p.x, p.y, p.z); g.rotation.y = q.yaw = q.yaw === undefined ? p.yaw : dampA(q.yaw, p.yaw, 6, dt); g.visible = (p.scale ?? 1) > 0.05; g.scale.setScalar(Math.max(0.05, p.scale ?? 1)); if (g.visible) fx.shadow(p.x, p.y, p.z, p.yaw, 1.7, 3, 0, 0, p.scale ?? 1); }
       if (q.fly > 0) { q.fly -= dt; const u = 1.5 - q.fly, sx = -Math.cos(p.yaw + Math.PI) * q.fs, sz = Math.sin(p.yaw + Math.PI) * q.fs; if (q.burst || q.fly < 0.25) g.visible = false; else { g.position.x += sx * 20 * u; g.position.z += sz * 20 * u; g.position.y += 15 * u - 13 * u * u; g.rotation.z = q.fs * u * 7; } q.flew = 1; } else if (q.flew) { q.flew = 0; g.visible = true; g.rotation.z = 0; }
       q.m.animate?.(p, dt); }); }
+    for (let i = this.cameos.length; i--;) { const c = this.cameos[i]; c.t += dt; if (c.t >= c.life) { free(c.m); this.cameos.splice(i, 1); } else c.move(c.m, c.t / c.life, dt); }
     const live = new Set();
-    for (const e of world.ents) { live.add(e.id); let v = this.ents.get(e.id); if (!v || v.type !== e.type) { if (v) free(v.m); v = { type: e.type, m: obj(e.type === E.ROLL ? this.roller() : props.createEntity(e.type)), a: 0, x: 0, z: 0 }; this.scene.add(v.m.group); this.ents.set(e.id, v); }
+    for (const e of world.ents) { live.add(e.id); let v = this.ents.get(e.id); if (!v || v.type !== e.type) { if (v) free(v.m); v = { type: e.type, m: obj(e.type === E.ROLL ? this.roller(e.id) : props.createEntity(e.type)), a: 0, x: 0, z: 0 }; this.scene.add(v.m.group); this.ents.set(e.id, v); }
       const p = T.place(e.s, e.d), g = v.m.group, ty = p.y + e.h; if (!v.a) { v.x = p.x; v.z = p.z; } const mx = p.x - v.x, mz = p.z - v.z, my = v.a ? ty - v.y : 0, vx = mx / Math.max(dt, 0.004), vz = mz / Math.max(dt, 0.004); v.a++; v.y = ty; v.x = p.x; v.z = p.z; g.position.set(p.x, ty, p.z); g.rotation.y = e.vs || e.vd ? p.yaw - Math.atan2(e.vd, e.vs < -1 ? e.vs : Math.max(1, e.vs)) : p.yaw; v.m.animate?.(e, dt); fx.shadow(p.x, p.y, p.z, p.yaw, e.type === E.DEVIL ? 4 : 1.5, e.type === E.DEVIL ? 4 : 1.5, 0, 0, 1); if (!this.near(p.x, p.z)) continue;
       if (e.type === E.ROLL) { const wet = ROLLERS[LOCAL[T.def.id]]?.look === 'flood'; for (let k = fx.n(dt * (wet ? 150 : 60)); k--;) { const w = (Math.random() - 0.5) * (wet ? 13 : 3); fx.p(k % 3 ? 0 : 1, p.x + Math.cos(p.yaw) * w, p.y + 0.3 + (wet ? Math.random() * 3 : 0), p.z - Math.sin(p.yaw) * w, vx * 0.6 + (Math.random() - 0.5) * 6, 2 + Math.random() * 6, vz * 0.6 + (Math.random() - 0.5) * 6, 0.8, k % 3 ? 0.7 : 0.25, k % 3 ? 2.6 : 0, wet ? FOAM : fx.dust, 0.8, 1.5, k % 3 ? 0 : -16); } this.thump(p.x, p.z, 0.12); }
       else if (e.type === E.BOLT) { if (dt > 0) { fx.p(4, p.x, p.y + 0.25, p.z, 0, 0, 0, 0.16, 5 - e.t * 2.4, 3.4 - e.t * 1.6, e.h ? LEVEL[2] : LEVEL[1], 1, 0.1, 0); if (Math.random() < 0.6) fx.p(2, p.x + (Math.random() - 0.5) * 5, p.y + 9, p.z + (Math.random() - 0.5) * 5, 0, -40, 0, 0.2, 0.1, 3, LEVEL[1], 1, 0.1, 0); } }
@@ -247,6 +251,8 @@ export class Stage {
       case 'use': { const id = ITEMS[e.item]?.id; if (id === 'sixshooter' || id === 'shotgun') h?.m.act(id, e.face || 1); else if (THROWN.has(id)) { const f = e.face < 0 || id === 'snake' ? -1 : 1, dx = Math.sin(p?.yaw || 0) * f, dz = Math.cos(p?.yaw || 0) * f; h?.m.act('toss', f); // a puff and a few lines the way it went
           for (let i = fx.n(16); i--;) fx.p(2, x + dx * 2, y + 1.6 + Math.random(), z + dz * 2, vx + dx * (10 + Math.random() * 20), Math.random() * 3, vz + dz * (10 + Math.random() * 20), 0.2, 0.1, 2.2, LEVEL[3], 0.9, 1, 0); for (let i = fx.n(id === 'rocket' ? 26 : 9); i--;) fx.p(0, x + dx * 2, y + 1.5, z + dz * 2, vx * 0.85 - (id === 'rocket' ? dx * 9 * Math.random() : 0) + (Math.random() - 0.5) * 5, 1 + Math.random() * 2, vz * 0.85 - (id === 'rocket' ? dz * 9 * Math.random() : 0) + (Math.random() - 0.5) * 5, 0.7, 0.5, 2.2, rgb('#e8e2d8'), 0.6, 2, 0.5);
           if (id === 'rocket') { fx.p(9, x + dx * 2.4, y + 1.6, z + dz * 2.4, vx, 0, vz, 0.12, 2, 3.4, LEVEL[2], 1, 0.2, 0); mine((s) => { s.shake = Math.max(s.shake, 0.3); }); } break; }
+        if (id === 'thumper' || id === 'bouncer') { const yaw = p?.yaw || 0; if (this.near(x, z)) { if (id === 'bouncer') { const s = props.createShroom(); s.boing(); this.cameo(s, x, h.ground, z, yaw, 0.9, (m, u, d) => { m.group.scale.setScalar(Math.max(0.01, Math.min(1, u * 9) * (1 - smooth((u - 0.7) / 0.3)) * 1.25)); m.animate(null, d); }); } else { const q = { span: 7, side: h.look % 2 ? 1 : -1, k: 0, inA: true }; this.cameo(createPeril('worm', ''), x + Math.sin(yaw) * 26, h.ground, z + Math.cos(yaw) * 26, yaw, 1.5, (m, u, d) => { q.k = Math.min(0.999, 0.12 + u * 0.88); m.animate(q, d); }); } } fx.land(x, y, z, vx * 0.3, vz * 0.3, 1.3); break; }
+        if (id === 'phantom') h.ghost = true;
         if (id === 'gatling') break; if (id === 'saddle') { fx.boostPop(x, y, z, vx, vz, LEVEL[2]); mine((s) => { s.punch = 0.6; s.shake = Math.max(s.shake, 0.5); }); break; }
         if (id === 'sixshooter' || id === 'shotgun') { const f = e.face || 1, big = id === 'shotgun', dx = Math.sin(p?.yaw || 0) * f, dz = Math.cos(p?.yaw || 0) * f, mx = x + dx * 2.2, mz = z + dz * 2.2;
         fx.p(7, mx, y + 2, mz, vx, 0, vz, 0.12, big ? 5 : 2.6, 1, LEVEL[3], 1, 0.2, 0); fx.p(3, mx, y + 2, mz, vx + dx * 9, 0.5, vz + dz * 9, 0.22, 0.8, big ? 3.4 : 1.8, LEVEL[2], 1, 2, 0); for (let i = fx.n(big ? 60 : 18); i--;) { const a = (Math.random() - 0.5) * (big ? 0.75 : 0.25), ca = Math.cos(a), sa = Math.sin(a), w = 14 + Math.random() * (big ? 46 : 30); fx.p(2, mx, y + 2, mz, vx + (dx * ca - dz * sa) * w, (Math.random() - 0.4) * 7, vz + (dz * ca + dx * sa) * w, 0.12 + Math.random() * 0.2, 0.11, 2.4, LEVEL[3], 1, 1, 0); } for (let i = fx.n(big ? 14 : 5); i--;) fx.p(0, mx, y + 2, mz, vx * 0.8 + dx * 6 * Math.random(), 1 + Math.random(), vz * 0.8 + dz * 6 * Math.random(), 0.8, 0.5, big ? 3 : 1.6, rgb('#e8e2d8'), 0.6, 2, 0.5);
@@ -348,7 +354,7 @@ export class Stage {
       R.setViewport(x, y, w, h); R.setScissor(x, y, w, h);
       for (let i = 0; i < this.horses.length; i++) { const hz = this.horses[i], p = this.poses?.[i]; if (!p) continue; const d = Math.hypot(p.x - v.cam.position.x, p.z - v.cam.position.z), t = hz.tag; t.visible = i !== q.racer && d < 75 && d > 6.5 && !(this.world.phase === 'count' && this.world.count > COUNT - PRE); if (t.visible) { t.position.set(p.x, p.y + 3.7 + d * 0.012, p.z); const S = 0.26 + d * 0.021; t.scale.set(S * t.userData.aspect, S, 1); t.material.opacity = clamp((75 - d) / 20, 0, 1) * clamp((d - 6.5) / 2, 0, 1) * 0.92; } }
       // Anyone riding right between the lens and your horse goes see-through in your view only.
-      const me = q.racer !== undefined ? this.poses?.[q.racer] : null; if (me) { const cx = v.cam.position.x, cz = v.cam.position.z, dx = me.x - cx, dz = me.z - cz, L = Math.hypot(dx, dz) || 1; for (let i = 0; i < this.horses.length; i++) { const p = this.poses[i]; if (!p) continue; let o = 1; if (i !== q.racer) { const ax = p.x - cx, az = p.z - cz, al = (ax * dx + az * dz) / L, sd = Math.abs(ax * dz - az * dx) / L; if (al > -2.5 && al < L - 0.9) o = Math.max(0.14, smooth((sd - 0.9) / 0.9)); } this.horses[i].m.material.opacity = o; this.horses[i].m.material.depthWrite = o > 0.9; } } else for (const z of this.horses) { z.m.material.opacity = 1; z.m.material.depthWrite = true; }
+      const me = q.racer !== undefined ? this.poses?.[q.racer] : null; if (me) { const cx = v.cam.position.x, cz = v.cam.position.z, dx = me.x - cx, dz = me.z - cz, L = Math.hypot(dx, dz) || 1; for (let i = 0; i < this.horses.length; i++) { const p = this.poses[i]; if (!p) continue; let o = this.horses[i].ghost ? 0.65 : 1; if (i !== q.racer) { const ax = p.x - cx, az = p.z - cz, al = (ax * dx + az * dz) / L, sd = Math.abs(ax * dz - az * dx) / L; if (al > -2.5 && al < L - 0.9) o = Math.min(o, Math.max(0.14, smooth((sd - 0.9) / 0.9))); } this.horses[i].m.material.opacity = o; this.horses[i].m.material.depthWrite = o > 0.6; } } else for (const z of this.horses) { z.m.material.opacity = 1; z.m.material.depthWrite = true; }
       if (this.fill.parent) this.fill.position.copy(v.cam.position).setY(v.cam.position.y + 1.6);
       om.uAmt.value = s.lines; om.uHit.value = s.hit; om.uAspect.value = w / h; om.uCol.value.copy(s.tint);
       this.fx.overlay.visible = s.lines > 0.02 || s.hit > 0.02;
@@ -372,7 +378,7 @@ export class Stage {
   dispose() { this.unload(); this.fx.dispose(); this.comic.dispose(); this.lens?.dispose(); this.canvas.removeEventListener('webglcontextlost', this.onLost); this.canvas.removeEventListener('webglcontextrestored', this.onBack); this.renderer.dispose(); }
 }
 const THROWN = new Set(['snake', 'horseshoe', 'tumbleweed', 'dynamite', 'rocket', 'keg']);
-const GALE = rgb('#7a58d8'), GRIT = rgb('#2a1048'), FOAM = [rgb('#d8fff6'), rgb('#2fb8b8')], POWDER = [rgb('#f4f8ff'), rgb('#c8dcff')], MULCH = [rgb('#b89a5a'), rgb('#4a5a24')];
+const GALE = rgb('#7a58d8'), GRIT = rgb('#2a1048'), GHOUL = rgb('#6ff4ff'), FOAM = [rgb('#d8fff6'), rgb('#2fb8b8')], POWDER = [rgb('#f4f8ff'), rgb('#c8dcff')], MULCH = [rgb('#b89a5a'), rgb('#4a5a24')];
 const WHITE = new THREE.Color('#ffffff');
 
 function nameTag(name, color) {
