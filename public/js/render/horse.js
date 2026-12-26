@@ -221,7 +221,8 @@ export function createHorse(look = 0) {
 
       // --- airborne: stretch on take-off, tuck at the top, reach for the ground ---
       if (m.air > 0.01) {
-        const w = m.air, a = s.air || 0.3, tk = sst(0.06, 0.26, a) * (1 - 0.65 * sst(0.55, 0.95, a));
+        if (s.air > 0.03) { const T = (m.flight = damp(!(m.flight > s.air + 0.02) || s.air < 0.06 ? s.air + (s.left || 0) : m.flight, s.air + (s.left || 0), 10, dt)); m.airA = s.air * (s.left === undefined ? 1 : lerp(1, 0.95 / T, sst(0.5, 0.7, T))); } // big jumps: the whole pose is spread over the flight, however long. Little hops run on their own clock
+        const w = m.air, a = m.airA || 0.3, tk = sst(0.06, 0.26, a) * (1 - 0.65 * sst(0.55, 0.95, a));
         for (const i of [0, 1]) leg(i, w, 0, lerp(-0.7, -1.3, tk), lerp(0.5, 1.95, tk) - i * 0.18, lerp(0.2, 1.2, tk));
         for (const i of [2, 3]) leg(i, w, 0, lerp(0.75, 0.2, tk) + (i - 2) * 0.12, lerp(0, 0.95, tk), lerp(0.25, -0.4, tk), 0.8);
         pitch = lerp(pitch, lerp(-0.3, 0.16, sst(0.1, 0.85, a)), w); y = lerp(y, 0.03, w); set('hips', 0.06, 0, 0, w * 0.8); set('neck1', 0.3, 0, 0, w * 0.6); set('head', -0.36, 0, 0, w * 0.6); add('tail1', 0.35 * w); add('mane1', -0.3 * w); add('mane2', -0.35 * w);
@@ -229,7 +230,7 @@ export function createHorse(look = 0) {
       }
       { const n = inAir ? s.trick || 0 : 0; if (n > (m.trickN || 0) && !(m.told > 0) && !stunts.on) stunts.start(pickStunt(0.5, n + (m.trickNo = (m.trickNo || 0) + 1), look), 0.5); m.trickN = n; m.told = Math.max(0, (m.told || 0) - 1); }
       if (m.trick > 0.01) { // the horse holds steady and kicks its heels out; the rider does the showing off (stunts.js)
-        const w = m.trick, kick = Math.sin(clamp(m.trickT / 0.5, 0, 1) * Math.PI); pitch += kick * 0.1; for (const i of [2, 3]) leg(i, w * kick, (i === 2 ? 1 : -1) * 0.14, 1.2, -0.1, 0.4, 0.4); for (const i of [0, 1]) leg(i, w, (i ? -1 : 1) * 0.08, -1.25, 1.9, 1.3);
+        const w = m.trick * (1 - sst(0.68, 0.95, m.airA || 0)), kick = Math.sin(clamp(m.trickT / 0.5, 0, 1) * Math.PI); pitch += kick * 0.1; for (const i of [2, 3]) leg(i, w * kick, (i === 2 ? 1 : -1) * 0.14, 1.2, -0.1, 0.4, 0.4); for (const i of [0, 1]) leg(i, w, (i ? -1 : 1) * 0.08, -1.25, 1.9, 1.3);
       }
       if (m.land > 0) { const q = Math.sin(m.land * Math.PI) * (1 - m.air); y -= q * 0.17; pitch += q * 0.09; add('spine', q * 0.35); add('neck1', q * 0.22); ry -= q * 0.05; }
 
@@ -272,7 +273,7 @@ export function createHorse(look = 0) {
       piv.rotation.set(pitch + flip, 0, roll);
       bones[B.seat].position.set(rest[B.seat][0], rest[B.seat][1] + ry, rest[B.seat][2]);
       slide.plant(m, dt, roll, yaw);
-      if (s.down || s.spinT > 0 || s.trainT > 0 || m.jab >= 0) stunts.stop(); stunts.pose(dt, !inAir);
+      if (s.down || s.spinT > 0 || s.trainT > 0 || m.jab >= 0) stunts.stop(); stunts.pose(dt, !inAir, s.left);
       // THE FALL. Worked out in the horse's space, not the saddle's, so the gallop can't swing the rider about on the end of the rope.
       // Off: slips over the tail, no somersault. The horse never notices and keeps cantering. The rider skips along on the rope on their belly,
       // and as grab goes 0..1 hauls in hand over hand, gets their boots under them and water-skis up behind the tail. Back on: one quick hop.

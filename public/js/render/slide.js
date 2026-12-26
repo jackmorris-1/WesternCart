@@ -35,7 +35,7 @@ export function createSlide({ bones, B, rest, P, set, add, LEGS, mount = 'horse'
   const R = (n) => new THREE.Vector3(...rest[B[n]]);
   const legs = LEGS.map((L) => ({ L, r: new THREE.Vector3(...rest[L[0]]), v1: [rest[L[1]][1], rest[L[1]][2]], v2: [rest[L[2]][1], rest[L[2]][2]], v3: L[3] === undefined ? null : [rest[L[3]][1], rest[L[3]][2]], at: 0, down: true, x: 0, z: 0, y: 0, tip: 0 }));
   const limbs = Object.fromEntries(['L', 'R'].flatMap((s) => [['a' + s, { up: 'au' + s, low: 'al' + s, r: R('au' + s), v1: R('al' + s), v2: R('ah' + s) }], ['l' + s, { up: 'lu' + s, low: 'll' + s, r: R('lu' + s), v1: R('ll' + s), v2: new THREE.Vector3(s === 'L' ? 0.035 : -0.035, -0.47, -0.19) }]]));
-  const st = { bank: 0, vel: 0, on: false, t: 0, pop: 0, popK: 0, lv: 0, hot: 0, d: 1, w: 0, rw: 0, sag: 0, hang: 0, strikes: 0, need: 0 };
+  const st = { bank: 0, vel: 0, on: false, t: 0, pop: 0, popK: 0, lv: 0, hot: 0, d: 1, w: 0, rw: 0, sag: 0, hang: 0, strikes: 0, need: 0, mix: 0, side: 0 }, was = new Float32Array(P.length), wasO = { y: 0, pitch: 0, yaw: 0, ry: 0 };
 
   const euler = (n, out) => { const k = B[n] * 3; return out.setFromEuler(eu.set(P[k], P[k + 1], P[k + 2])); };
   // Two-bone reach for the rider. `to` is measured from the limb's root in its parent's space, `bend` is the way the elbow or knee points.
@@ -52,10 +52,10 @@ export function createSlide({ bones, B, rest, P, set, add, LEGS, mount = 'horse'
     // o = { y, pitch, roll, yaw, z, ry } from the gallop; returns it with the drift laid on top.
     pose(s, dt, m, o) {
       const on = !!s.drift && !(s.air > 0.03) && !(s.spinT > 0), t = m.t, sp = s.speed || 0; st.strikes = 0;
-      if (on && !st.on) { st.t = 0; st.d = Math.sign(s.drift); st.vel -= st.d * 2.6; st.pop = 0; } // dig in: a flick the wrong way first, then over she goes
+      if (on && !st.on) { const d = Math.sign(s.drift); if (d !== st.d) { if (m.slide > 0.04) st.mix = 1; else st.side = d; } st.t = 0; st.d = d; st.vel -= st.d * 2.6; st.pop = 0; } // dig in: a flick the wrong way first, then over she goes
       if (!on && st.on && !(s.spinT > 0) && !(s.stumbT > 0) && !(s.air > 0.03)) { st.pop = 1; st.popK = 0.55 + st.lv * 0.17; }
       st.on = on; st.t += dt; if (on) st.lv = s.level || 0; st.hot = damp(st.hot, on ? st.lv : 0, 6, dt); st.pop = Math.max(0, st.pop - dt * 1.9);
-      const d = st.d, tight = clamp((s.steer || 0) * d, -1, 1), hot = st.hot, W = K.wobHz, w = (st.w = m.slide);
+      const d = st.d, tight = clamp((s.steer || 0) * d, -1, 1), hot = st.hot, W = K.wobHz, w = (st.w = sst(0, 1, m.slide)); st.mix = Math.max(0, st.mix - dt * 5); st.side = damp(st.side, st.d, 16, dt);
       const goal = on ? d * (K.bank + hot * K.more + tight * 0.07) : 0; for (let n = Math.max(1, Math.ceil(dt * 90)), h = dt / n; n--;) { st.vel += ((goal - st.bank) * 170 - st.vel * 16.5) * h; st.bank += st.vel * h; } // a spring, so it overshoots and settles
       { const g = sst(9, 18, sp) * (1 - w) * (1 - m.air); o.roll += m.lean * 0.07 * g; add('neck1', 0, -m.lean * 0.09 * g, -m.lean * 0.1 * g); add('hips', 0, m.lean * 0.07 * g); add('ribs', 0, 0, m.lean * 0.05 * g); } // a bit more bend in an ordinary corner, so one flows into the other
       if (w > 0.004 || Math.abs(st.bank) > 0.004) {
@@ -76,7 +76,9 @@ export function createSlide({ bones, B, rest, P, set, add, LEGS, mount = 'horse'
         const u = 1 - st.pop, k = st.popK * (1 - m.air), up = bump(0, 0.62, u), kick = bump(0.22, 0.95, u); o.pitch += (-0.3 * up + 0.13 * kick) * k; o.y += 0.05 * up * k; o.z += 0.2 * bump(0, 1, u) * k;
         for (const n of ['huL', 'huR']) add(n, 0.55 * kick * k); for (const n of ['hsL', 'hsR']) add(n, -0.3 * kick * k); add('fuL', -0.4 * up * k); add('fuR', -0.34 * up * k); add('fkL', 0.5 * up * k); add('fkR', 0.6 * up * k); add('neck1', -0.12 * up * k); add('hips', 0.18 * kick * k);
         add('spine', 0.3 * up * k); add('ribs', 0.12 * up * k); add('rhead', -0.2 * up * k); o.ry += 0.05 * kick * k; }
-      return o;
+      // straight from one drift into the opposite one: the whole pose crosses over instead of jumping
+      if (st.mix > 0) { const f = sst(0, 1, st.mix); for (let i = 0; i < P.length; i++) P[i] += (was[i] - P[i]) * f; for (const k in wasO) o[k] = lerp(o[k], wasO[k], f); }
+      was.set(P); for (const k in wasO) wasO[k] = o[k]; return o;
     },
 
     // Off the side of the saddle: seat across, torso low and in, outside boot hooked on its stirrup, inside knee out, one hand on the reins, eyes through the bend.
@@ -107,14 +109,14 @@ export function createSlide({ bones, B, rest, P, set, add, LEGS, mount = 'horse'
         const G = legs[i], left = i % 2 === 0, outer = left === d > 0, F = K.feet[(i < 2 ? 0 : 2) + (outer ? 0 : 1)], scr = i > 1 && outer ? 1.5 : 1, stance = i > 1 && outer ? 0.62 : 0.74;
         G.at += dt * K.hz * scr * (1 + 0.08 * hot); const p = (G.at + AT[i]) % 1, was = G.down; G.down = p < stance; if (G.down && !was && on) st.strikes |= 1 << i;
         const k = G.down ? p / stance : 1 - sst(0, 1, (p - stance) / (1 - stance)), up = G.down ? 0 : Math.sin(((p - stance) / (1 - stance)) * Math.PI), dr = K.drag * (outer && i > 1 ? 1.25 : 1), chat = G.down ? Math.sin(t * 61 + i * 2.1) * 0.008 : 0;
-        G.x = d * (F[0] + (k - 0.5) * dr * 0.35 + hot * 0.015) + chat; G.z = F[1] + (0.5 - k) * dr; G.y = up * K.lift / 1.16; G.tip = G.down ? lerp(-0.12, 0.12, k) : up * 0.5; G.w = w;
+        G.x = lerp(st.side * (F[0] + (k - 0.5) * dr * 0.35 + hot * 0.015) + chat, G.x, sst(0, 1, st.mix) * 0.8); G.z = F[1] + (0.5 - k) * dr; G.y = up * K.lift / 1.16; G.tip = G.down ? lerp(-0.12, 0.12, k) : up * 0.5; G.w = w;
       }
     },
 
     // Once the body is where it's going to be: bend the legs so the hooves land on y = 0. weight fades it out for jumps, falls and stumbles.
     plant(m, dt, roll, yaw) {
-      const W = st.w * (1 - m.air) * (1 - m.spin) * (1 - m.stumb) * (1 - m.rear), seat = bones[B.seat]; if (st.rw > 0.001) seat.position.x -= st.d * st.hang * st.rw * (1 - m.air);
-      const guard = st.pop > 0 || Math.abs(st.bank) > 0.03; if (W < 0.004 && !guard) { st.sag = 0; return; } if (m.air > 0.6 || m.spin > 0.6) return;
+      const W = st.w * (1 - m.air) * (1 - m.spin) * (1 - m.stumb) * (1 - m.rear), seat = bones[B.seat]; if (st.rw > 0.001) seat.position.x -= st.side * st.hang * st.rw * (1 - m.air);
+      const guard = m.land > 0 || st.pop > 0 || Math.abs(st.bank) > 0.03; if (W < 0.004 && !guard) { st.sag = 0; return; } if (m.air > 0.6 || m.spin > 0.6) return;
       const lean = bones[0], piv = bones[1], body = bones[2]; piv.position.y -= st.sag * W; for (const n of [lean, piv, body, bones[B.hips], bones[B.chest]]) n.updateMatrix(); M.multiplyMatrices(lean.matrix, piv.matrix).multiply(body.matrix); MF.multiplyMatrices(M, bones[B.chest].matrix); MH.multiplyMatrices(M, bones[B.hips].matrix);
       let short = 0; const cy = Math.cos(yaw), sy = Math.sin(yaw);
       for (let i = 0; i < 4; i++) {

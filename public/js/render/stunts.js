@@ -16,6 +16,7 @@ const ACTS = {
   spin: { full: 1, turn: (w, u, side) => [0, TAU * side * sst(0.02, 0.94, u), 0], up: 0.55, au: both(1, 0.3, 0), al: both(1, 0.2, 0.1), lu: both(1, -0.12, 0.3), ll: both(1, -0.25, 0.1), head: 0 },
   cancan: { turn: (w, u, side) => [w * -0.25, w * -0.35 * side, w * 0.3 * side], up: 0.38, au: [[0.35, -0.8, 0.6], [-0.9, 0.8, 0]], al: [[-0.1, -0.5, 0.9], [-0.35, 1, 0]], lu: [[0.75, 0.3, 0.85], [0.25, 0.35, 1]], ll: [[0.8, 0.35, 0.6], [0.8, 0.45, 0.5]], head: 0 },
 };
+const MIX = 0.13; // seconds to blend out of whatever the rider was doing
 const LIMBS = [['auL', 'alL', 'au', 0], ['auR', 'alR', 'au', 1], ['luL', 'llL', 'lu', 0], ['luR', 'llR', 'lu', 1]], RIDER = ['seat', 'spine', 'ribs', 'rhead', 'auL', 'alL', 'ahL', 'auR', 'alR', 'ahR', 'luL', 'llL', 'luR', 'llR'];
 
 export function createStunts(bones, B, rest) {
@@ -28,13 +29,13 @@ export function createStunts(bones, B, rest) {
   const torso = new THREE.Quaternion(), upper = new THREE.Quaternion();
   return {
     get on() { return !!on; }, get id() { return on; }, get u() { return on ? u : 0; },
-    start(i, secs) { on = STUNTS[i]?.id || 'handstand'; u = 0; len = clamp(secs || 0.5, 0.3, 0.75); side = Math.random() < 0.5 ? -1 : 1; if (on === 'cancan') side = 1; mix = seen ? 0.09 : 0; for (const n of RIDER) from[n].copy(lastQ[n]); fromP.copy(lastP); },
+    start(i, secs) { on = STUNTS[i]?.id || 'handstand'; u = 0; len = clamp(secs || 0.5, 0.3, 1.4); side = Math.random() < 0.5 ? -1 : 1; if (on === 'cancan') side = 1; mix = seen ? MIX : 0; for (const n of RIDER) from[n].copy(lastQ[n]); fromP.copy(lastP); },
     stop() { on = null; },
-    // grounded: touched down before the end, so hurry back into the saddle
-    pose(dt, grounded) {
+    // grounded: touched down before the end, so hurry back into the saddle. left = seconds to touchdown: the trick is paced to finish just before it
+    pose(dt, grounded, left) {
       const seat = bones[B.seat];
       if (on) {
-        u += (dt / len) * (grounded ? 2.6 : 1); mix = Math.max(0, mix - dt); if (u >= 1) on = null; else {
+        u += grounded ? (dt / Math.min(len, 0.5)) * 2 : left > 0 ? dt * clamp((1 - u) / Math.max(left - 0.05, 0.02), 0.7, 3.4) : dt / len; mix = Math.max(0, mix - dt); if (u >= 1) on = null; else {
           const k = ACTS[on], w = sst(0, 0.26, u) * (1 - sst(0.74, 1, u)), r = k.turn(w, u, side); base.copy(seat.position);
           for (const [n, x, y] of [['spine', (k.spine || 0), 0], ['ribs', (k.spine || 0) * 0.6, 0], ['rhead', k.head || 0, (k.look || 0) * side]]) bones[B[n]].quaternion.slerp(q.setFromEuler(eu.set(x, y, 0)), w);
           eu.set(...r); q.setFromEuler(eu); if (k.full) seat.quaternion.slerp(I, w).premultiply(q); else seat.quaternion.slerp(I, w).premultiply(q);
@@ -46,7 +47,7 @@ export function createStunts(bones, B, rest) {
           } else { a.set(0, 0.22, 0.06); to.copy(a).applyQuaternion(q); seat.position.copy(base).add(a).sub(to); seat.position.y += (k.up || 0) * Math.sin(Math.PI * clamp(w, 0, 1) / 2); } // turn about the belly, not the seat of the trousers
         }
       }
-      if (mix > 0) { const f = mix / 0.09; for (const n of RIDER) bones[B[n]].quaternion.slerp(from[n], f); seat.position.lerp(fromP, f); }
+      if (mix > 0) { const f = sst(0, MIX, mix); for (const n of RIDER) bones[B[n]].quaternion.slerp(from[n], f); seat.position.lerp(fromP, f); }
       for (const n of RIDER) lastQ[n].copy(bones[B[n]].quaternion); lastP.copy(seat.position); seen = true;
     },
   };
