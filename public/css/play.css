@@ -255,3 +255,9 @@ p { text-wrap: pretty; }
 .pts { font-size: min(6cqh, 22px); font-weight: 800; } .pts b { display: block; font: 400 min(10cqh, 36px)/1.05 Rye, serif; } .nxt { font-weight: 800; font-size: min(7cqh, 24px); } .pair { display: grid; grid-template-columns: 1.5fr 1fr; gap: 8px; width: 100%; } .finish.cup .pair .go { padding-inline: 8px; font-size: min(7cqh, 23px); }
 .award { background: var(--white); border: 4px solid var(--ink); padding: min(2.4cqh, 10px) 14px; rotate: -1.4deg; width: 100%; } .award b { display: block; font: 400 min(8cqh, 28px)/1.08 Rye, serif; text-wrap: balance; } .award span { font-weight: 800; font-size: min(5.6cqh, 20px); }
 .finish.cup .pl { font: 400 min(6.4cqh, 24px)/1 Rye, serif; min-width: 1em; text-align: center; } .finish.cup .posse em .n { min-width: 2em; } .finish.cup .posse .pic { height: 120%; }
+
+/* The waiting room fits one screen, whichever way the phone is held and however many are riding */
+.crowd .posse { grid-template-columns: 1fr 1fr; gap: 5px; } .crowd .posse div { min-height: 30px; padding: 0 8px; gap: 6px; border-width: 3px; font-size: 17px; } .crowd .posse .pic { display: none; } .crowd .posse em { font-size: 14px; }
+.lobbypage .trail > div { font-size: 16px; line-height: 1.15; } .lobbypage .trail b { font-size: 22px; }
+@media (orientation: landscape) and (max-height: 560px) { .lobbypage h1 { font-size: 27px; } .lobbypage p { font-size: 17px; line-height: 1.2; } .lobbypage > .col { gap: 10px; } .lobbypage .grow { display: none; } .lobbypage .bigscreen { max-width: 200px; } .lobbypage .posse div { min-height: 44px; } .lobbypage.crowd .posse div { min-height: 26px; } }
+@media (orientation: portrait) { .lobbypage { gap: 14px; } .lobbypage h1 { font-size: 28px; } .lobbypage p { font-size: 18px; line-height: 1.2; } .lobbypage .bigscreen { max-width: 210px; } }
