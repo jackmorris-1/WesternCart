@@ -115,5 +115,5 @@ function paintDirt(kind, hi) {
     for (let i = 0; i < 120; i++) { const x = rand() * S, y = rand() * S, a = (rand() - 0.5) * 0.7, s = (3.4 + rand() * 1.4) * k; wrap(x, y, () => { g.rotate(a); g.globalAlpha = 0.26; g.strokeStyle = '#4a382c'; g.lineWidth = 2.2 * k; g.beginPath(); g.arc(0, 0, s, Math.PI * 0.8, Math.PI * 2.2); g.stroke(); g.globalAlpha = 0.25; g.strokeStyle = '#fff'; g.lineWidth = k; g.beginPath(); g.arc(0, 0, s + 1.8 * k, Math.PI * 0.8, Math.PI * 2.2); g.stroke(); }); }
   }
   g.globalAlpha = 0.5; for (let i = 0; i < (kind === 'road' ? 160 : 420); i++) { const x = rand() * S, y = rand() * S, s = (0.8 + rand() * 2.4) * k, dk = rand() < 0.5; g.fillStyle = dk ? '#5d4c42' : '#fff'; wrap(x, y, () => { g.beginPath(); g.ellipse(0, 0, s, s * 0.7, 0, 0, 7); g.fill(); }); }
-  return cv;
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = hi ? 8 : 4; t.colorSpace = THREE.SRGBColorSpace; return t;
 }
