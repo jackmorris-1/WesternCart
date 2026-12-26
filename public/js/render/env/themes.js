@@ -56,6 +56,13 @@ export const THEMES = {
     sage: ['#4fc05a'], grass: ['#a8d83a'], cactus: ['#3f9a4a', '#2c7a44'], rock: ['#55665a', '#738470', '#3c4c44'], stone: '#fff2d0', wood: ['#6a4024', '#8a5a2c', '#4c2c1a'], paint: '#ffcf2a', accent: '#ff2f7a', dust: '#d8c890', dust2: '#8a6a3a', cactusRate: 0, tree: 0, amp: 7,
     green: { ground: '#22803a', ground2: '#62b030', scrub: '#174f3e', road: '#e0b46a', road2: '#a8743a' }, snow: { ground: '#eef4ff', ground2: '#cfe2fb', scrub: '#8ea8dc', road: '#e4eefc', road2: '#b8cdee' },
   },
+  peak: { // hot pink alpenglow over ultramarine rock, with a green gold valley a long way down
+    top: '#1a1f86', mid: '#f0508c', horizon: '#ffd694', sunColor: '#fff0b8', cloud: '#c8468a', cloudLit: '#ffb48a', sunDir: [-0.3, 0.5, -0.78], sunSize: 0.045, cloudAmt: 0.42, cloudStretch: [0.45, 1.9],
+    fog: ['#ffbca4', 190, 1500], light: ['#ffe8c0', 4.4], hemi: ['#d8b8ff', '#8a7aa8', 2.2], exposure: 1.06, night: false, sparse: 0.4,
+    ground: '#6cc23c', ground2: '#c0d83e', road: '#f8cc90', road2: '#cc8658', scrub: '#2c9a72', strata: ['#4a3f96', '#6d58b4', '#37307c', '#ff8a72', '#5a4aa8', '#c25a86'],
+    sage: ['#4fae5a'], grass: ['#a8dc3a'], cactus: ['#2f9a6a', '#1f7a60'], rock: ['#5a4aa4', '#7862bc', '#40367f'], stone: '#fff0d4', wood: ['#7a3a34', '#a05a3c', '#54283a'], paint: '#ffd72e', accent: '#ff3d6e', dust: '#f0c8a0', dust2: '#8a6ab0', cactusRate: 0, tree: 0, amp: 5,
+    green: { ground: '#66c03e', ground2: '#bcd83c', scrub: '#2c9a72', road: '#f8cc90', road2: '#cc8658' }, snow: { ground: '#fffaf0', ground2: '#ece8ff', scrub: '#8074dc', road: '#fffaf4', road2: '#ccd0ff' },
+  },
   storm: { // bruise purple and electric yellow
     top: '#0e0a2e', mid: '#3c2a82', horizon: '#ff7a6a', sunColor: '#ffe9a0', cloud: '#1c1446', cloudLit: '#c05a9a', sunDir: [-0.5, 0.3, 0.8], sunSize: 0.05, cloudAmt: 0.72, cloudStretch: [0.8, 2.2],
     fog: ['#7a5aa8', 110, 950], light: ['#ffdcc0', 3.5], hemi: ['#a090ff', '#5a3a6a', 2.1], exposure: 1.1, night: false, sparse: 0.55,

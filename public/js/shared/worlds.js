@@ -6,7 +6,7 @@ function byPoint(def) {
   for (let i = 0; i < n; i++) for (let k = 1; k <= 60; k++) { const q = [0, 1].map((e) => cr(P[(i + n - 1) % n][e], P[i][e], P[(i + 1) % n][e], P[(i + 2) % n][e], k / 60)); L += Math.hypot(q[0] - last[0], q[1] - last[1]); cum.push(L); last = q; }
   const u = (p) => { const f = p * 60, i = Math.min(n * 60 - 1, Math.floor(f)); return (cum[i] + (cum[i + 1] - cum[i]) * (f - i)) / L; };
   const range = (r) => ({ ...r, from: u(r.from), to: u(r.to) }), one = (r) => ({ ...r, u: u(r.u) }), out = { ...def, boxes: def.boxes.map(u), pads: def.pads.map(one), ramps: def.ramps.map(one), hurdles: (def.hurdles || []).map(one), hazards: def.hazards.map((h) => (h.at ? { ...h, at: h.at.map((q) => (Array.isArray(q) ? [u(q[0]), q[1]] : u(q))) } : h.from !== undefined ? range(h) : one(h))) };
-  for (const k of ['biomes', 'river', 'falls', 'ice', 'gaps', 'edges', 'bridges', 'canyons', 'tunnels', 'glide', 'sink', 'wind']) out[k] = (def[k] || []).map(range);
+  for (const k of ['biomes', 'river', 'falls', 'ice', 'gaps', 'edges', 'bridges', 'canyons', 'tunnels', 'glide', 'sink', 'wind', 'cuts']) out[k] = (def[k] || []).map(range);
   out.marks = Object.fromEntries(Object.entries(def.marks || {}).map(([k, v]) => [k, Array.isArray(v) ? v.map(u) : u(v)])); return out;
 }
 const base = { laps: 2, raw: true, nobarrels: true, cuts: [], arches: [], town: null };
@@ -67,5 +67,20 @@ export const WORLDS = [
     boxes: [1.5, 8.1, 15.5, 22.5], pads: [{ u: 0.6, d: 0 }, { u: 4.5, d: 0.6 }, { u: 12.3, d: 0 }, { u: 19.5, d: -0.6 }, { u: 25.6, d: 0.4 }], ramps: [{ u: 13.0, h: 3, w: 1.06 }, { u: 23.5, h: 2.4 }], hurdles: [{ u: 2.6, d: 0.4, w: 0.42 }, { u: 26.4, d: -0.4, w: 0.42 }],
     hazards: [{ type: 'boulders', look: 'rock', from: 2.9, to: 5, n: 2 }, { type: 'strikes', look: 'bolt', from: 19.2, to: 25.4, n: 9 }, { type: 'snowballs', from: 6.3, to: 8.4, n: 2 }, { type: 'boulders', look: 'rock', from: 15.8, to: 18, n: 2 }],
     marks: { temple: 0.4, summit: 12.9, rods: [19.2, 25.4], bird: 21 },
+  },
+  { ...base, // One mountain. Up the front of it by every trick in the book, along the knife edge past the horn, and off the top.
+    id: 'peak', name: 'Widow\u2019s Horn', blurb: 'Up the mountain, past three moons, and off the top.', theme: 'peak', seed: 64, card: '#1a1f86, #f0508c 46%, #ffd694 90%',
+    points: [
+      [0, -150, 10, 14], [0, -88, 10, 14], [6, -26, 11, 14], [44, 24, 16, 14], [104, 36, 23, 13.5], [164, 20, 31, 13.5], [214, 54, 39, 13.5], [204, 112, 47, 13.5], [150, 138, 55, 13.5], [90, 134, 63, 13.5],
+      [46, 172, 71, 13.5], [66, 226, 79, 13.5], [126, 238, 87, 13.5], [186, 230, 95, 13], [234, 264, 103, 13.5], [226, 322, 111, 13.5], [174, 348, 119, 13], [114, 346, 127, 13], [56, 364, 135, 13], [-4, 384, 142, 13], [-66, 380, 149, 13], [-120, 352, 156, 14.5],
+      [-150, 304, 161.5, 14.5], [-156, 280, 158, 14.5], [-168, 232, 116, 15], [-156, 166, 107, 14.5], [-112, 124, 98, 13.5], [-84, 74, 88, 13.5], [-98, 22, 80, 14], [-104, -2, 76, 14], [-126, -46, 45, 14.5], [-172, -84, 37, 13.5], [-168, -142, 28, 13.5], [-112, -166, 20, 13.5], [-66, -212, 12.5, 14], [-14, -210, 10, 14],
+    ],
+    biomes: [{ from: 0, to: 14.3, k: 'green' }, { from: 14.8, to: 27.6, k: 'snow' }, { from: 30, to: 35.99, k: 'green' }], falls: [{ from: 21.95, to: 24.3 }, { from: 28.4, to: 30.5 }], bridges: [{ from: 4.15, to: 5.25, style: 'timber' }, { from: 13.25, to: 14.75, style: 'trestle' }, { from: 17.75, to: 21.1, style: 'ridge' }], tunnels: [{ from: 11.35, to: 12.55, style: 'mural' }, { from: 15.8, to: 17.05, style: 'ice' }],
+    gaps: [{ from: 18.85, to: 19.07 }], edges: [{ from: 19.9, to: 20.6 }], wind: [{ from: 17.9, to: 18.6 }, { from: 20.65, to: 21.5 }], ice: [{ from: 15.1, to: 15.7, d: 3, w: 7 }, { from: 25.1, to: 25.8, d: -3, w: 7.5 }], cuts: [{ from: 2.05, to: 4.0, side: -1, w: 13 }],
+    boxes: [1.5, 8.6, 17.5, 26.4], pads: [{ u: 0.6, d: 0 }, { u: 2.7, d: -2 }, { u: 3.2, d: -2 }, { u: 5.6, d: 0.7 }, { u: 10.4, d: -0.7 }, { u: 14.9, d: 0.6 }, { u: 21.3, d: 0 }, { u: 25.3, d: 0.6 }, { u: 31.4, d: -0.5 }],
+    ramps: [{ u: 9.4, h: 2.2, w: 0.5 }, { u: 18.63, h: 3, w: 1.06 }, { u: 22.05, h: 3, w: 1.06 }, { u: 28.45, h: 3, w: 1.06 }, { u: 33.4, h: 2.4 }], hurdles: [{ u: 5.45, d: -0.45, w: 0.42 }, { u: 27.3, d: 0.4, w: 0.42 }, { u: 32.2, d: -0.4, w: 0.45 }],
+    hazards: [{ type: 'boulders', look: 'rock', from: 5.4, to: 7.6, n: 1 }, { type: 'trees', at: [7.9, 9.0, 9.9] }, { type: 'carts', from: 10.9, to: 13.2, n: 2 }, { type: 'strikes', look: 'stalactite', from: 15.9, to: 17, n: 3 }, { type: 'snowballs', from: 14.6, to: 15.7, n: 1 }, { type: 'snowballs', from: 24.4, to: 27.8, n: 1 }, { type: 'cows', u: 34.1, n: 2 }],
+    marks: { river: 4.7, works: 13.1, horn: 19.5, summit: 21.8, village: [31.7, 2.2], walls: [2.4, 5.75, 7.35, 8.3, 10.15, 15.35, 17.45, 24.75, 26.3, 27.6, 31.0, 32.6], sheds: [14.85, 15.7, 24.5, 25.6, 9.2, 9.9, 6.4, 7.2] },
+    streams: [{ w: 6, pts: [[172, 100, 27], [160, 66, 22], [164, 22, 17], [186, -30, 12], [226, -88, 8], [272, -140, 6], [310, -170, 5]] }], fall: [174, 28, 47, 106, Math.PI, 5.5],
   },
 ].map(byPoint);

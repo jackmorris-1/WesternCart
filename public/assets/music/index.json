@@ -58,5 +58,11 @@
   "loop": 90.0,
   "pad": 0.5,
   "bpm": 96
+ },
+ "peak": {
+  "name": "Howl at All Three",
+  "loop": 73.33333,
+  "pad": 0.5,
+  "bpm": 144
  }
 }
