@@ -120,7 +120,7 @@ function title() {
 }
 function solo() {
   party = false; show('solo', `<div class="solo"><section class="hero" data-in="left"><button class="back" data-back>${icon('back')} Back</button><div class="live"></div><div class="plate"><button data-turn="-1" aria-label="Previous rider">${icon('back')}</button><div><h2></h2><p></p></div><button data-turn="1" aria-label="Next rider">${icon('back')}</button></div></section>
-<section class="setup" data-in><h3>Rider</h3><div class="looks" role="radiogroup" aria-label="Rider">${RIDERS.map((r, i) => `<button role="radio" data-look="${i}" aria-label="${esc(r.name)}" style="--c:${r.color}">${pic(i)}</button>`).join('')}</div>
+<section class="setup" data-in><h3>Rider</h3><div class="looks" role="radiogroup" aria-label="Rider">${RIDERS.map((r, i) => `<button role="radio" data-look="${i}" aria-label="${esc(r.name)}" style="--c:${r.color}">${pic(i)}</button>`).join('')}<button data-look="-1" class="dice" aria-label="Surprise me">?</button></div>
 <h3>Trail</h3>${trackCards()}<div class="row"><h3>Rivals</h3>${levelPick()}<button class="btn red big" data-main data-go="ride">Ride out</button></div></section></div>`);
 }
 function lobby() {
@@ -237,7 +237,7 @@ ui.addEventListener('click', (e) => {
   if (d.back !== undefined) { sound.ui('back'); return title(); }
   sound.ui('tap');
   if (d.turn) { pick.look = (pick.look + +d.turn + RIDERS.length) % RIDERS.length; store.set('look', pick.look); refresh(); }
-  else if (d.look !== undefined) { pick.look = +d.look; store.set('look', pick.look); refresh(); }
+  else if (d.look !== undefined) { pick.look = +d.look < 0 ? (pick.look + 1 + Math.floor(Math.random() * (RIDERS.length - 1))) % RIDERS.length : +d.look; store.set('look', pick.look); refresh(); }
   else if (d.track) setTrack(d.track); else if (d.level !== undefined) setLevel(+d.level);
   else if (d.step) session.set({ riders: Math.max(2, Math.min(8, (session.settings.riders || 8) + +d.step)) });
   else if (d.add !== undefined) { const slot = locals().some((p) => p.slot === 0) ? 1 : 0; session.addLocal(slot); if (!slot) session.setLook('k0', pick.look); }

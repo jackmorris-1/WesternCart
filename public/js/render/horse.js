@@ -402,11 +402,10 @@ export function createHorse(look = 0) {
       // stand: rest a hind leg, breathe
       if (wI > 0.01) { set('huL', -0.12, 0, 0, wI); set('hsL', 0.32, 0, 0, wI); set('hkL', -0.28, 0, 0, wI); set('hfL', 0.45, 0, 0, wI); y += Math.sin(t * 2) * 0.006 * wI; }
 
-      // --- each mount carries itself differently: a deer bounds, a moose lollops, a bull charges head down, a hedgehog scurries ---
-      if (MV?.still) for (const n of ['neck1', 'neck2', 'head']) P[B[n] * 3] *= MV.still; // no long neck to pump
-      if (MV) { const up = 1 - m.air, S1 = Math.sin(TAU * ph + 0.6), S2 = Math.sin(TAU * ph - 0.9), run = wG * up; y += (MV.bound || 0) * run * Math.max(0, S1); pitch += (MV.rock || 0) * run * S2 - (MV.leap || 0) * m.air; roll += (MV.waddle || 0) * (wG + wT) * up * Math.sin(TAU * ph * (MV.scurry ? 1 : 0.5));
+      // --- each mount carries itself differently: a deer bounds, a moose lollops, a bull charges head down, a wolf lopes low ---
+      if (MV) { const up = 1 - m.air, S1 = Math.sin(TAU * ph + 0.6), S2 = Math.sin(TAU * ph - 0.9), run = wG * up; y += (MV.bound || 0) * run * Math.max(0, S1); pitch += (MV.rock || 0) * run * S2 - (MV.leap || 0) * m.air; roll += (MV.waddle || 0) * (wG + wT) * up * Math.sin(TAU * ph * 0.5);
         add('neck1', (MV.neck || 0) * (1 - 0.35 * m.air) + (MV.nod || 0) * S2 * (wG + wT * 0.6)); add('neck2', MV.neck2 || 0); add('head', (MV.head || 0) - (MV.nod || 0) * 0.6 * S2 * wG);
-        if (MV.scurry) { yaw += Math.sin(TAU * ph) * 0.05 * wG; add('neck1', 0, Math.sin(t * 2.3) * 0.18 * wI); } else if (wI > 0.01) { add('neck1', Math.max(0, Math.sin(t * 0.7)) * 0.16 * wI, Math.sin(t * 0.9) * 0.22 * wI); add('head', 0, Math.sin(t * 1.1 + 1) * 0.16 * wI); }
+        if (wI > 0.01) { add('neck1', Math.max(0, Math.sin(t * 0.7)) * 0.16 * wI, Math.sin(t * 0.9) * 0.22 * wI); add('head', 0, Math.sin(t * 1.1 + 1) * 0.16 * wI); }
         if (MV.paw && wI > 0.01) { const p = Math.max(0, Math.sin(t * 1.1)), k = Math.sin(t * 7) * p; leg(1, wI * sst(0, 0.3, p), -0.05, -0.35 + k * 0.45, 0.75 - k * 0.3, 0.35); add('neck1', 0.2 * p * wI); } } // pawing the dirt
       // --- rider base ---
       const crouch = wG * lerp(0.3, 0.4, sst(20, 42, sp)) + m.boost * 0.14;

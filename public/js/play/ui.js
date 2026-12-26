@@ -62,7 +62,7 @@ function codeScreen(problem) {
 
 function riderPicker(taken, pick) {
   const grid = h('div', { class: 'riders', role: 'group', 'aria-label': 'Riders' });
-  const draw = () => grid.replaceChildren(...RIDERS.map((r, i) => h('button', { type: 'button', style: `--rc:${r.color}`, 'aria-pressed': String(i === me.look), 'aria-label': r.name, disabled: taken.has(i) && i !== me.look, onclick: () => { me.look = i; put('look', i); paint(i); buzz(8); draw(); pick?.(i); } }, horse(i))));
+  const draw = () => grid.replaceChildren(...RIDERS.map((r, i) => h('button', { type: 'button', style: `--rc:${r.color}`, 'aria-pressed': String(i === me.look), 'aria-label': r.name, disabled: taken.has(i) && i !== me.look, onclick: () => { me.look = i; put('look', i); paint(i); buzz(8); draw(); pick?.(i); } }, horse(i))), h('button', { type: 'button', class: 'dice', 'aria-label': 'Surprise me', onclick: () => { const free = RIDERS.map((_, i) => i).filter((i) => i !== me.look && !taken.has(i)); if (free.length) grid.children[free[Math.floor(Math.random() * free.length)]].click(); } }, '?'));
   draw(); return grid;
 }
 

@@ -1,7 +1,7 @@
 // What makes a moose a moose. Every mount shares the horse's skeleton, so gallop, drift, jumps, tricks and falls all work the same for everybody;
 // here each one gets its own muscle volumes, head gear, markings and way of moving. Looks only: speed and handling are identical (world.js never sees this file).
 //   sculpt(VOL)  returns the volumes to polygonise ([ax,ay,az, bx,by,bz, ra, rb, blend, xScale], see horse.js)
-//   dress(b, k)  adds antlers, quills, ears, beard... k = { coat, mane, look, tube, hit, bodyW, ... } from buildGeometry
+//   dress(b, k)  adds antlers, horns, ears, beard... k = { coat, mane, look, tube, hit, bodyW, ... } from buildGeometry
 //   tint(q, c, k) paints the coat at a point
 //   move         how it carries itself, read by animate() in horse.js
 import * as THREE from 'three';
@@ -71,17 +71,27 @@ export const MOUNTS = {
       k.rope(0.026, mul(k.coat, 0.75)); for (let i = 0; i < 7; i++) { const a = i * 0.9; k.tube([[Math.cos(a) * 0.02, 0.78, -1.48], [Math.cos(a) * 0.06, 0.62, -1.5 + Math.sin(a) * 0.05], [Math.cos(a) * 0.04, 0.42, -1.54]], [0.03, 0.045, 0.004], C('#150c0a'), C('#2a1a14'), [['tail5', 1]]); } },
     move: { neck: 0.34, neck2: 0.12, head: -0.1, bound: 0.05, rock: 0.13, nod: 0.12, cadence: 1.0, paw: 1 },
   },
-  hedgehog: {
-    name: 'Hedgehog', leg: 1.75, wide: 0.64, low: 0.42, paws: '#f0cfa8', axis: 1.12, mouth: [1.03, 1.3], mouthBone: 'neck1',
-    seg: [['hips', 0, 1.1, -0.95, 0, 1.1, -0.38, 0.4], ['body', 0, 1.1, -0.3, 0, 1.1, 0.12, 0.42], ['chest', 0, 1.1, 0.26, 0, 1.08, 0.56, 0.38], ['neck1', 0, 1.1, 0.86, 0, 1.03, 1.42, 0.22]],
-    sculpt: () => [[0, 0.88, -0.6, 0, 0.88, 0.3, 0.42, 0.38, 0.14, 1.1], [0, 1.12, -0.5, 0, 1.1, 0.2, 0.5, 0.48, 0.1, 1.08], [0, 1.08, -0.72, 0, 1.08, -0.5, 0.4, 0.46, 0.1, 1.05], [0, 1.1, 0.35, 0, 1.08, 0.72, 0.46, 0.33, 0.12, 1.02], [0, 1.08, 0.75, 0, 1.03, 1.05, 0.31, 0.2, 0.1, 1], [0, 1.02, 1.05, 0, 1.04, 1.44, 0.165, 0.062, 0.08, 1], [0.12, 1.0, 0.96, 0.1, 0.99, 1.06, 0.13, 0.11, 0.06, 1], [0.2, 0.78, 0.5, 0.18, 0.66, 0.55, 0.15, 0.13, 0.06, 1], [0.22, 0.78, -0.72, 0.2, 0.66, -0.78, 0.17, 0.14, 0.06, 1]],
-    tint: (q, c, k) => { const face = C('#f4dcb8'); c = mix(k.mane, face, Math.max(sst(0.62, 0.8, q.z), sst(0.86, 0.72, q.y))); return mix(c, C('#c98a62'), sst(1.2, 1.4, q.z) * 0.35); },
-    dress: (b, k) => { const N = [['neck1', 1]]; b.rough = 0.25; k.ball([0, 1.05, 1.51], 0.072, C('#160d0c'), N); k.ball([0.02, 1.085, 1.565], 0.016, C('#fff6e8'), N); b.rough = 0.6; eyes(b, k, [0.72, 0.62, 0.62], 0.052, [0, 1.06, 1.0], N);
-      both((x) => { const p = k.hit([0, 1.1, 0.78], [0.78 * x, 0.78, 0.12]); k.tube([[p[0] * 0.85, p[1] - 0.05, p[2]], [p[0] * 1.08, p[1] + 0.05, p[2] + 0.02], [p[0] * 1.18, p[1] + 0.13, p[2]]], [0.07, 0.085, 0.02], C('#d9a57c'), C('#a8714e'), N); });
-      k.tube([[0.07, 0.955, 1.3], [0.0, 0.935, 1.36], [-0.07, 0.955, 1.3]], [0.008, 0.013, 0.008], C('#5a2a20'), C('#5a2a20'), N);
-      for (let i = 0; i < 560; i++) { const y = 1 - (2 * (i + 0.5)) / 560, r = Math.sqrt(1 - y * y), a = i * 2.39996, d = [Math.cos(a) * r, y, Math.sin(a) * r]; if (y < -0.42 || d[2] > 0.93) continue; const back = i % 2 ? -0.35 : 0.3, p = k.hit([0, 1.1, back], d); if (p[2] > 0.74 + d[1] * 0.06 || (p[1] < 0.9 && p[2] > 0.3)) continue;
-        if (Math.abs(p[0]) < 0.44 && p[1] > 1.2 && p[2] > -0.66 && p[2] < 0.42) continue; if (p[2] > -0.2 && p[2] < 0.42 && p[1] > 0.7) continue; // room for the saddle and the rider's legs
-        const L = 0.2 + k.rnd() * 0.12, q = [d[0] * 0.75, d[1] * 0.7 + 0.12, d[2] * 0.4 - 0.62], l = Math.hypot(...q), tip = p.map((v, j) => v + (q[j] / l) * L), root = p.map((v, j) => v - (q[j] / l) * 0.05); k.tube([root, p.map((v, j) => (v * 0.45 + tip[j] * 0.55)), tip], [0.034, 0.026, 0.002], mul(k.mane, 0.8 + k.rnd() * 0.5), C('#f7e3bd'), k.bodyW({ x: p[0], y: p[1], z: p[2] }), 5); } },
-    move: { cadence: 1.55, waddle: 0.075, bound: 0.05, rock: 0.05, nod: 0.05, scurry: 1, still: 0.25 },
+  goat: {
+    name: 'Mountain goat', leg: 1.04, wide: 0.5, sculpt: (V) => shape(V, { torso: 1.06, rump: 1.0, breast: 1.12, leg: 0.96, shoulder: 1.16, neck: 1.16, crest: 1.1, skull: 1.0, muzzle: 0.92 }, [[0, 1.56, 0.34, 0, 1.62, 0.52, 0.19, 0.17, 0.1, 0.9], [0, 1.2, 0.76, 0, 1.6, 1.02, 0.17, 0.13, 0.09, 0.85]], ['dock']),
+    tint: (q, c) => { c = mix(c, C('#c9b79c'), sst(1.1, 0.85, q.y) * 0.55); if (q.z > 1.52) c = mix(c, C('#8d7a72'), 0.7); return c; },
+    dress: (b, k) => { ears(b, k, 0.17, 0.045, -0.02); both((x) => { const p = k.hit([0, 2.1, 1.27], [x, 0.14, 0.38]); b.rough = 0.25; k.ball(p, 0.034, C('#ffc531'), H); k.ball([p[0] + 0.02 * x, p[1], p[2] + 0.01], 0.018, C('#120a08'), H); b.rough = 0.6; }); nose(k, C('#1a1010'), H, 1.8, 1.7, 0.036); k.ball([0, 1.8, 1.735], 0.04, C('#2a1c1c'), H);
+      both((x) => { const R = [[0.055, 2.24, 1.16], [0.1, 2.46, 1.14], [0.16, 2.68, 1.02], [0.22, 2.82, 0.82], [0.27, 2.84, 0.6], [0.3, 2.76, 0.42]], r = [0.062, 0.06, 0.053, 0.043, 0.028, 0.004]; k.tube(R.map((q) => [q[0] * x, q[1], q[2]]), r, C('#241a20'), C('#57454e'), H, 8); // horns swept right back
+        for (let i = 0; i < 9; i++) { const t = 0.25 + i * 0.42, a = Math.floor(t), f = t - a, P = R[a], Q = R[a + 1], d = Q.map((v, j) => v - P[j]), l = Math.hypot(...d), c = P.map((v, j) => lerp(v, Q[j], f)), w = lerp(r[a], r[a + 1], f) + 0.011; k.tube([c.map((v, j) => v - (d[j] / l) * 0.02), c, c.map((v, j) => v + (d[j] / l) * 0.02)].map((q) => [q[0] * x, q[1], q[2]]), [w * 0.8, w, w * 0.8], C('#6e5a62'), C('#6e5a62'), H, 8); } }); // with growth rings
+      for (let i = 0; i < 11; i++) { const x = (k.rnd() - 0.5) * 0.09, z = 1.46 + k.rnd() * 0.14; k.tube([[x, 1.77, z], [x * 1.4, 1.62, z + 0.01], [x * 0.7, 1.42 - k.rnd() * 0.1, z - 0.05]], [0.036, 0.034, 0.003], mul(k.coat, 0.96), mul(k.coat, 0.8), H); } // the beard
+      beard(b, k, mul(k.coat, 0.98), 0.38, 34); scut(b, k, k.coat, 0.14, 0.07);
+      for (let i = 0; i < 70; i++) { const x = i % 2 ? 1 : -1, u = k.rnd(), z = lerp(-0.98, 0.74, u); if (z > -0.16 && z < 0.4) continue; const a = 0.95 + k.rnd() * 0.75, p = k.hit([0, 1.3, z], [Math.sin(a) * x, Math.cos(a), 0]), L = 0.2 + k.rnd() * 0.16; k.tube([[p[0] * 0.96, p[1] + 0.05, p[2] + 0.02], [p[0] * 1.04, p[1] - L * 0.45, p[2] - 0.02], [p[0] * 0.98, p[1] - L, p[2] - 0.06]], [0.05, 0.044, 0.003], mul(k.coat, 0.88 + k.rnd() * 0.16), mul(k.coat, 0.74), k.bodyW({ x: p[0], y: p[1], z: p[2] }), 5); } }, // long winter coat
+    move: { neck: 0.12, head: -0.08, bound: 0.16, rock: 0.12, cadence: 1.14, leap: 0.12, nod: 0.08, paw: 1 },
+  },
+  wolf: {
+    name: 'Wolf', leg: 0.92, paws: '#8f98ab', sculpt: (V) => shape(V, { torso: 0.94, rump: 0.84, breast: 0.95, leg: 0.8, shoulder: 0.9, neck: 1.18, crest: 1.2, strap: 0.9, skull: 1.16, muzzle: 0.86 }, [[0, 1.3, 0.8, 0, 1.78, 1.02, 0.2, 0.17, 0.1, 1.0], [0.1, 1.98, 1.12, 0.09, 1.92, 1.2, 0.09, 0.075, 0.05, 1]], ['dock']),
+    tint: (q, c, k) => { const w = C('#e9edf6'); c = mix(c, k.mane, sst(1.42, 1.66, q.y + Math.max(0, q.z - 0.5) * -0.55) * 0.75); c = mix(c, w, sst(1.12, 0.98, q.y) * 0.75); if (q.z > 0.5 && q.z < 1.25) c = mix(c, w, sst(0.02, 0.14, (q.z - 0.52) * 0.85 - (q.y - 1.25) * 0.62) * 0.85); if (q.z > 1.2 && Math.abs(q.x) > 0.035 && q.y < 2.02) c = mix(c, w, 0.7); return c; },
+    dress: (b, k) => { const inn = C('#c98f98'); both((x) => { b.loft([[0.1, 2.17, 1.1, 0.085, 0.045], [0.125, 2.3, 1.09, 0.07, 0.034], [0.135, 2.42, 1.07, 0.04, 0.02], [0.135, 2.53, 1.05, 0.004, 0.004]].map(([a, y, z, w, t]) => ({ p: [a * x, y, z], r: [w, t], c: mul(k.mane, 0.9) })), { segs: 8, sideRef: [1, 0, 0], w: H }); b.loft([[0.105, 2.19, 1.128, 0.052, 0.022], [0.13, 2.31, 1.116, 0.042, 0.016], [0.137, 2.44, 1.085, 0.006, 0.006]].map(([a, y, z, w, t]) => ({ p: [a * x, y, z], r: [w, t], c: inn })), { segs: 7, sideRef: [1, 0, 0], w: H });
+        const p = k.hit([0, 2.09, 1.27], [0.9 * x, 0.18, 0.55]); b.rough = 2; k.ball(p, 0.034, C('#ffd21f'), H); b.rough = 0.3; k.ball([p[0] + 0.012 * x, p[1], p[2] + 0.022], 0.015, C('#120a08'), H); b.rough = 0.6; k.tube([[p[0] - 0.05 * x, p[1] + 0.025, p[2] + 0.05], [p[0], p[1] + 0.05, p[2] + 0.01], [p[0] + 0.02 * x, p[1] + 0.07, p[2] - 0.06]], [0.012, 0.024, 0.006], C('#1b1c26'), C('#1b1c26'), H); // glaring
+        for (const [z, l] of [[1.6, 0.095], [1.5, 0.055]]) k.tube([[0.055 * x, 1.79, z], [0.06 * x, 1.79 - l * 0.6, z + 0.01], [0.058 * x, 1.79 - l, z + 0.004]], [0.017, 0.013, 0.002], C('#fffaf0'), C('#fffaf0'), H); // fangs
+        for (let i = 0; i < 9; i++) { const y = lerp(2.08, 1.86, i / 8), q = k.hit([0, y, 1.1], [x, 0, 0.05]); k.tube([[q[0] * 0.85, y, q[2]], [q[0] * 1.15, y - 0.05, q[2] - 0.07], [q[0] * 1.3, y - 0.12, q[2] - 0.16]], [0.045, 0.036, 0.003], mix(k.coat, C('#e9edf6'), 0.5), k.coat, H); } }); // cheek ruff
+      b.rough = 0.25; k.ball([0, 1.83, 1.74], 0.05, C('#0e0c12'), H); b.rough = 0.6; beard(b, k, C('#e4e9f3'), 0.27, 30);
+      for (let i = 0; i < 30; i++) { const t = i / 29, y = lerp(1.62, 2.12, t), z = lerp(0.5, 1.0, t) + (k.rnd() - 0.5) * 0.05, x = (k.rnd() - 0.5) * 0.16; k.tube([[x, y - 0.06, z + 0.03], [x * 1.2, y + 0.1, z - 0.07], [x * 1.1, y + 0.12, z - 0.24]], [0.06, 0.045, 0.004], mul(k.mane, 0.85 + k.rnd() * 0.3), k.mane, [[t < 0.3 ? 'chest' : t < 0.7 ? 'neck1' : 'neck2', 1]], 5); } // hackles up
+      k.rope(0.115, k.coat); k.rope(0.08, C('#dfe5f0')); },
+    move: { neck: 0.26, neck2: 0.05, head: -0.2, bound: 0.07, rock: 0.14, cadence: 1.16, leap: 0.1, nod: 0.05 },
   },
 };
