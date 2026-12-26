@@ -1,4 +1,5 @@
 // The phone (or second laptop): join, lobby, race controller, results.
+import { layout as screenCells, squareName } from '../shared/squares.js';
 import { Client } from './client.js';
 import { Tilt, pictureRotation, screenAngle, tiltPossible } from './tilt.js';
 import { icon } from '../shared/icons.js';
@@ -134,13 +135,22 @@ function trackPicker() {
   return h('div', { class: 'trail' }, lobby.you?.boss ? h('button', { 'aria-label': 'Previous trail', onclick: step(-1), svg: icon('back') }) : null, h('div', {}, h('b', {}, t.name), t.blurb), lobby.you?.boss ? h('button', { 'aria-label': 'Next trail', onclick: step(1), svg: icon('back') }) : null);
 }
 const posse = (players, tail) => h('div', { class: 'posse' }, players.map((p) => h('div', { style: `--rc:${RIDERS[p.look]?.color}`, class: p.you ? 'you' : null }, horse(p.look), h('span', {}, p.name), h('em', {}, ...[tail(p)].flat()))));
+// Pick your square on the big screen. Tap one, or step left and right. Whoever was there takes yours.
+function squarePicker() {
+  const q = lobby?.squares, you = lobby?.you; if (!q || !you) return null; const n = q.who.length, k = q.who.findIndex((w) => w.pid === you.pid); if (n < 2 || k < 0) return null;
+  const go = (v) => { if (v === k) return; buzz(12); client.send({ k: 'square', v }); }, { cells } = screenCells(n, q.wide);
+  return h('div', { class: 'squares' }, h('p', {}, 'Your square on the big screen: ', h('b', {}, squareName(k, n, q.wide))),
+    h('div', { class: 'pickrow' }, h('button', { type: 'button', class: 'step', 'aria-label': 'Previous square', svg: icon('back'), onclick: () => go((k + n - 1) % n) }),
+      h('div', { class: 'bigscreen', style: `aspect-ratio:${q.wide ? '16/9' : '9/12'}`, role: 'group', 'aria-label': 'Squares' }, cells.map(([x, y, w, hh], i) => { const p = q.who[i]; return h('button', { type: 'button', class: i === k ? 'you' : null, 'aria-pressed': String(i === k), 'aria-label': `${squareName(i, n, q.wide)}, ${i === k ? 'you' : p.name}`, style: `--rc:${RIDERS[p.look]?.color};left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${hh * 100}%`, onclick: () => go(i) }, h('b', {}, p.name), i === k ? h('small', {}, 'You') : null); })),
+      h('button', { type: 'button', class: 'step next', 'aria-label': 'Next square', svg: icon('back'), onclick: () => go((k + 1) % n) })));
+}
 let picking = false;
 function lobbyScreen() {
   const you = lobby.you || {}, taken = new Set(lobby.players.filter((p) => p.pid !== you.pid).map((p) => p.look)), others = lobby.players.filter((p) => p.pid !== you.pid), waitingOn = others.filter((p) => !p.ready).length;
   const page = picking ? h('div', { class: 'page two' }, h('h1', {}, 'Pick your horse'), riderPicker(taken, (v) => client.send({ k: 'look', v })), h('div', { class: 'grow' }), h('button', { class: 'go', onclick: () => { picking = false; lobbyScreen(); } }, 'That’s my horse'))
     : h('div', { class: 'page two' }, h('div', { class: 'col' }, h('h1', {}, `You’re in, ${you.name || me.name}`), trackPicker(), me.mode === 'tilt' ? h('div', { class: 'col', style: 'gap:6px' }, h('p', {}, 'Turn your phone sideways and tip it to try the steering.'), h('div', { class: 'try' }, h('u', {}))) : h('p', { class: me.tiltWhy ? 'note' : null }, me.tiltWhy || (me.mode === 'keys' ? 'Hold W to gallop. A and D steer. Hold Space in bends to drift, tap it to kick your horse or do tricks in the air. Q and R kick rivals, E uses your item.' : 'Turn your phone sideways. Left thumb: hold to gallop, slide to steer. Right thumb: tap to kick, hold to drift, swipe sideways to kick a rival, swipe up for your item.')),
       h('div', { class: 'opts', style: 'width:auto' }, h('button', { class: 'alt', onclick: () => { picking = true; lobbyScreen(); } }, 'Change horse'), h('button', { class: 'alt', onclick: () => controls(app) }, 'Controls'))),
-      h('div', { class: 'col fill' }, posse(lobby.players, (p) => (p.ready ? 'Ready' : 'Not ready')), h('div', { class: 'grow' }),
+      h('div', { class: 'col fill' }, squarePicker(), posse(lobby.players, (p) => (p.ready ? 'Ready' : 'Not ready')), h('div', { class: 'grow' }),
         you.boss ? h('button', { class: 'go', onclick: () => { buzz(20); client.send({ k: 'start' }); } }, waitingOn ? 'Start anyway' : 'Start the race')
           : h('button', { class: `go${you.ready ? ' on' : ''}`, onclick: () => { buzz(12); client.send({ k: 'ready', v: !you.ready }); } }, you.ready ? 'Ready. Waiting for the start' : 'I’m ready')));
   const top = document.getElementById('sheet')?.scrollTop, panel = app.querySelector(':scope > .panel'); sheet('lobby', page); if (top) document.getElementById('sheet').scrollTop = top; if (panel) app.append(panel);
@@ -233,11 +243,11 @@ function remode() { if (deck && race && screen_ === 'race') openDeck(); else if 
 
 function shout(text, sub, dur = 0.9) { const s = deck?.el.querySelector('.shout'); if (!s) return; s.replaceChildren(text, ...(sub ? [h('small', {}, sub)] : [])); s.style.setProperty('--dur', `${dur}s`); s.classList.remove('show'); void s.offsetWidth; s.classList.add('show'); }
 
-function onRace(m) { race = m; hud = {}; paint(m.riders?.[m.you]?.look ?? me.look); wake(); openDeck(); }
+function onRace(m) { race = m; hud = {}; paint(m.riders?.[m.you]?.look ?? me.look); wake(); openDeck(); if (m.square && m.square.n > 1 && !me.view) { const { k, n, wide, name } = m.square; deck.el.append(h('div', { class: 'where' }, h('div', { class: 'bigscreen', style: `aspect-ratio:${wide ? '16/9' : '9/12'}` }, screenCells(n, wide).cells.map(([x, y, w, hh], i) => h('i', { class: i === k ? 'you' : null, style: `left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${hh * 100}%` }))), h('p', {}, 'You’re ', h('b', {}, name.toLowerCase())))); } }
 function onHud(m) { const was = hud; hud = m; if (!deck || deck.finish) return;
   if (m.phase === 'count') { const n = Math.ceil(m.count); if (n !== deck.n && n <= 3 && n > 0) { deck.n = n; shout(String(n), n > 1 ? 'Hold right on 1 for a flying start' : 'Hold right now!', 1); buzz(20); } } else if (was.phase === 'count' && m.phase === 'race') { shout('Ride!', null, 0.8); buzz(60); }
   if (m.fin && !was.fin) { releaseAll(); shout(`${m.place}${suffix(m.place)}`, 'Across the line. Waiting for the rest', 60); }
-  deck.el.classList.toggle('counting', m.phase === 'count' && m.count <= 3); drawHud(was); }
+  deck.el.classList.toggle('counting', m.phase === 'count' && m.count <= 3); deck.el.classList.toggle('lineup', m.phase === 'count' && m.count > 3); drawHud(was); }
 // First-race coaching: one plain instruction at a time, gone once you've done it.
 const learned = get('learned', {}); let slid = 0;
 function coach() {
@@ -246,7 +256,7 @@ function coach() {
     if (hud.down) t = ''; else if (!learned.go) { if (i.go) slid += 0.25; if (slid > 1.5) learn('go'); t = me.mode === 'keys' ? 'Hold W to gallop, A and D to steer' : me.mode === 'thumb' ? 'Keep your left thumb down to gallop. Slide it to steer' : 'Keep your left thumb down to gallop. Tip to steer'; }
     else if (!learned.item && hud.item) t = me.mode === 'keys' ? 'Press E to use your item' : 'Swipe up on the right to use your item';
     else if (!learned.slide) t = hud.level > 1 ? 'Now let go for a burst' : i.drift ? 'Keep holding and steer into the bend' : me.mode === 'keys' ? 'In a bend, hold Space and steer' : 'In a bend, hold your right thumb and steer';
-    else if (!learned.kick) t = me.mode === 'keys' ? 'Tap Space to kick your horse faster' : 'Tap right to kick your horse faster';
+    else if (!learned.kick && !hud.kick) t = 'Long drifts, ramps and crates earn you kicks'; else if (!learned.kick) t = me.mode === 'keys' ? 'You earned a kick. Tap Space to use it' : 'You earned a kick. Tap right to use it';
     else if (!learned.jab) t = me.mode === 'keys' ? 'Q and R kick the rider beside you' : 'Swipe left or right to kick the rider beside you';
     else if (!learned.trick) t = me.mode === 'keys' ? 'Tap Space in the air for a trick' : 'Tap right in the air for a trick';
   }
@@ -263,13 +273,14 @@ function drawHud(was = {}) {
   const face = it || (hud.rolling ? ITEMS[1 + (rollI = (rollI + 3) % (ITEMS.length - 1))] : null); $('.held i').innerHTML = icon(face?.id || 'crate'); $('.held b').textContent = hud.rolling ? 'Wait for it' : it ? it.name : 'No item'; $('.held small').textContent = hud.rolling ? '' : it ? 'Swipe up!' : 'Ride through a crate';
   if (it && it !== ITEMS[was.item || 0]) { item.classList.remove('got'); void item.offsetWidth; item.classList.add('got'); buzz([12, 40, 24]); }
 }
-const HITS = { snake: 'Snakebit!', tumble: 'Tumbled!', shoe: 'Horseshoed!', boom: 'Kaboom!', devil: 'Twisted!', ram: 'Trampled!', train: 'Train!', cow: 'Moo!', cart: 'Mine cart!', goat: 'Goated!', bull: 'Bull!', ball: 'Wrecked!', wall: 'Splat!', kick: 'Kicked off!', slam: 'Slammed!' };
+const HITS = { snake: 'Snakebit!', tumble: 'Tumbled!', shoe: 'Horseshoed!', boom: 'Kaboom!', devil: 'Twisted!', ram: 'Flattened!', train: 'Train!', cow: 'Moo!', cart: 'Mine cart!', goat: 'The goat!', bull: 'Bull!', ball: 'Wrecked!', wall: 'Splat!', kick: 'Kicked off!', slam: 'Slammed!', tree: 'Timber!', snowball: 'Snowballed!' };
 function onFx(e) {
   if (!deck || deck.finish) return; if (e.i === race?.you) { if (e.type === 'boost' && e.k === 'slide') learn('slide'); if (e.type === 'use') learn('item'); if (e.type === 'boost' && e.k === 'trick') learn('trick'); } if (deck.sound && !deck.stage) snd?.event(e, 1);
   if (e.type === 'hit') { shout(HITS[e.k] || 'Oof!', 'Tap to climb back on', 1.1); deck.el.classList.remove('hit'); void deck.el.offsetWidth; deck.el.classList.add('hit'); buzz([80, 40, 120]); }
-  else if (e.type === 'jabhit') { learn('jab'); shout('Booted!', null, 0.6); buzz([50, 20, 80]); } else if (e.type === 'jab') buzz(25);
+  else if (e.type === 'jabhit') { learn('jab'); if (e.i === race?.you) { shout('Booted!', null, 0.6); buzz([70, 20, 110]); } else buzz([140, 30, 90]); } else if (e.type === 'jab') buzz(25);
+  else if (e.type === 'spur') { shout('+1 kick', null, 0.6); buzz([15, 25, 35]); } else if (e.type === 'dry') { shout('No kicks!', 'Drift to earn one', 0.7); buzz(8); } else if (e.type === 'shot') { shout('Under fire!', 'Swerve!', 0.6); buzz([25, 15, 25]); }
   else if (e.type === 'kick') { learn('kick'); buzz([30, 20, 50]); }
-  else if (e.type === 'boost') buzz(e.k === 'pad' ? 30 : [20, 20, 60]); else if (e.type === 'charge') buzz(10 + e.lv * 8); else if (e.type === 'stumble') { shout({ snake: 'Snake bite!', shoe: 'Clanged!', tumble: 'Tumbleweed!', overcook: 'Held too long!', goat: 'Goated!', kick: 'Booted!' }[e.k] || 'Tripped!', null, 0.8); buzz(70); } else if (e.type === 'clear') buzz(18); else if (e.type === 'barrel') { shout('Barrel!', null, 0.6); buzz(45); } else if (e.type === 'apex') { shout('Tight line!', null, 0.6); buzz([10, 20, 30]); } else if (e.type === 'slam') { shout('Slam!', null, 0.8); buzz([60, 20, 90]); } else if (e.type === 'mount') { shout('Back on!', null, 0.6); buzz([20, 20, 20]); } else if (e.type === 'plunge') { shout('Whoops!', null, 1); buzz(160); } else if (e.type === 'vent') buzz(60);
+  else if (e.type === 'boost') buzz(e.k === 'pad' ? 30 : [20, 20, 60]); else if (e.type === 'charge') buzz(10 + e.lv * 8); else if (e.type === 'stumble') { shout({ snake: 'Snake bite!', shoe: 'Clanged!', tumble: 'Tumbleweed!', overcook: 'Held too long!', shot: 'Shot up!', blast: 'Blasted!', kick: 'Booted!' }[e.k] || 'Tripped!', null, 0.8); buzz(70); } else if (e.type === 'clear') buzz(18); else if (e.type === 'barrel') { shout('Barrel!', null, 0.6); buzz(45); } else if (e.type === 'apex') { shout('Tight line!', null, 0.6); buzz([10, 20, 30]); } else if (e.type === 'slam') { shout('Slam!', null, 0.8); buzz([60, 20, 90]); } else if (e.type === 'mount') { shout('Back on!', null, 0.6); buzz([20, 20, 20]); } else if (e.type === 'plunge') { shout('Whoops!', null, 1); buzz(160); } else if (e.type === 'vent') buzz(60);
   else if (e.type === 'block') { shout('Blocked!', null, 0.8); buzz(40); } else if (e.type === 'nope') { shout('Nobody in reach', null, 0.6); buzz(8); } else if (e.type === 'buck') shout('Too eager!', null, 1); else if (e.type === 'lap' && e.last) { shout('Last lap!', null, 1.2); buzz([40, 40, 40]); }
 }
 
@@ -294,10 +305,10 @@ function drawMap(d, poses) {
 
 // ---------- Results ----------
 const againBtn = () => (lobby?.you?.boss !== false ? h('button', { class: 'go', onclick: (e) => { buzz(20); e.currentTarget.disabled = true; client.send({ k: 'again' }); } }, 'Ride again') : h('button', { class: `go${lobby.you.ready ? ' on' : ''}`, onclick: () => client.send({ k: 'ready', v: !lobby.you.ready }) }, lobby.you.ready ? 'Waiting for the start' : 'Ready for another'));
-const drawAgain = () => { const b = deck?.el.querySelector('.finish .go'); if (b) b.replaceWith(againBtn()); };
+const drawAgain = () => { const b = deck?.el.querySelector('.finish .go'); if (b) b.replaceWith(againBtn()); const c = deck?.el.querySelector('.finish .sq'); if (c) c.replaceChildren(...[squarePicker()].filter(Boolean)); };
 function onResults(m) {
   const mine = m.rows.find((r) => r.you); openResults(); race = null; if (lobby?.you?.ready && !lobby.you.boss) { lobby.you.ready = false; client.send({ k: 'ready', v: false }); }
-  deck.el.append(h('div', { class: 'finish' }, h('div', { class: 'me' }, mine ? placeEl(mine.place) : h('h1', {}, 'Race over'), againBtn()), posse(m.rows, (r) => [h('span', { class: 't' }, clock(r.time)), h('span', { class: 'n' }, r.total != null ? `${r.total} pts` : '')])));
+  deck.el.append(h('div', { class: 'finish' }, h('div', { class: 'me' }, mine ? placeEl(mine.place) : h('h1', {}, 'Race over'), h('div', { class: 'sq', 'data-z': 'free' }, squarePicker()), againBtn()), posse(m.rows, (r) => [h('span', { class: 't' }, clock(r.time)), h('span', { class: 'n' }, r.total != null ? `${r.total} pts` : '')])));
   if (mine?.place === 1) buzz([60, 40, 60, 40, 160]);
 }
 function openResults() { closeDeck(); screen_ = 'results'; const el = h('div', { id: 'deck' }, h('div', { class: 'rays' })); app.replaceChildren(el); deck = { el, finish: true }; layout(); }

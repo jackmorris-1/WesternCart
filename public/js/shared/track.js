@@ -44,13 +44,16 @@ export class Track {
     // Holes: gaps you have to jump, and decks with no rail to stop you riding off the side.
     this.gap = new Uint8Array(N); this.edge = new Uint8Array(N); const flag = (list, A) => (list || []).forEach((r) => { for (let i = 0; i < N; i++) if (this.inRange(i / N, r.from, r.to)) A[i] = 1; }); flag(def.gaps, this.gap); flag(def.edges, this.edge);
     this.gaps = (def.gaps || []).map((g) => ({ s0: g.from * L, s1: g.to * L }));
+    // River you ride down, and sheet ice. `flow` is where the fast water runs.
+    this.wet = new Uint8Array(N); flag(def.river, this.wet); this.FLOW = 3; this.ice = (def.ice || []).map((c) => ({ s0: c.from * L, s1: c.to * L, d: c.d, w: c.w }));
+    this.bio = { green: mk(), snow: mk() }; for (const b of def.biomes || []) for (let i = 0; i < N; i++) if (this.inRange(i / N, b.from, b.to)) this.bio[b.k][i] = 1; for (const k in this.bio) for (let p = 0; p < 40; p++) { const c = this.bio[k].slice(); for (let i = 0; i < N; i++) this.bio[k][i] = (c[(i + N - 1) % N] + c[i] + c[(i + 1) % N]) / 3; }
     // Walls are distances from the centre line, separately for each side so shortcuts can open one side up.
     for (let i = 0; i < N; i++) this.wallL[i] = this.wallR[i] = this.hw[i] + (this.edge[i] ? 7 : this.kind[i] === 3 ? 0.4 : this.kind[i] === 2 ? 1 : 4);
     this.cuts = (def.cuts || []).map((c) => ({ ...c }));
     for (const c of this.cuts) { const W = c.side > 0 ? this.wallR : this.wallL, span = (c.to - c.from + 1) % 1; for (let i = 0; i < N; i++) { const q = ((i / N - c.from + 1) % 1) / span; if (q <= 1) W[i] += c.w * smooth(Math.min(q, 1 - q) * 3.6); } }
     for (const W of [this.wallL, this.wallR]) for (let p = 0; p < 6; p++) { const c = W.slice(); for (let i = 0; i < N; i++) W[i] = Math.min(c[i], (c[(i + N - 1) % N] + c[i] + c[(i + 1) % N]) / 3); }
     // Corners lean into the turn. Bridges, tunnels and ramps stay level.
-    for (let i = 0; i < N; i++) { const level = this.kind[i] >= 2 || (def.ramps || []).some((r) => Math.abs(((i / N - r.u + 1.5) % 1) - 0.5) * L < 26); this.bank[i] = level ? 0 : clamp(this.curv[i] * 10, -0.17, 0.17); }
+    for (let i = 0; i < N; i++) { const level = this.kind[i] >= 2 || this.wet[i] || this.wet[(i + 12) % N] || this.wet[(i + N - 12) % N] || (def.ramps || []).some((r) => Math.abs(((i / N - r.u + 1.5) % 1) - 0.5) * L < 26); this.bank[i] = level ? 0 : clamp(this.curv[i] * 10, -0.17, 0.17); }
     for (let p = 0; p < 14; p++) { const c = this.bank.slice(); for (let i = 0; i < N; i++) this.bank[i] = (c[(i + N - 1) % N] + c[i] * 2 + c[(i + 1) % N]) / 4; }
     // Corners. side 1 = right-hander.
     this.corners = [];
@@ -66,15 +69,17 @@ export class Track {
     this.hurdles = (def.hurdles || []).map((h) => { const i = Math.floor(h.u * N) % N; return { ...this.place(h.u * L, h.d * this.hw[i]), w: h.w * this.hw[i] }; }); // w = half length of the log
     // Barrels stand only where a rider sees them early: straight trail well before and after, nothing else close by, one side always open.
     this.barrels = [];
-    { const busy = [...(def.gaps || []).map((g) => ({ s: g.from * L })), ...this.boxes, ...this.pads, ...this.ramps, ...this.hurdles].map((o) => o.s).concat((def.hazards || []).flatMap((h) => (h.type === 'carts' || h.type === 'bulls' ? [h.from * L, h.to * L] : [h.u * L]))), spots = [];
+    { const busy = [...(def.gaps || []).map((g) => ({ s: g.from * L })), ...this.boxes, ...this.pads, ...this.ramps, ...this.hurdles].map((o) => o.s).concat((def.hazards || []).flatMap((h) => (h.from !== undefined ? [h.from * L, h.to * L] : [h.u * L]))), spots = [];
       if (!def.nobarrels) for (let s = 150; s < L - 60; s += 6) {
         let bend = 0; for (let q = -70; q <= 25; q += 5) bend = Math.max(bend, Math.abs(this.at(s + q, {}).curv));
         const room = Math.min(...busy.map((b) => Math.abs(this.delta(s, b)))), k = this.at(s, {}).kind; if (bend < 0.0125 && room > 24 && k !== 2) spots.push({ s, q: room - bend * 2500 });
       }
       spots.sort((a, b) => b.q - a.q); const got = []; for (const p of spots) if (got.length < 3 && got.every((g) => Math.abs(this.delta(g.s, p.s)) > L * 0.16)) got.push(p);
       got.sort((a, b) => a.s - b.s).forEach((p, n) => { const hw = this.at(p.s, {}).hw, side = n % 2 ? -1 : 1; for (const d of [0.32, 0.56]) this.barrels.push(this.place(p.s, side * d * hw)); }); }
-    this.hazards = (def.hazards || []).map((h) => (h.type === 'carts' || h.type === 'bulls' ? { ...h, s0: h.from * L, s1: h.to * L } : { ...h, ...this.place(h.u * L, 0), hw: this.hw[Math.floor(h.u * N) % N] }));
+    this.hazards = (def.hazards || []).map((h) => (h.from !== undefined ? { ...h, s0: h.from * L, s1: h.to * L } : { ...h, ...this.place(h.u * L, 0), hw: this.hw[Math.floor(h.u * N) % N] }));
   }
+  flow(s) { const i = Math.floor(((s % this.length) + this.length) % this.length / this.ds) % this.N; return (Math.sin(s * 0.036) * 0.42 + Math.sin(s * 0.0171 + 1.7) * 0.26) * this.hw[i]; }
+  icy(s, d) { for (const c of this.ice) if (s > c.s0 && s < c.s1 && Math.abs(d - c.d) < c.w * Math.min(1, (s - c.s0) / 9, (c.s1 - s) / 9)) return true; return false; }
   inRange(u, a, b) { return a <= b ? u >= a && u <= b : u >= a || u <= b; }
   place(s, d) { const p = this.at(s); return { s: p.s, d, x: p.x - p.tz * d, z: p.z + p.tx * d, y: p.y + p.bank * d, yaw: p.yaw }; }
   at(s, o = {}) {
@@ -116,6 +121,12 @@ export class Track {
     else if (h.type === 'bulls') { const len = h.s1 - h.s0; for (let i = 0; i < h.n; i++) { const q = (t * 17 + (i * len) / h.n) % len, edge = Math.min(1, q / 8, (len - q) / 8), s = h.s1 - q, o = this.at(s, {}), p = this.place(s, Math.sin(t * 0.7 + i * 2.4) * 0.72 * o.hw); out.push({ type: 'bull', i, ...p, yaw: p.yaw + Math.PI - Math.cos(t * 0.7 + i * 2.4) * 0.3, r: edge < 0.3 ? 0 : 1.5, scale: edge, walk: t * 1.6 + i }); } }
     else if (h.type === 'ball') { const a = Math.sin(t * h.w + (h.ph || 0)) * 1.02, R = 13, d = Math.sin(a) * h.hw * 1.05, p = this.place(h.s, d); out.push({ type: 'ball', i: 0, ...p, y: p.y + 0.4 + R * (1 - Math.cos(a)) * 0.35, top: p.y + 14, a, r: 1.9 }); }
     else if (h.type === 'vents') for (let i = 0; i < h.n; i++) { const q = (t + i * 0.8) % 3.2, p = this.place(h.s + i * 13, (i % 2 ? 0.42 : -0.42) * h.hw); out.push({ type: 'vent', i, ...p, on: q > 2.1, warn: q > 1.5 && q <= 2.1, r: 0, w: 2.7 }); }
+    else if (h.type === 'logs') { const len = h.s1 - h.s0; for (let i = 0; i < h.n; i++) { const q = (t * 9 + (i * len) / h.n) % len, edge = Math.min(1, q / 10, (len - q) / 10), s = h.s0 + q, o = this.at(s, {}), p = this.place(s, Math.sin(t * 0.42 + i * 2.1) * 0.62 * o.hw); out.push({ type: 'log', i, ...p, y: p.y + 0.1 + Math.sin(t * 2.6 + i) * 0.14, r: edge < 0.3 ? 0 : 2.6, w: edge < 0.3 ? -9 : 3, scale: edge, roll: t * 1.7 + i, yaw: p.yaw + Math.sin(t * 0.8 + i) * 0.16 }); } }
+    else if (h.type === 'trees') h.at.forEach((u, i) => { // it leans, it creaks, it comes down across half the trail, then springs back up for the next lot
+      const s = u * this.length, o = this.at(s, {}), sd = i % 2 ? 1 : -1, q = (t + i * 2.3) % 6.4, k = q < 3 ? 0 : q < 3.9 ? 0.07 + Math.sin(q * 34) * 0.025 : q < 4.45 ? 0.07 + 0.93 * ((q - 3.9) / 0.55) ** 2.4 : q < 5.6 ? 1 : 1 - smooth((q - 5.6) / 0.6), base = sd * (o.hw + 1.4), tip = base - sd * 14.5 * Math.sin(k * Math.PI / 2);
+      out.push({ type: 'tree', i, ...this.place(s, base), side: sd, k, warn: q > 3 && q < 3.9, falls: q > 4.2 && q < 5.75, crush: q < 4.6, lo: Math.min(base, tip), hi: Math.max(base, tip), r: 1 }); });
+    else if (h.type === 'snowballs') { const len = h.s1 - h.s0; for (let i = 0; i < h.n; i++) { const q = (t * 14 + (i * len) / h.n) % len, edge = Math.min(1, q / 8, (len - q) / 8), s = h.s1 - q, o = this.at(s, {}), r = 0.9 + 1.9 * (q / len), p = this.place(s, Math.sin(t * 0.5 + i * 2.7) * 0.68 * o.hw); out.push({ type: 'snowball', i, ...p, yaw: p.yaw + Math.PI, r: edge < 0.3 ? 0 : r, size: r, scale: edge, roll: (t * 14) / r }); } }
+    else if (h.type === 'shrooms') h.at.forEach(([u, d], i) => { const s = u * this.length, o = this.at(s, {}); out.push({ type: 'shroom', i, ...this.place(s, d * o.hw), r: 0 }); });
     else if (h.type === 'train') { const q = t % h.period, SPAN = 52, LEN = 42, V = 32, start = h.period - (SPAN * 2 + LEN) / V, run = q - start, front = -SPAN + run * V, p = this.place(h.s, 0); out.push({ type: 'train', i: 0, ...p, yaw: p.yaw - Math.PI / 2, front: Math.min(front, SPAN), back: Math.max(front - LEN, -SPAN), running: run > 0, warn: start + (SPAN - h.hw) / V - q, span: SPAN, len: LEN, r: 1.9 }); }
     return out;
   }

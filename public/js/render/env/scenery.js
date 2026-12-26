@@ -18,11 +18,11 @@ function butte(M, x, z, base, R, h, th, nz, r, segs, bands) {
   const top = rings[rings.length - 1], ctr = [x, base + h * 1.01, z]; for (let k = 0; k < segs; k++) M.tri(top[k], ctr, top[(k + 1) % segs], shade(S[5], 1.08));
 }
 
-export function mesas(M, far, track, th, land, hi) {
+export function mesas(M, far, track, th, land, hi, only = null) {
   const r = rng(track.def.seed * 31), cx = (Math.min(...track.x) + Math.max(...track.x)) / 2, cz = (Math.min(...track.z) + Math.max(...track.z)) / 2, put = [];
   const tries = hi ? 26 : 16; let n = 0;
-  for (let q = 0; q < 900 && n < tries; q++) { const a = r() * 6.28, D = 40 + r() * 390, x = cx + Math.cos(a) * D, z = cz + Math.sin(a) * D, slim = r() < 0.5, R = slim ? 7 + r() * 8 : 16 + r() * 22, h = slim ? 30 + r() * 34 : 26 + r() * 40; if (land.clearance(x, z) < R * 2.1 + 6 || put.some((p) => Math.hypot(p[0] - x, p[1] - z) < (p[2] + R) * 1.9)) continue; put.push([x, z, R]); n++; butte(M, x, z, land.heightAt(x, z) - 1, R, h, th, land.nz, r, hi ? 20 : 13, hi ? 4 : 2); }
-  for (let i = 0; i < (hi ? 22 : 14); i++) { const a = (i / (hi ? 22 : 14)) * 6.28 + r() * 0.2, D = 560 + r() * 260, x = cx + Math.cos(a) * D, z = cz + Math.sin(a) * D, R = 34 + r() * 62; butte(far, x, z, land.heightAt(x, z) - 4, R, 60 + r() * 100, th, land.nz, r, 13, 2); }
+  for (let q = 0; q < 900 && n < tries; q++) { const a = r() * 6.28, D = 40 + r() * 390, x = cx + Math.cos(a) * D, z = cz + Math.sin(a) * D, slim = r() < 0.5, R = slim ? 7 + r() * 8 : 16 + r() * 22, h = slim ? 30 + r() * 34 : 26 + r() * 40; if ((only && !only(x, z, R)) || land.clearance(x, z) < R * 2.1 + 6 || put.some((p) => Math.hypot(p[0] - x, p[1] - z) < (p[2] + R) * 1.9)) continue; put.push([x, z, R]); n++; butte(M, x, z, land.heightAt(x, z) - 1, R, h, th, land.nz, r, hi ? 20 : 13, hi ? 4 : 2); }
+  if (!only) for (let i = 0; i < (hi ? 22 : 14); i++) { const a = (i / (hi ? 22 : 14)) * 6.28 + r() * 0.2, D = 560 + r() * 260, x = cx + Math.cos(a) * D, z = cz + Math.sin(a) * D, R = 34 + r() * 62; butte(far, x, z, land.heightAt(x, z) - 4, R, 60 + r() * 100, th, land.nz, r, 13, 2); }
   return put;
 }
 
@@ -90,7 +90,7 @@ export function scatter(M, track, th, land, T, hi, rails) {
       const W = sg > 0 ? track.wallR[i] : track.wallL[i], corner = track.corners.find((c) => track.inRange(s, c.s0, c.s1));
       // Painted stones mark the edge of the good dirt.
       if (i % (hi ? 2 : 3) === 0) { const p = P(s, sg * (hw + 0.35)), red = corner && i % 4 === 0; if (!nearRail(p[0], p[2], 3)) put(T.rocks[i % 6], p[0], p[1] + 0.02, p[2], 0.29 + r() * 0.13, red ? accent : stone, false); }
-      if (kind === 2) continue;
+      if (kind === 2 || track.wet[i] || track.bio.green[i] + track.bio.snow[i] > 0.4) continue; // other country, other plants: see wild.js
       const wide = W - hw; for (let q = 0; q < wide * 0.6 * K; q++) if (r() < 0.75) { const p = P(s + r() * 2, sg * (hw + 0.9 + r() * (wide - 1.5))); if (nearRail(p[0], p[2], 2.6)) continue; put(pick(T.grass), p[0], p[1] - 0.03, p[2], 0.5 + r() * 0.55, pick(grass), true);  }
       if (kind === 1) { if (r() < 0.55 * K) { const p = P(s, sg * (W + 2.2)); put(pick(T.rocks), p[0], p[1], p[2], 0.25 + r() * 0.35, pick(rock), false); } continue; }
       const dense = hi ? 3 : 1.4; if (!town && r() < 0.6 * K) { const p = P(s, sg * (W + 2.4 + r())); if (!nearRail(p[0], p[2], 8)) put(pick(T.bush), p[0], p[1] - 0.05, p[2], 0.7 + r() * 0.6, pick(sage), false); } for (let q = 0; q < dense; q++) {
@@ -103,6 +103,6 @@ export function scatter(M, track, th, land, T, hi, rails) {
   }
   // Sparse cover further out so the desert never looks bare.
   const x0 = Math.min(...track.x) - 170, x1 = Math.max(...track.x) + 170, z0 = Math.min(...track.z) - 170, z1 = Math.max(...track.z) + 170;
-  for (let q = 0; q < (hi ? 900 : 350); q++) { const x = lerp(x0, x1, r()), z = lerp(z0, z1, r()), g = land.clearance(x, z); if (g < 26 || nearRail(x, z, 9)) continue; const y = land.heightAt(x, z) - 0.1, t = r(); if (t < 0.55) put(pick(T.bush), x, y, z, 0.8 + r() * 1.3, pick(sage), false); else if (t < 0.8) put(pick(T.rocks), x, y, z, 0.7 + r() * 2.6, pick(rock), false); else if (t < 0.8 + 0.2 * th.cactusRate) saguaro(M, mat(x, y, z, r() * 6.28), th, r, 4 + r() * 4); else deadTree(M, mat(x, y, z), th, r, 5 + r() * 4); }
+  for (let q = 0; q < (hi ? 900 : 350); q++) { const x = lerp(x0, x1, r()), z = lerp(z0, z1, r()), g = land.clearance(x, z); if (g < 26 || nearRail(x, z, 9) || (th.green && (land.stream(x, z) < 3 || land.bio(x, z).some((v) => v > 0.35)))) continue; const y = land.heightAt(x, z) - 0.1, t = r(); if (t < 0.55) put(pick(T.bush), x, y, z, 0.8 + r() * 1.3, pick(sage), false); else if (t < 0.8) put(pick(T.rocks), x, y, z, 0.7 + r() * 2.6, pick(rock), false); else if (t < 0.8 + 0.2 * th.cactusRate) saguaro(M, mat(x, y, z, r() * 6.28), th, r, 4 + r() * 4); else deadTree(M, mat(x, y, z), th, r, 5 + r() * 4); }
 }
 export { wp, reach, skull, wheel };

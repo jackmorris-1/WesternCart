@@ -147,6 +147,17 @@ function buildGeometry(look) {
   const light = coat.r + coat.g + coat.b > 1.4, points = light ? mix(coat, mane, 0.5) : dark;
   // coat: soft painted shading, darker points on bays, dapples and paint patches where the coat calls for them
   const wob = (q) => Math.sin(q.x * 9 + q.y * 5) * Math.sin(q.z * 7.3 - q.y * 6.1);
+  // War paint: rings, bars, lightning and dots daubed on in the rider's colour, never quite even.
+  const daub = light ? mix(col, C('#140a12'), 0.12) : mix(col, C('#fff2d0'), 0.12), ivory = light ? C('#2a1420') : C('#f6e6be');
+  const warpaint = (q, c) => {
+    const rag = wob(q) * 0.012 + Math.sin(q.x * 61 + q.y * 47 + q.z * 53) * 0.006, ax = Math.abs(q.x); let a = 0, b = 0;
+    if (ax > 0.1 && q.z < -0.36 && q.z > -1) { const d = Math.hypot(q.y - 1.2, q.z + 0.66) + rag; if (Math.abs(d - 0.17) < 0.03) a = 1; else if (Math.abs(d - 0.085) < 0.022) b = 1; else if (d < 0.034) a = 1; } // target on the haunch
+    if (q.z > 0.5 && q.z < 1.12 && q.y > 1.25) { const t = (q.z - 0.5) * 9 + (Math.abs(((q.y * 7) % 1) - 0.5)) * 1.3 + rag * 20; const f = t % 1.7; if (f < 0.42) a = 1; else if (f > 0.62 && f < 0.8) b = 1; } // zigzags down the neck
+    if (q.z > 0.3 && q.z < 0.72 && q.y < 1.26 && q.y > 0.7 && ax > 0.08) { const f = ((q.y + rag * 1.5) * 8.5) % 1; if (f < 0.4) a = 1; } // bars on the shoulder
+    if (q.y < 0.95 && q.z < -0.4) { const f = ((q.y + rag) * 7.5) % 1; if (f < 0.32) b = 1; }
+    if (q.z > 1.22 && q.y > 1.95 && ax > 0.05) { const d = Math.hypot(q.y - 2.08, q.z - 1.35) + rag; if (d < 0.082 && d > 0.05) a = 1; } // ring round the eye
+    return a ? mix(c, daub, 0.92) : b ? mix(c, ivory, 0.9) : c;
+  };
   const muz = light ? mix(coat, C('#5d463c'), 0.65) : dark;
   const hide = (q) => {
     let k = lerp(0.74, 1.08, sst(0.95, 1.6, q.y)) * (1 + wob(q) * 0.05), c = coat;
@@ -154,7 +165,7 @@ function buildGeometry(look) {
     if (X.dapple) { const n = Math.sin(q.x * 34 + q.z * 21) * Math.sin(q.y * 33 - q.z * 25); k *= 1 + 0.2 * sst(0.1, 0.7, n) * sst(0.95, 1.2, q.y); c = mix(c, mane, sst(1.0, 0.7, q.y) * 0.6); }
     if (X.paint) { const n = Math.sin(q.z * 4.6 + 1.2) + Math.sin(q.y * 5.3 + q.z * 2.2) + Math.sin(q.x * 6 + 0.6) * 0.7; c = mix(c, white, sst(0.72, 0.86, n)); }
     if (q.z > 1.15) { const m = sst(1.52, 1.68, q.z); c = mix(c, muz, m); if (X.blaze) { const f = Math.abs(q.x) - (0.03 + 0.012 * Math.sin(q.y * 23)), onFace = q.z + q.y * 0.93 - 3.255; if (q.y < 2.2 && onFace > 0.015) c = mix(c, white, sst(0.012, -0.004, f)); } }
-    return mul(c, k);
+    c = warpaint(q, c); return mul(c, k);
   };
   const bodyW = (q) => { const h = 1 - sst(-0.62, -0.12, q.z), f = sst(0.08, 0.55, q.z); return [['hips', h], ['chest', f], ['body', Math.max(0, 1 - h - f)]]; };
   { b.rough = 0.5; const M = sculptBody(), base = b.p.length / 3, q = {}; for (let i = 0; i < M.n; i++) { q.x = M.pos[i * 3]; q.y = M.pos[i * 3 + 1]; q.z = M.pos[i * 3 + 2]; const c = mul(hide(q), lerp(0.4, 1.06, M.ao[i])), w = []; for (let s = 0; s < M.nb; s++) w.push([SEG[s][0], M.w[i * M.nb + s]]); b.v(q.x, q.y, q.z, c, w); b.fixed.push([base + i, M.nrm[i * 3], M.nrm[i * 3 + 1], M.nrm[i * 3 + 2]]); } for (const i of M.idx) b.ix.push(base + i); }
@@ -189,7 +200,7 @@ function buildGeometry(look) {
   b.rough = 0.9;
   const wrap = (z0, z1, a0, off, colf, nu = 5, nv = 10) => b.sheet(nu, nv, (u, v) => { const z = lerp(z0, z1, u), an = lerp(-a0, a0, v), r = skinAt(z, an) + off, x = Math.sin(an) * r, y = 1.3 + Math.cos(an) * r; return { p: [x, y, z], c: colf(u, v), w: bodyW({ x, y, z }) }; });
   const trim = mix(col, C('#fff6df'), 0.72);
-  wrap(-0.5, 0.3, 1.72, 0.022, (u, v) => (u < 0.06 || u > 0.94 || v < 0.05 || v > 0.95 ? trim : u < 0.17 || u > 0.83 ? mul(col, 0.6) : col), 16, 24);
+  wrap(-0.5, 0.3, 1.72, 0.022, (u, v) => { const X = Math.round(u * 24), Y = Math.round(v * 40), e = Math.min(X, 24 - X, Y, 40 - Y); if (e < 1) return C('#140a12'); if (e < 3) return trim; if (e < 4) return C('#140a12'); const d = Math.abs(((Y + 4) % 8) - 4) + Math.abs(X - 12); return d < 2 ? gold : d < 4 ? C('#140a12') : d < 6 ? trim : (X + Math.abs(((Y + 2) % 8) - 4)) % 5 < 2 ? mul(col, 0.45) : col; }, 24, 40);
   wrap(0.1, 0.17, 3.12, 0.012, () => leatherD, 1, 30); // girth
   b.rough = 0.55;
   b.loft([{ p: [0, 1.66, -0.44], r: [0.16, 0.05] }, { p: [0, 1.7, -0.36], r: [0.2, 0.09] }, { p: [0, 1.62, -0.26], r: [0.2, 0.08] }, { p: [0, 1.56, -0.04], r: [0.2, 0.09] }, { p: [0, 1.6, 0.14], r: [0.19, 0.09] }, { p: [0, 1.66, 0.24], r: [0.12, 0.1] }, { p: [0, 1.62, 0.32], r: [0.06, 0.05] }], { segs: 12, c: leather, w: [['body', 1]] });
@@ -259,19 +270,40 @@ const tmp = [0, 0, 0, 0], tmp2 = [0, 0, 0, 0], wmat = new THREE.Matrix4();
 const starA = new THREE.Color(), BLACK = new THREE.Color(0, 0, 0);
 
 function perVertexRoughness(sh) {
-  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float rough; varying float vRough;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = rough;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRough;').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= vRough;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vRough > 1.5) totalEmissiveRadiance += vColor.rgb * 1.6;');
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float rough; varying float vRough; varying vec3 vBP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = rough; vBP = position;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRough; varying vec3 vBP; float bh(vec3 p){ p=fract(p*0.3183099+0.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); } float bn(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(mix(bh(i),bh(i+vec3(1,0,0)),f.x),mix(bh(i+vec3(0,1,0)),bh(i+vec3(1,1,0)),f.x),f.y),mix(mix(bh(i+vec3(0,0,1)),bh(i+vec3(1,0,1)),f.x),mix(bh(i+vec3(0,1,1)),bh(i+vec3(1,1,1)),f.x),f.y),f.z); }').replace('#include <color_fragment>', '#include <color_fragment>\nif (vRough < 1.5) { float st=bn(vBP*vec3(34.0,58.0,13.0))*0.6+bn(vBP*vec3(80.0,120.0,34.0))*0.4, bl=bn(vBP*6.5); diffuseColor.rgb*=0.62+0.62*floor(st*5.0+0.4)/5.0+0.22*(bl-0.4); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.3,0.13,0.07),smoothstep(0.75,0.1,vBP.y)*0.45*step(0.42,bn(vBP*vec3(22.0,14.0,22.0)))); }').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= vRough;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vRough > 1.5) totalEmissiveRadiance += vColor.rgb * 1.6;');
 }
 
 // ---------- the cloak: real cloth, a small grid of points tugged about by speed, turns, jumps and falls ----------
-const CW = 8, CH = 9, STEP = 0.18;
+const CW = 8, CH = 11, STEP = 0.185;
+// Eight blankets, painted once each: a loud design in the rider's colour, inked outlines, then years of dust, drips and scuffs over the top.
+const cloths = new Map();
+function clothTexture(look) {
+  if (cloths.has(look)) return cloths.get(look); const W = 384, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'), R = RIDERS[look], col = R.color, hx = (c) => `#${c.getHexString()}`, dk = hx(mul(C(col), 0.42)), md = hx(mul(C(col), 0.72)), INK = '#140a12', BONE = '#f6e6be', POP = ['#ffd23a', '#d3201c', '#ff7a1a', '#ffd23a', '#3affc0', '#d3201c', '#7a2bd0', '#ff5a2a'][look];
+  let sd = 31 + look * 97; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647), poly = (pts, f, lw = 7) => { g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.closePath(); g.fillStyle = f; g.fill(); if (lw) { g.lineWidth = lw; g.strokeStyle = INK; g.lineJoin = 'miter'; g.stroke(); } };
+  const zig = (y, h, n, f, th = 26) => { const a = [], b = []; for (let i = 0; i <= n * 2; i++) { const x = (i / (n * 2)) * W, v = y + (i % 2 ? -h : h) / 2; a.push([x, v]); b.unshift([x, v + th]); } poly([...a, ...b], f, 6); }, band = (y, h, f) => { g.fillStyle = INK; g.fillRect(0, y - 4, W, h + 8); g.fillStyle = f; g.fillRect(0, y, W, h); }, dia = (x, y, w, h, f, lw) => poly([[x, y - h], [x + w, y], [x, y + h], [x - w, y]], f, lw), disc = (x, y, q, f, lw = 7) => { g.beginPath(); g.arc(x, y, q, 0, 7); g.fillStyle = f; g.fill(); if (lw) { g.lineWidth = lw; g.strokeStyle = INK; g.stroke(); } };
+  g.fillStyle = col; g.fillRect(0, 0, W, H);
+  [() => { for (let k = 5; k >= 0; k--) { const q = []; for (let i = 0; i <= 8; i++) q.push([(i / 8) * W, H - 40 - k * 56 - (i % 2 ? 78 : 0) - (i % 4 === 1 ? 26 : 0)]); poly([[0, H], ...q, [W, H]], [BONE, POP, '#ff7a1a', col, dk, INK][k], 7); } }, // fire climbing from the hem
+    () => { for (let i = 0; i < 22; i++) { const a = (i / 22) * 6.283, b = ((i + 0.5) / 22) * 6.283; poly([[W / 2, 200], [W / 2 + Math.cos(a) * 520, 200 + Math.sin(a) * 520], [W / 2 + Math.cos(b) * 520, 200 + Math.sin(b) * 520]], i % 2 ? POP : BONE, 5); } disc(W / 2, 200, 82, POP); disc(W / 2, 200, 52, BONE); disc(W / 2, 200, 22, INK); band(420, 26, POP); }, // rising sun
+    () => { [[0, 40, dk], [44, 18, BONE], [96, 34, POP], [140, 12, INK], [250, 60, dk], [264, 32, BONE], [340, 20, POP], [392, 40, dk]].forEach(([y, h, f]) => band(y, h, f)); for (let i = 0; i < 6; i++) dia(32 + i * 64, 210, 26, 24, i % 2 ? BONE : POP, 6); zig(446, 26, 7, BONE, 18); }, // serape
+    () => { for (const [w, h, f] of [[185, 230, dk], [145, 180, BONE], [108, 134, col], [70, 86, POP], [30, 38, INK]]) dia(W / 2, 230, w, h, f, 7); for (const x of [0, W]) for (const y of [40, 230, 420]) { dia(x, y, 62, 76, BONE, 7); dia(x, y, 30, 38, INK, 0); } band(462, 14, POP); }, // stacked diamonds
+    () => { g.fillStyle = dk; g.fillRect(0, 0, W, H); for (let i = 0; i < 26; i++) { const x = r() * W, y = r() * H, s = 9 + r() * 25; poly(Array.from({ length: 10 }, (_, k) => { const a = k * 0.6283 - 1.57, q = k % 2 ? s * 0.42 : s; return [x + Math.cos(a) * q, y + Math.sin(a) * q]; }), i % 3 ? BONE : POP, 4); } g.save(); disc(W / 2, 220, 104, col, 9); disc(W / 2 + 42, 196, 88, dk, 8); g.restore(); band(452, 20, col); }, // night sky
+    () => { g.fillStyle = '#1d1420'; g.fillRect(0, 0, W, H); poly([[W / 2 - 17, 20], [W / 2 + 17, 20], [W / 2 + 12, 452], [W / 2 - 12, 452]], BONE, 0); for (let i = 0; i < 7; i++) { const y = 58 + i * 50, l = 158 - Math.abs(i - 2) * 17; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(W / 2, y); g.quadraticCurveTo(W / 2 + s * l * 1.15, y - 26, W / 2 + s * l, y + 54); g.lineWidth = 21; g.lineCap = 'round'; g.strokeStyle = BONE; g.stroke(); } } band(462, 16, POP); }, // ribs
+    () => { for (let y = 0; y < 5; y++) for (let x = 0; x < 4; x++) { const X = x * 128 + (y % 2) * 64 - 16, Y = y * 108 + 44; for (let k = 0; k < 5; k++) disc(X + Math.cos(k * 1.2566) * 24, Y + Math.sin(k * 1.2566) * 24, 21, (x + y) % 2 ? BONE : POP, 6); disc(X, Y, 17, INK, 0); disc(X, Y, 8, col, 0); } band(470, 14, BONE); }, // big blooms
+    () => { for (let y = 0; y < 8; y++) for (let x = 0; x < 6; x++) { const X = x * 64, Y = y * 64; if ((x + y) % 2) { g.fillStyle = INK; g.fillRect(X, Y, 64, 64); } else dia(X + 32, Y + 32, 20, 20, x % 2 ? POP : BONE, 0); } for (const y of [180, 330]) zig(y, 52, 4, BONE, 30); }][look](); // hazard checks
+  for (const x of [0, W - 16]) { g.fillStyle = INK; g.fillRect(x, 0, 16, H); g.fillStyle = POP; for (let y = 6; y < H; y += 30) g.fillRect(x + 4, y, 8, 15); } // stitched edges
+  g.globalAlpha = 0.16; g.fillStyle = INK; for (let y = 0; y < H; y += 4) g.fillRect(0, y, W, 1.4); for (let x = 0; x < W; x += 5) g.fillRect(x, 0, 1.4, H); // weave
+  for (let i = 0; i < 900; i++) { const dkk = r() < 0.6; g.globalAlpha = 0.12 + r() * 0.3; g.fillStyle = dkk ? INK : BONE; const s = r() * r() * 9; g.fillRect(r() * W, r() * H, 1 + s, 1 + s * r()); } for (let i = 0; i < 46; i++) { g.globalAlpha = 0.3; g.strokeStyle = r() < 0.5 ? INK : md; g.lineWidth = 1 + r() * 4; const x = r() * W, y = r() * H; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 20, y + 20 + r() * 100); g.stroke(); }
+  const q = g.createLinearGradient(0, H * 0.7, 0, H); q.addColorStop(0, 'rgb(40 16 20/0)'); q.addColorStop(1, 'rgb(40 16 20/.6)'); g.globalAlpha = 1; g.fillStyle = q; g.fillRect(0, 0, W, H); // trail dust
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; cloths.set(look, t); return t;
+}
 class Cloak {
   constructor(look) {
-    const R = RIDERS[look], n = CW * CH, col = C(R.color), ink = C('#140a12'), pale = C('#f0dfb8'), c = []; this.p = new Float32Array(n * 3); this.o = new Float32Array(n * 3); this.t = 0; this.fresh = true;
-    for (let r = 0; r < CH; r++) for (let k = 0; k < CW; k++) { const q = r >= CH - 1 ? ink : r === CH - 2 ? pale : k === 0 || k === CW - 1 ? mul(col, 0.6) : mul(col, (k % 2 ? 0.92 : 0.74) * (look % 2 && (r + Math.abs(k - 3.5)) % 4 < 1 ? 0.45 : 1)); c.push(q.r, q.g, q.b); }
+    const R = RIDERS[look], n = CW * CH, c = []; this.p = new Float32Array(n * 3); this.o = new Float32Array(n * 3); this.t = 0; this.fresh = true;
+    const uv = []; for (let r = 0; r < CH; r++) for (let k = 0; k < CW; k++) { const q = 0.8 + (k % 2) * 0.28; c.push(q, q, q); uv.push(k / (CW - 1), 1 - r / (CH - 1)); } // light and dark folds
     const ix = []; for (let r = 0; r < CH - 1; r++) for (let k = 0; k < CW - 1; k++) { const a = r * CW + k; ix.push(a, a + CW, a + 1, a + 1, a + CW, a + CW + 1); }
-    const g = this.g = new THREE.BufferGeometry(); this.attr = new THREE.BufferAttribute(new Float32Array(n * 3), 3); this.attr.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.attr); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(ix);
-    this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, transparent: true, forceSinglePass: true }); this.mesh = new THREE.Mesh(g, this.mat); this.mesh.castShadow = true; this.mesh.frustumCulled = false;
+    const g = this.g = new THREE.BufferGeometry(); this.attr = new THREE.BufferAttribute(new Float32Array(n * 3), 3); this.attr.setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', this.attr); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
+    this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: clothTexture(look), roughness: 0.95, side: THREE.DoubleSide, transparent: true, forceSinglePass: true }); this.mesh = new THREE.Mesh(g, this.mat); this.mesh.castShadow = true; this.mesh.frustumCulled = false;
     this.rest = Array.from({ length: CH }, (_, r) => Array.from({ length: CW }, (_, k) => STEP * (r === CH - 1 ? (k % 2 ? 1.35 : 0.7) : 1))); // ragged hem
   }
   // top row pinned to the shoulders; everything is in the horse's own space, so wind is simply how fast we're going
@@ -367,7 +399,10 @@ export function createHorse(look = 0) {
       if ((s.hopT || 0) > (m.hopWas || 0) + 0.1) m.whip = 1; m.hopWas = s.hopT || 0; m.whip = Math.max(0, (m.whip || 0) - dt * 2.6);
       if (m.whip > 0) { const u = 1 - m.whip, out = Math.sin(clamp(u / 0.4, 0, 1) * Math.PI), w = Math.sin(u * Math.PI); for (const [q, x] of [['L', 1], ['R', -1]]) { add('lu' + q, -0.25 * out, 0, x * 0.75 * out); add('ll' + q, 0.5 * out, 0, 0); } set('auR', -1.3, 0, -1.5, out); add('auL', -0.6 * w); add('spine', 0.35 * w); ry += 0.14 * out; pitch -= 0.1 * out; add('neck1', 0.2 * w); }
       // --- side kick: lean away, boot straight out ---
-      if (s.jabT > 0.3) { const u = clamp((0.8 - s.jabT) / 0.5, 0, 1), w = sst(0, 0.22, u) * (1 - sst(0.5, 1, u)), d = s.jabS > 0 ? 'R' : 'L', x = s.jabS > 0 ? -1 : 1; set('lu' + d, -0.5, 0, x * 1.25, w); set('ll' + d, -0.75, 0, 0, w); add('seat', 0, 0, -x * 0.3 * w); add('spine', 0, -x * 0.25 * w, -x * 0.4 * w); set('au' + (d === 'R' ? 'L' : 'R'), -0.5, 0, -x * 1.6, w); ry += 0.1 * w; roll -= x * -0.08 * w; }
+{ let ext = 0; const u = (0.8 - (s.jabT || 0)) / 0.62, d = s.jabS > 0 ? 'R' : 'L', x = s.jabS > 0 ? -1 : 1; if (s.jabT > 0 && u < 1) { // knee to the chest, a snap straight out that overshoots, then a long follow-through
+          const cock = 1 - sst(0.02, 0.1, u), out = sst(0.03, 0.13, u) * (1 - sst(0.5, 1, u)), w = Math.max(cock, out), over = 1 + 0.22 * Math.sin(clamp((u - 0.1) / 0.3, 0, 1) * Math.PI); ext = out;
+          set('lu' + d, lerp(-1.5, -0.35, out), 0, x * lerp(0.35, 1.5 * over, out), w); set('ll' + d, lerp(1.5, -0.62, out), 0, 0, w); add('seat', 0, x * 0.3 * out, -x * 0.5 * out); add('spine', 0.1 * out, -x * 0.35 * out, -x * 0.62 * out); set('rhead', 0, x * 0.5, x * 0.35, out); const o = d === 'R' ? 'L' : 'R'; set('au' + o, -0.7, 0, -x * 2.1, out); set('al' + o, -0.3, 0, 0, out); ry += 0.16 * out; roll += x * 0.12 * out; }
+        for (const q of ['L', 'R']) { const k = q === d ? 1 + ext * 0.75 : 1, f = q === d ? 1 + ext * 0.5 : 1; bones[B['lu' + q]].scale.set(1 + (f - 1) * 0.4, k, 1 + (f - 1) * 0.4); bones[B['ll' + q]].scale.setScalar(f); } }
 
       // --- slide: haunches dropped, legs braced across the turn, hooves chattering ---
       if (m.slide > 0.01) {

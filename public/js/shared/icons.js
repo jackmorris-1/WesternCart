@@ -8,6 +8,8 @@ const carrot = (x, y, r, s = 1) => `<g transform="translate(${x} ${y}) rotate(${
 <path d="M-10-3H-3M10 4H4M-6 10H-1" fill="none" stroke-width="2.6"/></g>`;
 const ART = {
   goat: `<path d="M18 22C10 18 6 9 12 4 14 12 20 15 26 17ZM46 22C54 18 58 9 52 4 50 12 44 15 38 17Z" fill="#c9a35c"/><path d="M20 18C26 13 38 13 44 18L47 34C46 45 40 53 32 55 24 53 18 45 17 34Z" fill="#f4ead8"/><path d="M27 52 32 63 37 52Z" fill="#d8c8a8"/><path d="M20 24 30 28M44 24 34 28" stroke-width="4.200"/><circle cx="26" cy="32" r="3" fill="#e5281c"/><circle cx="38" cy="32" r="3" fill="#e5281c"/><path d="M25 45H39" fill="none"/>`,
+  sixshooter: `<path d="M12 27C17 28 22 31 24 35L17 58C13 62 5 60 2 55L8 37C6 33 7 29 12 27Z" fill="#8a4a24"/><path d="M10 17 3 9 8 7 16 16Z" fill="#6d6f7a"/><path d="M9 17H30V37H23C17 35 11 31 8 27Z" fill="#8b8f9c"/><path d="M41 15H63V23H41Z" fill="#c3c8d4"/><path d="M41 24H55V29H41Z" fill="#6d6f7a"/><path d="M25 13H42V34H25Z" fill="#dfe3ec"/><path d="M29 18H38M29 24H38M29 30H38M23 37C24 47 37 46 37 34" fill="none" stroke-width="2.600"/>`,
+  shotgun: `<g transform="rotate(-26 32 34)"><path d="M-3 37 17 28H27V38L17 40 3 51C-1 50-4 43-3 37Z" fill="#8a4a24"/><path d="M27 25H67V31H27ZM27 31H67V37H27Z" fill="#c3c8d4"/><path d="M34 36H52C52 40 50 43 46 43H37Z" fill="#a85c2c"/><path d="M19 27H31V38H19Z" fill="#6d6f7a"/><path d="M18 39C18 47 29 47 30 38M22 27 18 22" fill="none" stroke-width="2.600"/></g>`,
   crate: `<path d="M8 12H56V56H8Z" fill="#c98436"/><path d="M8 12 56 56M56 12 8 56M8 12H56V56H8Z" fill="none" stroke-width="5"/>`,
   carrot: carrot(30, 35, 32),
   carrots: carrot(18, 34, 20, 0.84) + carrot(46, 34, -20, 0.84) + carrot(32, 36, 0, 0.92) + '<path d="M20 22Q32 28 44 22L43 28Q32 34 21 28Z" fill="#e5382e"/>',

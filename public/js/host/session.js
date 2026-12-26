@@ -1,7 +1,7 @@
 // Runs on the big screen: owns the room, the players, and the authoritative race.
 import { World, DT } from '../shared/world.js'; import { TRACKS, trackById } from '../shared/tracks.js'; import { RIDERS } from '../shared/riders.js'; import { Poses } from '../shared/poses.js';
 import { P_INPUT, decodeInput, encodePong, encodeSnap } from '../shared/protocol.js'; import { Link, Direct } from '../net/link.js';
-import { DRIFT_LV } from '../shared/world.js';
+import { squareName } from '../shared/squares.js'; import { DRIFT_LV } from '../shared/world.js';
 
 const POINTS = [10, 8, 6, 5, 4, 3, 2, 1], INTRO = 7.2, MAX = 8;
 const idle = () => ({ steer: 0, drift: false, brake: false, held: false, go: false, assist: false, use: 0, jab: 0 });
@@ -14,12 +14,22 @@ const r2 = (v) => Math.round(v * 100) / 100;
 export class Session {
   constructor({ attract = true } = {}) {
     this.handlers = {}; this.phase = 'title'; this.party = false; this.players = []; this.settings = { track: TRACKS[0].id, laps: TRACKS[0].laps, riders: 8, level: 1 };
-    this.keys = [idle(), idle()]; this.totals = new Map(); this.raceNo = 0; this.riders = []; this.results = null; this.queue = []; this.acc = 0; this.paused = false; this.code = null; this.join = null; this.online = false; this.bots = [];
+    this.keys = [idle(), idle()]; this.totals = new Map(); this.sat = new Map(); this.raceNo = 0; this.riders = []; this.results = null; this.queue = []; this.acc = 0; this.paused = false; this.code = null; this.join = null; this.online = false; this.bots = [];
     this.worker(); if (attract) this.attract();
   }
   on(t, f) { (this.handlers[t] ||= []).push(f); return this; }
   emit(t, d) { for (const f of this.handlers[t] || []) f(d); }
-  changed() { this.emit('change'); this.sendLobby(); }
+  changed() { this.seatAll(); this.emit('change'); this.sendLobby(); }
+
+  // ---- Squares ----
+  // Everyone watching the big screen has a square that is theirs, whatever the starting grid does. Someone who leaves and returns slots back in where they were.
+  seatAll() {
+    const on = this.players.filter((p) => !p.view); for (const p of on) if (p.square == null) p.square = this.sat.has(p.id) ? this.sat.get(p.id) - 0.5 : 99;
+    on.sort((a, b) => a.square - b.square).forEach((p, i) => { p.square = i; if (p.connected) this.sat.set(p.id, i); }); for (const p of this.players) if (p.view) p.square = null; return on;
+  }
+  // Move to a square. Whoever was in it takes the one you left.
+  setSquare(p, k) { if (!p || this.phase === 'race' || p.square == null || !Number.isInteger(k) || k === p.square) return; const q = this.players.find((x) => x !== p && x.square === k); if (!q) return; q.square = p.square; p.square = k; this.changed(); }
+  squareOf(id) { return this.players.find((p) => p.id === id)?.square ?? 99; }
 
   // Browsers freeze animation in hidden tabs. Keep the race alive for anyone riding on their own screen.
   worker() { try { const url = URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),16)'], { type: 'text/javascript' })), w = this.pulse = new Worker(url); URL.revokeObjectURL(url); let last = performance.now(); w.onmessage = () => { const n = performance.now(); if (document.hidden && this.live() && this.party) { this.tick(Math.min(0.1, (n - last) / 1000)); this.queue.length = 0; } last = n; }; } catch {} }
@@ -51,7 +61,7 @@ export class Session {
   // ---- Surviving a refresh of this page ----
   memory() { try { const m = JSON.parse(sessionStorage.getItem(SAVE) || 'null'); return m && m.code && m.key && Date.now() - m.at < KEEP ? m : null; } catch { return null; } }
   save() {
-    if (!this.code || !this.party) return; const w = this.world, m = { code: this.code, key: this.key, at: Date.now(), phase: this.phase, settings: this.settings, raceNo: this.raceNo, totals: [...this.totals], results: this.results, players: this.players.map(({ id, pid, seat, kind, slot, name, look, view }) => ({ id, pid, seat, kind, slot, name, look, view })) };
+    if (!this.code || !this.party) return; const w = this.world, m = { code: this.code, key: this.key, at: Date.now(), phase: this.phase, settings: this.settings, raceNo: this.raceNo, totals: [...this.totals], results: this.results, players: this.players.map(({ id, pid, seat, kind, slot, name, look, view, square }) => ({ id, pid, seat, kind, slot, name, look, view, square })) };
     if (this.live() && w) m.race = { track: this.trackDef.id, laps: w.laps, level: w.level, riders: this.riders, data: Array.from(w.save(), (v) => +v.toFixed(3)) };
     try { sessionStorage.setItem(SAVE, JSON.stringify(m)); } catch {}
   }
@@ -98,7 +108,7 @@ export class Session {
     clearTimeout(p.gone); const now = performance.now(), keep = hello.keep && this.hearsDirect(p), was = p.connected;
     Object.assign(p, { connected: true, limbo: false, view: !!hello.view, heard: now, hud: '' }); const r = this.riders.find((x) => x.id === p.id); if (r) r.view = p.view;
     if (!keep) { Object.assign(p, { seq: 0, ack: 0, resync: true, tries: 0, relayAt: 0, directAt: 0 }); this.pair(p); }
-    this.bossCheck(); if (!was) this.emit('notice', { kind: fresh ? 'joined' : 'back', player: p }); if (r) this.emit('views'); this.changed();
+    this.bossCheck(); if (!was) this.emit('notice', { kind: fresh ? 'joined' : 'back', player: p }); this.seatAll(); if (r) this.emit('views'); this.changed();
     if (this.live()) { this.sendRace(p); if (this.phase === 'results') this.to(pid, { k: 'results', rows: this.rowsFor(p) }); }
   }
   pair(p) {
@@ -117,7 +127,8 @@ export class Session {
   phoneSays(pid, m) {
     const p = this.phone(pid); if (!p || typeof m !== 'object') return;
     if (m.k === 'look') { const l = this.freeLook(m.v, p); if (l === m.v && l !== p.look) { p.look = l; this.changed(); } } else if (m.k === 'name') { const n = tidy(m.v); if (n && n !== p.name) { p.name = n; this.changed(); } } else if (m.k === 'ready') { if (p.ready !== !!m.v) { p.ready = !!m.v; this.changed(); } }
-    else if (m.k === 'view') { p.view = !!m.v; const r = this.riders.find((x) => x.id === p.id); if (r) r.view = p.view; this.emit('views'); this.emit('change'); }
+    else if (m.k === 'view') { p.view = !!m.v; const r = this.riders.find((x) => x.id === p.id); if (r) r.view = p.view; this.seatAll(); this.emit('views'); this.changed(); }
+    else if (m.k === 'square') this.setSquare(p, m.v);
     else if (p.boss && m.k === 'settings' && this.phase !== 'race') this.set(m.v || {}); else if (p.boss && m.k === 'start' && this.phase === 'lobby') this.start(); else if (p.boss && m.k === 'again' && this.phase === 'results') this.again(m.v); else if (p.boss && m.k === 'lobby' && this.phase === 'results') this.toLobby();
   }
   input(pid, b, direct) {
@@ -145,12 +156,12 @@ export class Session {
     const bots = free.slice(0, Math.max(0, Math.max(s.riders, humans.length) - humans.length)).map((look) => ({ id: `b${look}`, kind: 'bot', name: RIDERS[look].name.split(' ')[0], look }));
     const mix = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     const riders = [...mix(bots), ...mix(humans.map((p) => ({ id: p.id, kind: p.kind, name: p.name, look: p.look, view: p.view, slot: p.slot, pid: p.pid })))]; // people start at the back and fight forward
-    this.raceNo++; this.results = null; this.phase = 'race'; this.paused = false; for (const p of this.players) p.hud = '';
+    this.raceNo++; this.results = null; this.phase = 'race'; this.paused = false; this.seatAll(); for (const p of this.players) p.hud = '';
     this.build(trackById(s.track), riders, { laps: s.laps, level: s.level, count: INTRO });
     this.emit('race', {}); this.emit('change'); for (const p of this.players) if (p.pid && p.connected) this.sendRace(p); return true;
   }
   again(track) { if (track === 'next') { const i = TRACKS.findIndex((t) => t.id === this.settings.track); this.set({ track: TRACKS[(i + 1) % TRACKS.length].id }); } else if (track) this.set({ track }); if (this.start() === false) this.toLobby(); }
-  toLobby() { this.phase = 'lobby'; this.players = this.players.filter((p) => p.connected); for (const p of this.players) if (p.kind === 'phone') p.ready = false; this.bossCheck(); this.changed(); }
+  toLobby() { this.phase = 'lobby'; for (const p of this.players) if (!p.connected && p.kind === 'phone') this.expire(p); for (const p of this.players) if (p.kind === 'phone') p.ready = false; this.bossCheck(); this.changed(); }
   unplug() { // everything the room holds open: phones, socket, timers, listeners
     for (const p of [...this.players]) if (p.pid) this.drop(p); this.link?.stop(); this.link = null; this.online = false; clearInterval(this.infoTimer); clearInterval(this.careTimer);
     if (this.leaving) { globalThis.removeEventListener?.('pagehide', this.leaving); this.leaving = null; }
@@ -194,9 +205,12 @@ export class Session {
     this.sendLobby();
   }
   rowsFor(p) { return (this.results || []).map((r) => ({ ...r, you: r.id === p.id })); }
-  sendRace(p) { const you = this.riders.findIndex((r) => r.id === p.id); if (you < 0) return; this.to(p.pid, { k: 'race', race: this.raceNo & 255, track: this.trackDef.id, laps: this.world.laps, riders: this.riders.map((r) => ({ name: r.name, look: r.look, kind: r.kind })), you }); }
+  sendRace(p) { const you = this.riders.findIndex((r) => r.id === p.id); if (you < 0) return; this.to(p.pid, { k: 'race', race: this.raceNo & 255, track: this.trackDef.id, laps: this.world.laps, riders: this.riders.map((r) => ({ name: r.name, look: r.look, kind: r.kind })), you, square: this.squareFor(p) }); }
+  // How the big screen will be cut up, for the little map on each phone.
+  squareMap() { const on = this.players.filter((p) => p.square != null).sort((a, b) => a.square - b.square); return { wide: (globalThis.innerWidth ?? 2) >= (globalThis.innerHeight ?? 1), who: on.map((p) => ({ pid: p.pid || p.id, name: p.name, look: p.look })) }; }
+  squareFor(p) { const m = this.squareMap(), who = m.who.filter((w) => this.riders.some((r) => (r.pid || r.id) === w.pid)), k = who.findIndex((w) => w.pid === (p.pid || p.id)); return k < 0 ? null : { k, n: who.length, wide: m.wide, name: squareName(k, who.length, m.wide) }; }
   sendLobby() {
     if (!this.link?.up) return; const s = this.settings, players = this.players.map((p) => ({ pid: p.pid || p.id, name: p.name, look: p.look, ready: !!p.ready, on: !!p.connected }));
-    for (const p of this.players) if (p.pid && p.connected) this.to(p.pid, { k: 'lobby', phase: this.phase, waiting: this.phase === 'race' && !this.riders.some((r) => r.id === p.id), you: { pid: p.pid, name: p.name, look: p.look, ready: !!p.ready, boss: !!p.boss }, players, track: s.track, laps: s.laps, level: s.level, riders: s.riders });
+    for (const p of this.players) if (p.pid && p.connected) this.to(p.pid, { k: 'lobby', phase: this.phase, waiting: this.phase === 'race' && !this.riders.some((r) => r.id === p.id), you: { pid: p.pid, name: p.name, look: p.look, ready: !!p.ready, boss: !!p.boss }, players, squares: this.squareMap(), track: s.track, laps: s.laps, level: s.level, riders: s.riders });
   }
 }

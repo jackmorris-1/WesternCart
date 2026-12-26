@@ -16,6 +16,10 @@ export function buildLand(track, th, hi) {
   // Signed gap to the fence line of the nearest stretch of road (negative = inside the course).
   const probe = (x, z) => { let b = 1e9, bi = 0; for (let i = 0; i < N; i++) { const dx = x - track.x[i], dz = z - track.z[i], d = dx * dx + dz * dz; if (d < b) { b = d; bi = i; } } const d = (x - track.x[bi]) * -track.tz[bi] + (z - track.z[bi]) * track.tx[bi]; return { i: bi, dist: Math.sqrt(b), d, gap: Math.sqrt(b) - (d > 0 ? track.wallR[bi] : track.wallL[bi]) }; };
   const clearance = (x, z, skipBridge = false) => { let g = 1e9; for (let i = 0; i < N; i++) { if (skipBridge && track.kind[i] === 3) continue; const dx = x - track.x[i], dz = z - track.z[i], d = Math.sqrt(dx * dx + dz * dz) - (dx * -track.tz[i] + dz * track.tx[i] > 0 ? track.wallR[i] : track.wallL[i]); if (d < g) g = d; } return g; };
+  // Side streams: a smooth line each, carved into the land. stream() = metres from the nearest bank.
+  const streams = track.def.streams || []; for (const st of streams) { const q = st.pts, o = st.line = []; for (let i = 0; i < q.length - 1; i++) { const a = q[Math.max(0, i - 1)], b = q[i], c = q[i + 1], d = q[Math.min(q.length - 1, i + 2)], n = Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 6); for (let k = 0; k < n; k++) { const t = k / n; o.push([0, 1, 2].map((e) => 0.5 * (2 * b[e] + (c[e] - a[e]) * t + (2 * a[e] - 5 * b[e] + 4 * c[e] - d[e]) * t * t + (3 * b[e] - a[e] - 3 * c[e] + d[e]) * t * t * t))); } } o.push(q[q.length - 1]); }
+  const near = (x, z) => { let b = 1e9, y = 0, w = 0, deep = 0; for (const st of streams) for (const p of st.line) { const d = Math.hypot(p[0] - x, p[1] - z) - st.w; if (d < b) { b = d; y = p[2]; w = st.w; deep = st.deep; } } return { d: b, y, deep }; }, stream = (x, z) => near(x, z).d;
+  const bio = (x, z) => { let g = 0, w = 0, t = 0; for (let k = 0; k < N; k += 5) { const dx = x - track.x[k], dz = z - track.z[k], q = 1 / ((dx * dx + dz * dz + 300) ** 2); g += track.bio.green[k] * q; w += track.bio.snow[k] * q; t += q; } return [g / t, w / t]; };
   for (let j = 0; j < nZ; j++) for (let i = 0; i < nx; i++) {
     const x = X[i], z = Z[j]; let best = 1e9, bi = 0, bd = 0, cap = 1e9, wy = 0, ws = 0;
     for (let k = 0; k < N; k++) {
@@ -29,6 +33,7 @@ export function buildLand(track, th, hi) {
     if (best < 1e8) y = lerp(bd - 1, y, smooth((best - flat[bi]) / 34));
     y = Math.min(y, cap);
     for (const h of rails) { const s = Math.sin(h.yaw), c = Math.cos(h.yaw), lx = (x - h.x) * -c + (z - h.z) * s, lz = (x - h.x) * s + (z - h.z) * c; const near = 1 - smooth((Math.abs(lx) - 56) / 16); if (near > 0) { const f = smooth((Math.abs(lz) - 5) / 14), bed = h.y - 0.45; if (best > 0) y = Math.min(cap, lerp(y, lerp(bed, y, f), near)); else y = Math.min(y, bed); } }
+    if (streams.length) { const q = near(x, z); if (q.d < 60) { const bed = q.y - 1.8 + Math.max(0, q.d) * (q.deep ? 1.5 : 0.7); if (bed < y) y = lerp(y, bed, best > 1e8 ? 1 : smooth((best - 1.5) / 7)); } }
     H[j * nx + i] = y; G[j * nx + i] = best > 1e8 ? 200 : best;
   }
   const find = (A, v) => { let a = 0, b = A.length - 2; while (a < b) { const m = (a + b + 1) >> 1; if (A[m] <= v) a = m; else b = m - 1; } return a; };
@@ -37,21 +42,23 @@ export function buildLand(track, th, hi) {
   const besideY = (s, d) => { const o = track.at(s, {}), W = d > 0 ? o.wallR : o.wallL, g = Math.abs(d) - W, y = o.y + o.bank * d; if (g < 3) return y; const x = o.x - o.tz * d, z = o.z + o.tx * d; return Math.max(heightAt(x, z), g < 8 ? y - (g - 3) * 0.44 : -1e9); };
 
   // Terrain mesh, split 3x3
-  const cG = C(th.ground), cG2 = C(th.ground2), cS = C(th.scrub), parts = [];
+  const conv = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, C(v)])), bC = th.green ? { green: conv(th.green), snow: conv(th.snow) } : null;
+  const cG = C(th.ground), cG2 = C(th.ground2), cS = C(th.scrub), cG0 = cG, cG20 = cG2, cS0 = cS, parts = [];
   const col = new Float32Array(nx * nZ * 3), nor = new Float32Array(nx * nZ * 3), pos = new Float32Array(nx * nZ * 3), uv = new Float32Array(nx * nZ * 2);
   for (let j = 0; j < nZ; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i, y = H[k], i0 = Math.max(0, i - 1), i1 = Math.min(nx - 1, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(nZ - 1, j + 1), sx = (H[j * nx + i1] - H[j * nx + i0]) / (X[i1] - X[i0]), sz = (H[j1 * nx + i] - H[j0 * nx + i]) / (Z[j1] - Z[j0]), l = Math.hypot(sx, 1, sz);
     nor.set([-sx / l, 1 / l, -sz / l], k * 3); pos.set([X[i], y, Z[j]], k * 3); uv.set([X[i] / 14, Z[j] / 14], k * 2);
-    let c = mixc(cG, cG2, clamp(nz.fbm(X[i] * 0.03, Z[j] * 0.03, 3) * 2 - 0.5, 0, 1)); c = mixc(c, cS, clamp(Math.hypot(sx, sz) * 1.6 - 0.15, 0, 0.5)); c = shade(c, 0.88 + nz(X[i] * 0.2, Z[j] * 0.2) * 0.22); col.set(c, k * 3);
+    const n0 = clamp(nz.fbm(X[i] * 0.03, Z[j] * 0.03, 3) * 2 - 0.5, 0, 1), sl = clamp(Math.hypot(sx, sz) * 1.6 - 0.15, 0, 0.5); let c = mixc(mixc(cG, cG2, n0), cS, sl); if (bC) { const [bg, bs] = bio(X[i], Z[j]), rag = (nz.fbm(X[i] * 0.06, Z[j] * 0.06, 3) - 0.5) * 0.9, e = (v) => clamp((v + rag * (v > 0.02 && v < 0.98 ? 1 : 0) - 0.4) * 5, 0, 1), k2 = (o) => mixc(mixc(o.ground, o.ground2, n0), o.scrub, sl); c = mixc(c, k2(bC.green), e(bg)); c = mixc(c, k2(bC.snow), e(bs)); } c = shade(c, 0.88 + nz(X[i] * 0.2, Z[j] * 0.2) * 0.22); col.set(c, k * 3);
   }
   const att = { position: new THREE.BufferAttribute(pos, 3), normal: new THREE.BufferAttribute(nor, 3), color: new THREE.BufferAttribute(col, 3), uv: new THREE.BufferAttribute(uv, 2) };
   const cut = (A, a, b) => [0, find(A, lerp(a, b, 1 / 3)), find(A, lerp(a, b, 2 / 3)), A.length - 1], cx = cut(X, minX, maxX), cz = cut(Z, minZ, maxZ);
   for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) { const ix = []; for (let j = cz[b]; j < cz[b + 1]; j++) for (let i = cx[a]; i < cx[a + 1]; i++) { const k = j * nx + i; ix.push(k, k + nx, k + 1, k + 1, k + nx, k + nx + 1); } const g = new THREE.BufferGeometry(); for (const n in att) g.setAttribute(n, att[n]); g.setIndex(ix); const bx = new THREE.Box3(); for (let q = 0; q < ix.length; q += 3) bx.expandByPoint(new THREE.Vector3().fromArray(pos, ix[q] * 3)); g.boundingBox = bx; g.boundingSphere = bx.getBoundingSphere(new THREE.Sphere()); parts.push(g); }
 
   // Road ribbon
-  const road = [], cR = C(th.road), cR2 = C(th.road2), SEG = hi ? 8 : 6, step = hi ? 1 : 2, vs = track.length / Math.round(track.length / 12);
+  const road = [], cR0 = C(th.road), cR20 = C(th.road2), SEG = hi ? 8 : 6, step = hi ? 1 : 2, vs = track.length / Math.round(track.length / 12);
   const lit = (night ? track.lanterns || [] : []);
   const column = (i) => { // returns [d, y, colour][]
+    let cR = cR0, cR2 = cR20, cG = cG0, cS = cS0, cG2 = cG20; if (bC) { const g = track.bio.green[i], w = track.bio.snow[i], f = (a, k) => mixc(mixc(a, bC.green[k], g), bC.snow[k], w); cR = f(cR, 'road'); cR2 = f(cR2, 'road2'); cG = f(cG, 'ground'); cG2 = f(cG2, 'ground2'); cS = f(cS, 'scrub'); if (track.wet[i]) cR = cR2 = cS = cG2 = C('#1f5a5c'); }
     const hw = track.hw[i], wL = track.wallL[i], wR = track.wallR[i], R = 0.9 / Math.max(1e-4, Math.abs(track.curv[i])), inner = track.curv[i] < 0 ? 1 : -1, y = track.y[i], b = track.bank[i], tun = track.kind[i] === 2 ? 0.34 : 1, o = [];
     const at = (d, drop, c, k = 1) => { const lim = Math.sign(d) === inner ? Math.min(Math.abs(d), Math.max(R, hw + 0.5)) * Math.sign(d) : d; o.push([lim, y + b * lim - drop, shade(c, k * tun)]); };
     const x = track.x[i], z = track.z[i], n1 = nz.fbm(x * 0.09, z * 0.09, 3), rough = (d) => shade(mixc(cS, cG2, nz(i * 0.35 + d, d * 3.1) * 0.75), 0.82 + nz(i * 0.8, d * 7) * 0.3);
@@ -70,7 +77,7 @@ export function buildLand(track, th, hi) {
   }
   // Smooth the lighting seam between ribbon pieces by leaning on the road's own slope.
   for (const g of road) { const n = g.attributes.normal; for (let i = 0; i < n.count; i++) if (n.getY(i) < 0) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i)); }
-  return { terrain: parts, road, heightAt, besideY, probe, clearance, nz };
+  return { terrain: parts, road, heightAt, besideY, probe, clearance, nz, bio, stream };
 }
 
 export function dirtTexture(kind, hi) {

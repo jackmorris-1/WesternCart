@@ -41,7 +41,7 @@ export function trackMap(track) {
 const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
 const play = (node, frames, opt) => { node._a?.cancel(); node._a = node.animate(calm.matches ? [{ opacity: 0 }, { opacity: 1, offset: 0.1 }, { opacity: frames.at(-1).opacity ?? 1 }] : frames, opt); return node._a; };
 const OUT = 'cubic-bezier(.16,1,.3,1)';
-const HIT = { snake: 'Snakebit!', tumble: 'Tumbleweed!', shoe: 'Horseshoe!', boom: 'Kaboom!', devil: 'Dust devil!', ram: 'Trampled!', train: 'Hit by the train!', cow: 'Holy cow!', cart: 'Mine cart!', goat: 'Goated!', bull: 'Bull!', ball: 'Wrecked!', wall: 'Splat!', kick: 'Kicked off!', slam: 'Slammed!' };
+const HIT = { snake: 'Snakebit!', tumble: 'Tumbleweed!', shoe: 'Horseshoe!', boom: 'Kaboom!', devil: 'Dust devil!', ram: 'Flattened!', train: 'Hit by the train!', cow: 'Holy cow!', cart: 'Mine cart!', goat: 'The goat got you!', bull: 'Bull!', ball: 'Wrecked!', wall: 'Splat!', kick: 'Kicked off!', slam: 'Slammed!', tree: 'Timber!', snowball: 'Snowballed!' };
 const short = (n) => String(n || '').split(' ')[0];
 
 class Map2 {
@@ -71,17 +71,17 @@ class View {
     this.el = el(`<section class="view" style="left:${v.x * 100}%;top:${v.y * 100}%;width:${v.w * 100}%;height:${v.h * 100}%;--c:${RIDERS[rider.look]?.color}">
 <div class="v-item"><div class="slot"><div class="reel"></div><div class="got"></div><b class="qty"></b></div>${keys ? `<kbd>${esc(keys.item)}</kbd>` : ''}</div>
 <div class="v-info"><div class="lap"><span>Lap</span> <b>1</b><i>/${hud.world.laps}</i></div><div class="time">0:00.0</div></div>
-${opt.tag ? `<div class="v-tag">${esc(rider.name)}</div>` : ''}
+${opt.tag ? `<div class="v-tag">${portrait(rider.look)}<b>${esc(rider.name)}</b></div>` : ''}
 <div class="v-place"><b></b><sup></sup></div>
 <div class="v-map"></div>
 <div class="v-count"></div><div class="v-banner"><b></b><span></span></div><div class="v-call"></div>
 <div class="v-wrong">Wrong way! Turn around</div>
 <div class="v-warn"><i></i><span></span></div><div class="v-ahead"><i></i><span></span></div>
 <div class="v-slide"><div class="bar"><u><i></i></u><u><i></i></u><u><i></i></u></div><span></span></div>
-<div class="v-chain"></div><div class="v-kick"><span>${keys ? `Tap ${esc(keys.spur)} to kick` : 'Kick'}</span><u></u><u></u><u></u></div><div class="v-tap"><b>${keys ? `Tap ${esc(keys.spur)}!` : 'Tap! Tap! Tap!'}</b><div><i></i></div></div>
+<div class="v-chain"></div><div class="v-kick"><span>${keys ? `Tap ${esc(keys.spur)} to kick` : 'Kick'}</span><u><i></i></u><u><i></i></u><u><i></i></u></div><div class="v-tap"><b>${keys ? `Tap ${esc(keys.spur)}!` : 'Tap! Tap! Tap!'}</b><div><i></i></div></div>
 <div class="v-rev"><div class="gauge"><u></u><i></i></div><span></span></div></section>`);
     const q = (s) => this.el.querySelector(s);
-    Object.assign(this, { slot: q('.slot'), got: q('.got'), qty: q('.qty'), lap: q('.lap b'), time: q('.time'), place: q('.v-place'), placeN: q('.v-place b'), placeS: q('.v-place sup'), count: q('.v-count'), banner: q('.v-banner'), call: q('.v-call'), wrong: q('.v-wrong'), warn: q('.v-warn'), ahead: q('.v-ahead'), slide: q('.v-slide'), segs: [...this.el.querySelectorAll('.v-slide .bar i')], slideTx: q('.v-slide span'), rev: q('.v-rev'), revI: q('.gauge i'), revTx: q('.v-rev span') });
+    Object.assign(this, { slot: q('.slot'), got: q('.got'), qty: q('.qty'), lap: q('.lap b'), time: q('.time'), place: q('.v-place'), placeN: q('.v-place b'), placeS: q('.v-place sup'), count: q('.v-count'), banner: q('.v-banner'), call: q('.v-call'), wrong: q('.v-wrong'), warn: q('.v-warn'), ahead: q('.v-ahead'), slide: q('.v-slide'), kicks: [...this.el.querySelectorAll('.v-kick i')], segs: [...this.el.querySelectorAll('.v-slide .bar i')], slideTx: q('.v-slide span'), rev: q('.v-rev'), revI: q('.gauge i'), revTx: q('.v-rev span') });
     q('.reel').innerHTML = `<div>${[...ITEMS.slice(1), ITEMS[1]].map((it) => icon(it.id)).join('')}</div>`;
     hud.root.append(this.el);
     if (opt.map) this.map = new Map2(q('.v-map'), hud.world.track, hud.riders, this.i);
@@ -107,32 +107,41 @@ ${opt.tag ? `<div class="v-tag">${esc(rider.name)}</div>` : ''}
     if (e.type === 'go') return this.num('Go!', true);
     if (e.type === 'use' && e.to === this.i && !me && ITEMS[e.item]?.id === 'lasso') return this.say(`Roped by ${name(e.i)}`, 'bad');
     if (e.type === 'hit' && !me && e.by === this.i) return this.say(`Got ${name(e.i)}!`);
+    if (e.type === 'stumble' && !me && e.by === this.i && e.k !== 'kick') return this.say(`Got ${name(e.i)}!`);
     if (!me) return;
     switch (e.type) {
-      case 'hit': return this.say(e.by >= 0 && e.by !== this.i && e.k !== 'goat' ? `${HIT[e.k] || 'Ouch!'} ${name(e.by)} did that` : HIT[e.k] || 'Ouch!', 'bad');
+      case 'hit': return this.say(e.by >= 0 && e.by !== this.i ? `${HIT[e.k] || 'Ouch!'} ${name(e.by)} did that` : HIT[e.k] || 'Ouch!', 'bad');
+      case 'boing': return this.say('Boing!');
       case 'apex': return this.say('Tight line!');
       case 'barrel': return this.say('Barrel!', 'bad');
       case 'jabhit': return this.say(`Booted ${name(e.j)}!`);
       case 'plunge': return this.say('Mind the gap!', 'bad');
       case 'mount': return this.say('Back in the saddle!');
       case 'clear': return;
-      case 'stumble': return this.say({ snake: 'Snake bite!', shoe: 'Clanged!', tumble: 'Tumbleweed!', overcook: 'Held it too long!', goat: 'Goated!', kick: 'Booted!' }[e.k] || 'Tripped! Hit logs at a gallop', 'bad');
+      case 'stumble': return this.say({ snake: 'Snake bite!', shoe: 'Clanged!', tumble: 'Tumbleweed!', overcook: 'Held it too long!', shot: 'Shot up!', blast: 'Blasted!', kick: 'Booted!' }[e.k] || 'Tripped! Hit logs at a gallop', 'bad');
+      case 'spur': return this.gotKick(e.n);
+      case 'dry': return this.say('No kicks! Drift to earn one', 'bad');
+      case 'shot': return this.say('Under fire! Swerve!', 'bad');
       case 'block': return this.say('Blocked!');
       case 'nope': return this.say('Nobody in range', 'bad');
       case 'buck': return this.say('Too early!', 'bad');
-      case 'boost': { const t = { start: 'Flying start!', vault: 'Over the bulls!', trick: ['', 'Nice!', 'Double!', 'Triple!'][e.n] || 'Trick!', sling: 'Slingshot!' }[e.k] || (e.k === 'slide' && e.chain > 2 ? `Chain x${e.chain}!` : e.k === 'slide' && e.lv === 3 ? 'Perfect drift!' : ''); if (t) this.say(t); return; }
+      case 'boost': { const t = { start: 'Flying start!', vault: 'Over the bulls!', trick: ['', 'Nice!', 'Double!', 'Triple!'][e.n] || 'Trick!', sling: 'Slingshot!', recoil: 'Kaboom, go!' }[e.k] || (e.k === 'slide' && e.chain > 2 ? `Chain x${e.chain}!` : e.k === 'slide' && e.lv === 3 ? 'Perfect drift!' : ''); if (t) this.say(t); return; }
       case 'item': return play(this.slot, [{ transform: 'scale(1.35) rotate(-6deg)' }, { transform: 'scale(1)' }], { duration: 320, easing: OUT });
       case 'lap': return e.last ? this.big('Final lap', 'Give it everything') : this.say(`Lap ${e.lap}`);
       case 'finish': { const p = e.place || this.hud.world.racers[this.i].place; this.done = true; return this.big(p === 1 ? 'You win!' : `${p}${suffix(p)} place`, clock(this.hud.world.racers[this.i].finT), 1e4); }
     }
   }
+  gotKick(n) { const u = this.el.querySelectorAll('.v-kick u')[n - 1]; if (u) play(u, [{ scale: '1' }, { scale: '2.1' }, { scale: '1' }], { duration: 420, easing: OUT }); }
   update(dt) {
     const w = this.hud.world, r = w.racers[this.i], T = w.track; if (!r) return;
     const counting = w.phase === 'count';
+    if (this.is('counting', counting)) this.el.classList.toggle('counting', counting);
     if (this.is('place', r.place)) {
       const was = this.shown || r.place, up = r.place < was; this.shown = r.place; this.placeN.textContent = r.place; this.placeS.textContent = suffix(r.place); this.place.dataset.p = r.place < 4 ? r.place : 'n';
       if (was !== r.place) play(this.place, up ? [{ transform: 'scale(1.7) rotate(-9deg)' }, { transform: 'scale(.94) rotate(2deg)', offset: 0.5 }, { transform: 'none' }] : [{ transform: 'translateY(22%) scale(.8)' }, { transform: 'none' }], { duration: up ? 420 : 260, easing: OUT });
     }
+    // First time into new country, one line on how to ride it.
+    if (!counting && !r.finT && r.prog > 0 && r.air <= 0) { const z = T.wet[r.idx % T.N] ? 'Stay in the bright water!' : T.icy(r.s, r.d) ? 'Ice! Drift to grip' : T.bio.green[r.idx % T.N] > 0.8 ? 'Dodge the falling trees!' : ''; if (z && !(this.seen ||= new Set()).has(z)) { this.seen.add(z); this.say(z); } }
     const lap = w.lap(r); if (this.is('lap', lap)) this.lap.textContent = lap;
     const t = clock(counting ? 0 : r.finT || w.time); if (this.is('time', t)) this.time.textContent = t;
     // Item slot
@@ -143,6 +152,7 @@ ${opt.tag ? `<div class="v-tag">${esc(rider.name)}</div>` : ''}
     const dn = r.down > 0 && r.spinT <= 0; if (this.is('down', dn)) this.el.querySelector('.v-tap').classList.toggle('on', dn);
     if (dn) { const f = Math.min(1, Math.round(r.grab * 30) / 30); if (this.is('grab', f)) this.el.querySelector('.v-tap i').style.transform = `scaleX(${f})`; }
     const kn = Math.floor(r.kick + 0.001), kk = r.down ? -1 : kn; if (this.is('kick', kk)) { const el = this.el.querySelector('.v-kick'); el.classList.toggle('off', kk < 0); el.querySelectorAll('u').forEach((u, i) => u.classList.toggle('on', i < kn)); }
+    { const f = Math.round(r.kick * 20) / 20; if (this.is('kickf', f)) this.kicks.forEach((n, i) => { n.style.transform = `scaleX(${Math.max(0, Math.min(1, f - i))})`; }); }
     const ch = r.chain > 1 ? `x${r.chain}` : ''; if (this.is('chain', ch)) this.el.querySelector('.v-chain').textContent = ch;
     // Slide charge: three segments, each a boost level
     const sliding = r.drift !== 0; if (this.is('sliding', sliding)) this.slide.classList.toggle('on', sliding);
@@ -165,7 +175,7 @@ ${opt.tag ? `<div class="v-tag">${esc(rider.name)}</div>` : ''}
     let kind = '', dist = 1e9;
     if (!r.finT) for (const e of w.ents) { if (e.owner === r.i) continue; const hunting = (e.type === E.SHOE && e.target === r.i) || (e.type === E.GOAT && e.target === r.i) || (e.type === E.DEVIL && (r.place === 1 || e.target === r.i)); if (!hunting) continue; const g = T.delta(e.s, r.s); if (e.type === E.DEVIL || (g > -4 && g < 160)) { const m = g < 0 ? g + T.length : g; if (m < dist) { dist = m; kind = e.type === E.SHOE ? 'horseshoe' : e.type === E.GOAT ? 'goat' : 'devil'; } } }
     if (this.is('warn', kind)) { this.warn.classList.toggle('on', !!kind); if (kind) { this.warn.firstChild.innerHTML = icon(kind); } }
-    if (kind) { const m = Math.max(5, Math.round(dist / 5) * 5), near = dist < 45; if (this.is('warnm', kind + m)) this.warn.lastChild.textContent = `${kind === 'devil' ? 'Dust devil' : kind === 'goat' ? 'Goat! Swerve!' : 'Horseshoe'} ${m} m`; if (this.is('near', near)) this.warn.classList.toggle('near', near); }
+    if (kind) { const m = Math.max(5, Math.round(dist / 5) * 5), near = dist < 45; if (this.is('warnm', kind + m)) this.warn.lastChild.textContent = `${kind === 'devil' ? 'Dust devil' : kind === 'goat' ? 'Goat! Jump or swerve!' : 'Horseshoe'} ${m} m`; if (this.is('near', near)) this.warn.classList.toggle('near', near); }
     let ah = ''; if (w.phase === 'race' && !r.finT) for (const p of this.hud.trains) { const g = T.delta(r.s, p.s); if (g > 0 && g < 170 && (p.running ? p.back < 14 : p.warn < 3.2)) ah = p.running ? 'Train crossing!' : 'Train coming!'; }
     if (this.is('ahead', ah)) { this.ahead.classList.toggle('on', !!ah); if (ah) this.ahead.lastChild.textContent = ah; }
   }

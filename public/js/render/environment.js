@@ -5,6 +5,8 @@ import { THEMES } from './env/themes.js';
 import { Mesher, C, templates } from './env/geo.js';
 import { buildSky } from './env/sky.js';
 import { buildLand, dirtTexture } from './env/ground.js';
+import { wild as wilds, water } from './env/wild.js';
+import { inked } from './env/ink.js';
 import { signTexture } from './env/signs.js';
 import * as nature from './env/scenery.js';
 import * as built from './env/structures.js';
@@ -14,12 +16,12 @@ export { THEMES };
 
 export function buildEnvironment(track, { quality = 'high' } = {}) {
   const th = THEMES[track.def.theme] || THEMES.sunset, hi = quality !== 'low', group = new THREE.Group(), trash = [], keep = (o) => { trash.push(o); return o; }, r = rng(track.def.seed * 13 + 1); group.name = 'environment';
-  const T = templates(track.def.seed), M = new Mesher(190), Far = new Mesher(700), Sg = new Mesher(Infinity), Gl = new Mesher(Infinity), glow = [], lamps = [], people = [], blades = [], rails = track.hazards.filter((h) => h.type === 'train');
+  const T = templates(track.def.seed), M = new Mesher(190), Far = new Mesher(700), Rk = new Mesher(230), ink = (m, k) => (hi ? inked(m, k, { inkA: new THREE.Color(th.paint), inkB: new THREE.Color(th.accent) }) : m), Sg = new Mesher(Infinity), Gl = new Mesher(Infinity), glow = [], lamps = [], people = [], blades = [], rails = track.hazards.filter((h) => h.type === 'train');
   const land = buildLand(track, th, hi);
 
-  nature.mesas(M, Far, track, th, land, hi); nature.canyons(M, track, th, land, hi); nature.tunnels(M, glow, track, th, land, hi, lamps);
+  const river = track.def.id === 'river'; nature.mesas(Rk, Far, track, th, land, hi, river ? (x, z, R) => land.bio(x, z).every((v) => v < 0.2) && land.stream(x, z) > R * 1.8 : null); if (river) wilds(M, Gl, Rk, Far, track, th, land, T, hi); nature.canyons(Rk, track, th, land, hi); nature.tunnels(Rk, glow, track, th, land, hi, lamps);
   const wild = track.def.id === 'rodeo'; if (wild) rodeo(M, Gl, track, th, land, people, r);
-  (wild ? [] : track.def.arches || []).forEach((u, i) => (th.night ? built.timberArch(M, Sg, track, th, land, u, glow, 'BOOT HILL') : nature.rockArch(M, track, th, land, u)));
+  (wild ? [] : track.def.arches || []).forEach((u, i) => (th.night ? built.timberArch(M, Sg, track, th, land, u, glow, 'BOOT HILL') : nature.rockArch(Rk, track, th, land, u)));
   for (const t of track.def.tunnels || []) built.timberArch(M, Sg, track, th, land, t.from - 0.004, glow, 'MINE NO. 9');
   built.fences(M, track, th, land, r, T, hi); built.corners(M, Sg, track, th, land); built.ramps(M, track, th); built.hurdles(M, track, th); built.gate(M, Sg, track, th, land);
   built.town(M, Sg, Gl, track, th, land, r, people); built.bridge(M, track, th, land); built.railroad(M, Sg, Gl, track, th, land, T, lamps); built.landmarks(M, Sg, track, th, land, r, blades, people);
@@ -27,17 +29,18 @@ export function buildEnvironment(track, { quality = 'high' } = {}) {
   nature.scatter(M, track, th, land, T, hi, rails);
   for (const p of glow) { const m = new THREE.Matrix4().setPosition(...p); Gl.box(m, 0, -0.18, 0, 0.26, 0.36, 0.26, C('#ffd27a'), true); }
 
-  const solid = keep(new THREE.MeshLambertMaterial({ vertexColors: true })), add = (m) => { group.add(m); return m; };
-  let tris = M.tris + Far.tris + Sg.tris + Gl.tris;
-  for (const m of M.build(solid, { name: 'props' })) add(m); for (const m of Far.build(solid, { cast: false, receive: false, name: 'far' })) add(m);
+  const solid = keep(ink(new THREE.MeshLambertMaterial({ vertexColors: true }), 'prop')), rockMat = keep(ink(new THREE.MeshLambertMaterial({ vertexColors: true }), 'rock')), add = (m) => { group.add(m); return m; };
+  let tris = M.tris + Rk.tris + Far.tris + Sg.tris + Gl.tris;
+  for (const m of M.build(solid, { name: 'props' })) add(m); for (const m of Rk.build(rockMat, { name: 'rock' })) add(m); for (const m of Far.build(rockMat, { cast: false, receive: false, name: 'far' })) add(m);
   const tex = keep(signTexture(track, th)), signMat = keep(new THREE.MeshLambertMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: th.night ? 0.3 : 0.08 })); for (const m of Sg.build(signMat, { cast: false, name: 'signs' })) add(m);
   const glowMat = keep(new THREE.MeshBasicMaterial({ vertexColors: true, fog: true })); for (const m of Gl.build(glowMat, { cast: false, receive: false, name: 'glow' })) add(m);
 
-  const groundMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true, map: keep(dirtTexture('land', hi)) })), roadMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true, map: keep(dirtTexture('road', hi)) }));
+  const groundMat = keep(ink(new THREE.MeshLambertMaterial({ vertexColors: true, map: keep(dirtTexture('land', hi)) }), 'ground')), roadMat = keep(ink(new THREE.MeshLambertMaterial({ vertexColors: true, map: keep(dirtTexture('road', hi)) }), 'road'));
   for (const g of land.terrain) { const m = add(new THREE.Mesh(g, groundMat)); m.name = 'terrain'; m.receiveShadow = true; tris += g.index.count / 3; }
   for (const g of land.road) { const m = add(new THREE.Mesh(g, roadMat)); m.name = 'road'; m.receiveShadow = true; tris += g.index.count / 3; }
 
   const time = { value: 0 }, fogC = new THREE.Color(th.fog[0]);
+  if (river) { const w = add(water(track, land, time, th)); trash.push(w.material); tris += w.geometry.index.count / 3; }
   // Boost strips: running chevrons that glow
   if (track.pads.length) {
     const P = [], U = [], I = []; for (const p of track.pads) { const n = 9, b = P.length / 3; for (let k = 0; k <= n; k++) for (const e of [-1, 1]) { const s = p.s + (k / n) * p.len, d = p.d + e * p.w, o = track.at(s, {}); P.push(o.x - o.tz * d, o.y + o.bank * d + 0.07, o.z + o.tx * d); U.push((e + 1) / 2, (k / n) * p.len); } for (let k = 0; k < n; k++) { const q = b + k * 2; I.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); } }
