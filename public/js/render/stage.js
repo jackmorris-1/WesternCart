@@ -7,6 +7,7 @@ import { ITEMS, LOCAL, ROLLERS } from '../shared/items.js';
 import { RIDERS, ARMS } from '../shared/riders.js';
 import { FX, LEVEL, Lens, rgb } from './fx.js';
 import { Comic, C } from './comic.js';
+import { skid } from './skid.js';
 import { createPeril } from './perils.js';
 import { createHorse } from './horse.js';
 import * as props from './props.js';
@@ -118,7 +119,7 @@ export class Stage {
     }
     if (grounded && !wood && !wet && r.speed > 12 && !r.down) { h.wake = (h.wake || 0) + dt * (this.lite ? 26 : 34) * fx.dens * clamp(r.speed / TOP, 0.4, 1.4); while (h.wake > 1) { h.wake--; const b = 1.1 + Math.random() * 0.5; fx.wake(p.x - fxX * b, gy, p.z - fxZ * b, vx, vz, rx, rz, clamp(r.speed / TOP, 0.6, 1.25)); } }
     if (r.drift && grounded) { // hooves digging a furrow and throwing dirt to the outside
-      const s = -r.drift, amt = clamp(dt * 60, 0.3, 2) * 0.8; for (const b of [-1.05, 0.75]) fx.slide(p.x + fxX * b + rx * s * 0.35, gy, p.z + fxZ * b + rz * s * 0.35, vx, vz, rx * s, rz * s, level, amt * (b < 0 ? 1 : 0.55));
+      skid(fx, h.m, st, dt, { x: p.x, y: gy, z: p.z, vx, vz, rx, rz, sf: slopeF, br: bankR, hard: wood, wet });
       h.mark += r.speed * dt; if (h.mark > 0.9 && !wood) { h.mark = 0; for (const e of [-0.35, 0.35]) fx.mark(1, p.x - fxX * 0.9 + rx * e, gy, p.z - fxZ * 0.9 + rz * e, Math.sin(p.vyaw), slopeF, Math.cos(p.vyaw), -bankR, 0.24, 1.25, 7); }
     }
     if (r.boostT > 0 && r.spinT <= 0) { for (let i = Math.max(1, Math.round(dt * 60)); i--;) fx.boost(p.x - fxX * 1.3, p.y, p.z - fxZ * 1.3, vx, vz, r.boostV > 15.5); }

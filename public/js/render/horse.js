@@ -19,6 +19,7 @@ import { dressRider } from './people.js';
 import { fields, paintHide, inkSkin, texture } from './hides.js';
 import { paintMan } from './peoplePaint.js';
 import { Cloak } from './cloth.js';
+import { createSlide } from './slide.js';
 import { gait, advance, createPose, chooseLead } from './gait.js';
 
 const TAU = Math.PI * 2, SCALE = 1.16;
@@ -154,6 +155,7 @@ export function createHorse(look = 0) {
   const hooves = [0, 1, 2, 3].map(() => new THREE.Vector3()), hand = new THREE.Vector3();
 
   const stunts = createStunts(bones, B, rest);
+  const slide = createSlide({ bones, B, rest, P, set, add, LEGS, mount: RIDERS[look].mount, move: MV, look, kit: RIDERS[look].kit });
   const api = {
     stunt(i, secs) { m.told = 3; stunts.start(i, secs); }, // 3 = frames to ignore the trick counter for, so one trick isn't started twice
     group, mesh, hooves, hand, strikes: 0, material: mat, look,
@@ -214,21 +216,8 @@ export function createHorse(look = 0) {
           set('lu' + d, lerp(-1.5, -0.35, out), 0, x * lerp(0.35, 1.5 * over, out), w); set('ll' + d, lerp(1.5, -0.62, out), 0, 0, w); add('seat', 0, x * 0.3 * out, -x * 0.5 * out); add('spine', 0.1 * out, -x * 0.35 * out, -x * 0.62 * out); set('rhead', 0, x * 0.5, x * 0.35, out); const o = d === 'R' ? 'L' : 'R'; set('au' + o, -0.7, 0, -x * 2.1, out); set('al' + o, -0.3, 0, 0, out); ry += 0.16 * out; roll += x * 0.12 * out; }
         for (const q of ['L', 'R']) { const k = q === d ? 1 + ext * 0.75 : 1, f = q === d ? 1 + ext * 0.5 : 1; bones[B['lu' + q]].scale.set(1 + (f - 1) * 0.4, k, 1 + (f - 1) * 0.4); bones[B['ll' + q]].scale.setScalar(f); } }
 
-      // --- slide: haunches dropped, legs braced across the turn, hooves chattering ---
-      if (m.slide > 0.01) {
-        const w = m.slide, d = m.side, lv = s.level || 0, j = Math.sin(t * 38) * 0.07, j2 = Math.sin(t * 33 + 2) * 0.07, tight = clamp(steer * d, -1, 1), scr = Math.sin(TAU * ph * 1.0), z1 = d * 0.42; // d=+1 (right): feet swing to the left
-        const S = 0.85 * w; // a little of the gallop still shows, so it never freezes
-        const out = d > 0 ? [0, 1] : [1, 0], [fo, fi] = out;
-        leg(fo, S, z1 + 0.12 * d, -0.62 + j, 0.05, -0.2); leg(fi, S, z1 * 0.55, -0.2 + scr * 0.42, 0.55 - scr * 0.5, 0.35);
-        leg(fo + 2, S, z1 + 0.08 * d, -0.86 + j2, 0.55, -0.3, -0.25); leg(fi + 2, S, z1 * 0.8, -0.55 - scr * 0.25, 0.75 + scr * 0.2, -0.55, 0);
-        roll += w * d * (0.4 + 0.1 * tight + lv * 0.02); yaw -= w * d * (0.3 + 0.1 * tight); pitch = lerp(pitch, -0.13, w * 0.8) ; y = lerp(y, -0.13, w) + Math.abs(j) * 0.15 * w;
-        set('hips', -0.2, d * 0.12, 0, w); set('chest', 0.05, -d * 0.12, 0, w); set('neck1', 0.02 + scr * 0.05, -d * 0.24, -d * 0.12, w); set('neck2', -0.02, -d * 0.26, 0, w); set('head', 0.05, -d * 0.16, -d * 0.2, w); add('jaw', 0.2 * w);
-        add('tail1', 0, d * 0.75 * w); add('tail2', 0, d * 0.5 * w);
-        // rider hangs off the inside, outside arm thrown high like a bronc rider
-        set('seat', 0, 0, d * 0.12, w); set('spine', 0.16, -d * 0.12, d * 0.3, w); set('ribs', 0.14, -d * 0.18, d * 0.2, w); set('rhead', 0.02, -d * 0.22, -d * 0.42, w);
-        const o = d > 0 ? 'L' : 'R', n = d > 0 ? 'R' : 'L', wave = Math.sin(t * 9) * 0.2; set('au' + o, -0.5 + wave * 0.5, 0, d * 1.75 + wave, w); set('al' + o, -0.7, 0, d * 0.5, w); set('au' + n, -0.35, 0, 0, w); add('lu' + n, 0, 0, -d * 0.12 * w); add('lu' + o, 0, 0, d * 0.14 * w); ry = lerp(ry, 0.03, w);
-        api.strikes = 0; m.skid += dt * 14; if (m.skid >= 1) { m.skid %= 1; api.strikes = 15; }
-      }
+      // --- the drift, and the pop out of it: slide.js ---
+      ({ y, pitch, roll, yaw, z, ry } = slide.pose(s, dt, m, { y, pitch, roll, yaw, z, ry })); if (m.slide > 0.01) api.strikes = slide.st.strikes;
 
       // --- airborne: stretch on take-off, tuck at the top, reach for the ground ---
       if (m.air > 0.01) {
@@ -282,6 +271,7 @@ export function createHorse(look = 0) {
       piv.position.set(rest[1][0] - Math.sin(roll) * 1.15 * 0.75, rest[1][1] * lerp(1, Math.cos(roll), 0.9) + y + fy + Math.abs(roll) * 0.04 + Math.max(0, -pitch - 0.3) * 0.62, rest[1][2] + z);
       piv.rotation.set(pitch + flip, 0, roll);
       bones[B.seat].position.set(rest[B.seat][0], rest[B.seat][1] + ry, rest[B.seat][2]);
+      slide.plant(m, dt, roll, yaw);
       if (s.down || s.spinT > 0 || s.trainT > 0 || m.jab >= 0) stunts.stop(); stunts.pose(dt, !inAir);
       // THE FALL. Worked out in the horse's space, not the saddle's, so the gallop can't swing the rider about on the end of the rope.
       // Off: slips over the tail, no somersault. The horse never notices and keeps cantering. The rider skips along on the rope on their belly,
