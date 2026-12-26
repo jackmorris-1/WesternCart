@@ -10,7 +10,7 @@ import { TRACKS, trackById } from '../shared/tracks.js';
 import { Track } from '../shared/track.js';
 import { RIDERS } from '../shared/riders.js';
 import { MOUNTS } from '../render/mounts.js';
-import { Preview } from '../render/preview.js';
+import { showRider, warmRiders } from '../shared/portraits.js';
 import { World, DT, DRIFT_LV } from '../shared/world.js';
 import { Poses } from '../shared/poses.js';
 import { RACES, raceCount } from '../shared/tour.js';
@@ -126,7 +126,7 @@ function title() {
 <button class="btn red big" data-main data-go="solo">Ride solo</button><button class="btn gold big" data-go="party">Host a party</button><a class="btn line" href="/join">Join on this device</a></nav></div>`);
 }
 function solo() {
-  party = false; show('solo', `<div class="solo"><section class="hero" data-in="left"><button class="back" data-back>${icon('back')} Back</button><div class="live"></div><div class="plate"><button data-turn="-1" aria-label="Previous rider">${icon('back')}</button><div><h2></h2><p></p></div><button data-turn="1" aria-label="Next rider">${icon('back')}</button></div></section>
+  party = false; setTimeout(() => warmRiders(pick.look), 300); show('solo', `<div class="solo"><section class="hero" data-in="left"><button class="back" data-back>${icon('back')} Back</button><div class="live"></div><div class="plate"><button data-turn="-1" aria-label="Previous rider">${icon('back')}</button><div><h2></h2><p></p></div><button data-turn="1" aria-label="Next rider">${icon('back')}</button></div></section>
 <section class="setup" data-in><h3>Rider <button data-look="-1" class="chip dice">Surprise me</button></h3><div class="looks" role="radiogroup" aria-label="Rider">${RIDERS.map((r, i) => `<button role="radio" data-look="${i}" aria-label="${esc(r.name)}" style="--c:${r.color}">${pic(i)}</button>`).join('')}</div>
 ${raceHead()}${trackCards()}<div class="row"><h3>Rivals</h3>${levelPick()}<button class="btn red big" data-main data-go="ride">Ride out</button></div></section></div>`);
 }
@@ -169,7 +169,7 @@ function drawRiders() {
 function refresh() {
   const s = plan(), cup = s.mode === 'cup', spot = (b) => s.picks.indexOf(b.dataset.track); mark('[data-track]', (b) => (cup ? spot(b) >= 0 : b.dataset.track === s.track)); $$('[data-track]', ui).forEach((b) => { b.dataset.n = cup && spot(b) >= 0 ? spot(b) + 1 : ''; });
   mark('[data-mode]', (b) => b.dataset.mode === s.mode); mark('[data-races]', (b) => +b.dataset.races === s.races); { const o = $('.cupopts', ui), c = $('[data-shuffle]', ui); if (o) { o.classList.toggle('off', !cup); const left = raceCount(s.races) - s.picks.length; c.textContent = !s.picks.length ? 'Shuffled. Or tap trails in order' : `${left ? `${left} more, or start and we fill in` : 'All picked'}. Shuffle instead`; c.classList.toggle('on', !!s.picks.length); } } mark('[data-level]', (b) => +b.dataset.level === s.level); mark('[data-look]', (b) => +b.dataset.look === pick.look);
-  const h = $('.hero', ui); if (h) { h.style.setProperty('--c', RIDERS[pick.look].color); if (h.dataset.v !== String(pick.look)) { h.dataset.v = pick.look; const b = $('.live', h); Preview.get().mount(b, pick.look); $('h2', h).textContent = RIDERS[pick.look].name; const mt = MOUNTS[RIDERS[pick.look].mount].name.toLowerCase(); $('.plate p', h).textContent = `Rides ${/^[aeiou]/.test(mt) ? 'an' : 'a'} ${mt}`; if (!calm.matches) b.animate([{ transform: 'translateY(5%) scale(.94)' }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.16,1,.3,1)' }); } }
+  const h = $('.hero', ui); if (h) { h.style.setProperty('--c', RIDERS[pick.look].color); if (h.dataset.v !== String(pick.look)) { h.dataset.v = pick.look; const b = $('.live', h); showRider(b, pick.look); $('h2', h).textContent = RIDERS[pick.look].name; const mt = MOUNTS[RIDERS[pick.look].mount].name.toLowerCase(); $('.plate p', h).textContent = `Rides ${/^[aeiou]/.test(mt) ? 'an' : 'a'} ${mt}`; if (!calm.matches) b.animate([{ transform: 'translateY(5%) scale(.94)' }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.16,1,.3,1)' }); } }
   if (screen === 'lobby') { drawCode(); drawRiders(); }
 }
 // The briefing: five seconds, once for each new face. Anyone who has already seen it goes straight to the grid.

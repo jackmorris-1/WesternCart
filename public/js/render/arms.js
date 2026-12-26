@@ -24,13 +24,13 @@ const MOVE = {
   boot: { path: 'leg', a: [0, 0, 0], len: 1.1, in: 0.3 }, hammer: { path: 'over', a: [-0.9, 1.62, 1.95], len: 1.95, in: 1.2 }, sword: { path: 'slash', a: [-1.75, 0.05, 0.6], len: 2.6, in: 0.5 }, gun: { path: 'aim', a: [0, 0, 0.95], len: 1.6, in: 0 },
   guitar: { path: 'over', a: [-1.5, 1.5, 2.1], len: 1.95, in: 0.7 }, scythe: { path: 'over', a: [-1.9, 1.15, 2.2], len: 2.35, in: 1.0 }, pan: { path: 'up', a: [0.15, 1.75, 2.75], len: 1.8, in: 0.7 }, cactus: { path: 'poke', a: [0, 0, 0], len: 2.2, in: 0.5 },
 };
-export const HIT_AT = 0.075, SPAN = 0.62; // the blow lands this far through the move, for everyone
-const angle = (m, u) => u < HIT_AT ? lerp(m.a[0], m.a[1], sst(-0.02, HIT_AT, u)) : lerp(m.a[1], m.a[2], 1 - (1 - clamp((u - HIT_AT) / 0.5, 0, 1)) ** 2.4);
+export const SPAN = 0.76, HIT_AT = 0.18 / SPAN; // the weapon connects on the very beat the sim lands the blow (SWING in world.js): wind up where you can see it, then snap
+const angle = (m, u) => u < HIT_AT ? lerp(m.a[0], m.a[1], sst(HIT_AT * 0.45, HIT_AT, u)) : lerp(m.a[1], m.a[2], 1 - (1 - clamp((u - HIT_AT) / 0.5, 0, 1)) ** 2.4);
 function aim(m, u, x, out, nudge = 0) { // which way the weapon points, in the horse's own space. x = +1 for the left side
   const a = angle(m, u) + nudge; if (m.path === 'over') return out.set(x * Math.sin(a), Math.cos(a), 0.16).normalize(); if (m.path === 'slash') return out.set(x * Math.cos(a), 0.12 - 0.8 * Math.sin(a), Math.sin(a) * 0.8).normalize(); if (m.path === 'up') return out.set(x * Math.sin(a), -Math.cos(a), 0.25).normalize();
   const buck = m.path === 'aim' ? Math.sin(clamp((u - HIT_AT) / 0.55, 0, 1) * PI) * m.a[2] : 0.08; return out.set(x * Math.cos(buck), Math.sin(buck), 0.05).normalize();
 }
-const thrust = (u) => (u < HIT_AT ? lerp(-1.2, 0.16, sst(-0.02, HIT_AT, u)) : 0.16 * (1 - sst(0.35, 0.9, u))) + Math.sin(u * 70) * 0.1 * (1 - sst(HIT_AT, 0.35, u)); // out like a piston, then it shivers
+const thrust = (u) => (u < HIT_AT ? lerp(-1.2, 0.16, sst(HIT_AT * 0.45, HIT_AT, u)) : 0.16 * (1 - sst(0.45, 0.9, u))) + Math.sin(u * 70) * 0.1 * (1 - sst(HIT_AT, HIT_AT + 0.27, u)); // out like a piston, then it shivers
 const RIB = 14, d0 = new THREE.Vector3(), d1 = new THREE.Vector3(), ex = new THREE.Vector3(), ez = new THREE.Vector3(), M = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0);
 export function createArm(look) {
   const kind = ARMS[look].id, m = MOVE[kind], group = new THREE.Group(); group.visible = false; let model = null;
@@ -43,7 +43,7 @@ export function createArm(look) {
     kind, group, smear,
     // Bends the rider into it. set/add write bone angles; returns how hard the body is thrown over.
     pose(u, x, set, add) {
-      const d = x > 0 ? 'L' : 'R', o = x > 0 ? 'R' : 'L', w = sst(-0.02, 0.03, u) * (1 - sst(0.78, 1, u)), a = angle(m, u), hit = sst(0.02, HIT_AT, u) * (1 - sst(0.5, 1, u)); let up = 0;
+      const d = x > 0 ? 'L' : 'R', o = x > 0 ? 'R' : 'L', w = sst(-0.02, 0.06, u) * (1 - sst(0.78, 1, u)), a = angle(m, u), hit = sst(HIT_AT * 0.45, HIT_AT, u) * (1 - sst(0.6, 1, u)); let up = 0;
       if (m.path === 'over') { set('au' + d, -0.35, 0, x * clamp(PI - Math.abs(a) * 0.85, 1.2, 2.9), w); add('spine', 0.25 * hit, 0, x * (0.35 * (1 - hit) * w) - x * 0.6 * hit); up = lerp(0.3 * w, 0.1, hit); }
       else if (m.path === 'slash') { set('au' + d, 0, -x * clamp(a, -1.2, 1.2) * 0.75, x * (1.55 - a * 0.45), w); add('spine', 0.1 * hit, -x * a * 0.42 * w, -x * 0.42 * hit); up = 0.14 * hit; }
       else if (m.path === 'up') { set('au' + d, -0.2, 0, x * clamp(a, 0.3, 2.7), w); add('spine', 0, 0, -x * 0.7 * (1 - hit) * w + x * 0.15 * hit); up = 0.26 * hit; }
@@ -58,8 +58,8 @@ export function createArm(look) {
       group.visible = true; const big = s * sst(-0.05, 0.035, u) * (1 - sst(0.84, 1, u)) * (1 + 0.28 * Math.sin(clamp(u / 0.3, 0, 1) * PI)); group.scale.setScalar(Math.max(0.001, big)); group.position.copy(hand);
       aim(m, u, x, d0); if (m.path === 'aim' || m.path === 'leg' || m.path === 'poke') ez.copy(UP); else ez.subVectors(aim(m, u, x, d1, 0.02), d0); if (m.path === 'poke') group.position.addScaledVector(d0, thrust(u) * s);
       if (m.path === 'leg') ez.set(0, 0.96, 0.28); ez.addScaledVector(d0, -ez.dot(d0)).normalize(); ex.crossVectors(d0, ez); M.makeBasis(ex, d0, ez); group.quaternion.setFromRotationMatrix(M);
-      const k = 1 - sst(0.2, 0.5, u); smear.visible = k > 0.01 && m.path !== 'aim' && m.path !== 'leg' && m.path !== 'poke'; if (!smear.visible) return; smear.material.uniforms.k.value = k * 0.92;
-      const from = Math.max(-0.01, u - 0.13); for (let i = 0; i <= RIB; i++) { const t = i / RIB; aim(m, lerp(from, u, t), x, d1); const L = m.len * big, q = i * 6, th = lerp(0.8, m.in / m.len, t); pos[q] = hand.x + d1.x * L; pos[q + 1] = hand.y + d1.y * L; pos[q + 2] = hand.z + d1.z * L; pos[q + 3] = hand.x + d1.x * L * th; pos[q + 4] = hand.y + d1.y * L * th; pos[q + 5] = hand.z + d1.z * L * th; al[i * 2] = t; al[i * 2 + 1] = t * 0.45; }
+      const k = sst(HIT_AT * 0.5, HIT_AT * 0.8, u) * (1 - sst(HIT_AT + 0.08, HIT_AT + 0.3, u)); smear.visible = k > 0.01 && m.path !== 'aim' && m.path !== 'leg' && m.path !== 'poke'; if (!smear.visible) return; smear.material.uniforms.k.value = k * 0.92;
+      const from = Math.max(HIT_AT * 0.45, u - 0.13); for (let i = 0; i <= RIB; i++) { const t = i / RIB; aim(m, lerp(from, u, t), x, d1); const L = m.len * big, q = i * 6, th = lerp(0.8, m.in / m.len, t); pos[q] = hand.x + d1.x * L; pos[q + 1] = hand.y + d1.y * L; pos[q + 2] = hand.z + d1.z * L; pos[q + 3] = hand.x + d1.x * L * th; pos[q + 4] = hand.y + d1.y * L * th; pos[q + 5] = hand.z + d1.z * L * th; al[i * 2] = t; al[i * 2 + 1] = t * 0.45; }
       g.attributes.position.needsUpdate = g.attributes.al.needsUpdate = true;
     },
     dispose() { model?.geometry.dispose(); g.dispose(); smear.material.dispose(); group.removeFromParent(); smear.removeFromParent(); },

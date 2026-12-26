@@ -12,7 +12,7 @@ import { ITEMS } from '../shared/items.js';
 import { createItemModel, createGatling, createPods } from './props.js';
 import { createStunts } from './stunts.js';
 import { pickStunt } from '../shared/stunts.js';
-import { createArm, SPAN } from './arms.js';
+import { createArm, SPAN, HIT_AT } from './arms.js';
 import { MOUNTS } from './mounts.js';
 import { Builder, setBones, setVolumes, sculpt, body, hit, skinAt, VOL, SEGS } from './sculpt.js';
 import { dressRider } from './people.js';
@@ -212,7 +212,7 @@ export function createHorse(look = 0) {
       // --- side kick: everybody has their own, see arms.js. Ruby's is the plain one: lean away, boot straight out ---
       { let ext = 0; const u = (0.8 - (s.jabT || 0)) / SPAN, d = s.jabS > 0 ? 'R' : 'L', x = s.jabS > 0 ? -1 : 1; m.jab = s.jabT > 0 && u < 1 ? u : -1; m.jabX = x;
         if (m.jab >= 0 && arm.kind !== 'boot') { ry += arm.pose(u, x, set, add); roll += x * 0.07 * sst(0, 0.08, u) * (1 - sst(0.3, 0.9, u)); } else if (m.jab >= 0) { // knee to the chest, a snap straight out that overshoots, then a long follow-through
-          const cock = 1 - sst(0.02, 0.1, u), out = sst(0.03, 0.13, u) * (1 - sst(0.5, 1, u)), w = Math.max(cock, out), over = 1 + 0.22 * Math.sin(clamp((u - 0.1) / 0.3, 0, 1) * Math.PI); ext = out;
+          const cock = sst(-0.02, 0.08, u) * (1 - sst(HIT_AT * 0.5, HIT_AT, u)), out = sst(HIT_AT * 0.5, HIT_AT, u) * (1 - sst(0.6, 1, u)), w = Math.max(cock, out), over = 1 + 0.22 * Math.sin(clamp((u - HIT_AT) / 0.3, 0, 1) * Math.PI); ext = out;
           set('lu' + d, lerp(-1.5, -0.35, out), 0, x * lerp(0.35, 1.5 * over, out), w); set('ll' + d, lerp(1.5, -0.62, out), 0, 0, w); add('seat', 0, x * 0.3 * out, -x * 0.5 * out); add('spine', 0.1 * out, -x * 0.35 * out, -x * 0.62 * out); set('rhead', 0, x * 0.5, x * 0.35, out); const o = d === 'R' ? 'L' : 'R'; set('au' + o, -0.7, 0, -x * 2.1, out); set('al' + o, -0.3, 0, 0, out); ry += 0.16 * out; roll += x * 0.12 * out; }
         for (const q of ['L', 'R']) { const k = q === d ? 1 + ext * 0.75 : 1, f = q === d ? 1 + ext * 0.5 : 1; bones[B['lu' + q]].scale.set(1 + (f - 1) * 0.4, k, 1 + (f - 1) * 0.4); bones[B['ll' + q]].scale.setScalar(f); } }
 
@@ -299,14 +299,14 @@ export function createHorse(look = 0) {
 
       group.updateWorldMatrix(true, false); mesh.updateMatrixWorld(true);
       // cloak hangs from the mantle, blown by our own speed
-      cloak.look(mat.opacity, mat.depthWrite); if (group.visible) { Mi.copy(mesh.matrixWorld).invert(); const at = (n, x, y, z) => v0.set(x, y, z).applyMatrix4(M.multiplyMatrices(Mi, bones[B[n]].matrixWorld)), W = cloak.body, put = (k) => { W[k] = v0.x; W[k + 1] = v0.y; W[k + 2] = v0.z; }; at('seat', 0, 0.02, -0.02); put(0); at('ribs', 0, 0.2, -0.02); put(3); W[6] = 0.27 * cloak.bulk; at('hips', 0, -0.03, -0.42); put(7); at('chest', 0, -0.02, 0.1); put(10); W[13] = m.wasDown ? 0 : MV?.paw ? 0.42 : 0.37; at('hips', 0, 0.14, -0.3); put(14); at('body', 0, 0.3, -0.1); put(17); W[20] = m.wasDown ? 0 : 0.2;
+      cloak.look(mat.opacity, mat.depthWrite); if (group.visible && !(s.far > 1)) { const far = s.far > 0; Mi.copy(mesh.matrixWorld).invert(); const at = (n, x, y, z) => v0.set(x, y, z).applyMatrix4(M.multiplyMatrices(Mi, bones[B[n]].matrixWorld)), W = cloak.body, put = (k) => { W[k] = v0.x; W[k + 1] = v0.y; W[k + 2] = v0.z; }; at('seat', 0, 0.02, -0.02); put(0); at('ribs', 0, 0.2, -0.02); put(3); W[6] = 0.27 * cloak.bulk; at('hips', 0, -0.03, -0.42); put(7); at('chest', 0, -0.02, 0.1); put(10); W[13] = m.wasDown ? 0 : MV?.paw ? 0.42 : 0.37; at('hips', 0, 0.14, -0.3); put(14); at('body', 0, 0.3, -0.1); put(17); W[20] = m.wasDown ? 0 : 0.2;
         for (const s of cloak.sheets) { const n = s.low ? 'seat' : 'ribs', [, , bx, by, bz] = BONES[B[n]]; M.multiplyMatrices(Mi, bones[B[n]].matrixWorld); for (let k = 0; k < s.pins.length; k++) { const p = s.pins[k]; v0.set(p[0] - bx, p[1] - by, p[2] - bz).applyMatrix4(M); s.pin[k * 3] = v0.x; s.pin[k * 3 + 1] = v0.y; s.pin[k * 3 + 2] = v0.z; } }
-        if (dt > 1e-5) { m.py ??= group.position.y; const vy = clamp((group.position.y - m.py) / dt, -14, 14); m.py = group.position.y; for (const s of cloak.sheets) s.step(dt, W, sp, m.lean + m.slide * m.side * 0.9, vy, y + fy); } } else cloak.fresh = true;
+        if (dt > 1e-5) { m.py ??= group.position.y; const vy = clamp((group.position.y - m.py) / dt, -14, 14); m.py = group.position.y; for (const s of cloak.sheets) s.step(dt, W, sp, m.lean + m.slide * m.side * 0.9, vy, y + fy, far); } } else cloak.fresh = true;
       for (let i = 0; i < 4; i++) { const L = LEGS[i]; hooves[i].copy(HOOF).applyMatrix4(bones[L[L.length - 1]].matrixWorld); }
       hand.set(0, 0, 0.05).applyMatrix4(bones[B.ahR].matrixWorld);
       if (gun) { const g = gun.group; g.position.copy(hand); group.worldToLocal(g.position); g.position.y += 0.06; const r = gun.spin ? 0 : Math.exp(-(m.act?.t || 0) * 9) * 0.5; g.rotation.set(-r, 0, 0); g.rotation.order = 'YXZ'; g.rotation.y = m.aimF < 0 ? Math.PI : 0; g.scale.setScalar(Math.max(0.01, m.aimW)); gun.spin?.(t * 34); }
       if (s.rideT > 0) { if (!pods) { pods = createPods().group; bones[B.body].add(pods); pods.position.set(0, 0.12, -0.2); } pods.visible = true; pods.scale.setScalar(0.9 + Math.sin(t * 60) * 0.02); } else if (pods) pods.visible = false;
-      if (m.jab >= 0 && !s.down && !(s.spinT > 0) && !(s.trainT > 0)) { const L = m.jabX > 0, k = arm.kind === 'boot'; grip.set(0, k ? -0.12 : 0, k ? 0 : 0.05).applyMatrix4(bones[k ? B[L ? 'llL' : 'llR'] : B[L ? 'ahL' : 'ahR']].matrixWorld); group.worldToLocal(grip); arm.place(m.jab, m.jabX, grip, 1.15); } else arm.hide();
+      if (m.jab >= 0 && !s.down && !(s.spinT > 0) && !(s.trainT > 0)) { const L = m.jabX > 0, k = arm.kind === 'boot'; grip.set(0, k ? -0.12 : 0, k ? 0 : 0.05).applyMatrix4(bones[k ? B[L ? 'llL' : 'llR'] : B[L ? 'ahL' : 'ahR']].matrixWorld); group.worldToLocal(grip); arm.place(m.jab, m.jabX, grip, 1.4); } else arm.hide();
       loop.visible = m.lasso > 0.3; if (loop.visible) { const q = t * 11; loop.position.copy(hand); group.worldToLocal(loop.position); loop.position.y += 0.5; loop.position.x += Math.sin(q) * 0.35; loop.position.z += Math.cos(q) * 0.35; loop.rotation.set(Math.PI / 2 + Math.sin(q) * 0.25, Math.cos(q) * 0.25, 0); loop.scale.setScalar(m.lasso * 1.15); }
       if (trailId) { trail.position.y = 0.72 + Math.sin(t * 9) * 0.07; trail.position.x = Math.sin(t * 3.1) * 0.12; trail.rotation.y += dt * 2.4; }
     },
@@ -316,3 +316,4 @@ export function createHorse(look = 0) {
   };
   return api;
 }
+

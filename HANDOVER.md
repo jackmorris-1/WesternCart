@@ -35,3 +35,11 @@ Expect merge clashes in `horse.js` (`art-riders` and `drift-anim`), `stage.js` (
 9. **New courses.** `docs/courses/plans.html` and `plans.md` are pitches; the owner approves before anything is built. **Deadwax is rejected.** Every course must be in beautiful nature or a beautiful city, with grunge and swag. Splash Page (inside a comic) breaks that rule and needs replacing. The page has not been updated for this yet.
 
 House style: short, plain, sentence-case words on screen; uncluttered menus that fit a short browser window without scrolling. After changing models, rerun `node tools/portraits.js 3001`.
+
+## Speed and feel rules (Dec 26, from the owner)
+- **Phones never load three.js.** Rider pickers show pictures (`public/js/shared/portraits.js`, small ones plus `riders/big/`). After changing any model run `node tools/portraits.js <port>`; new riders need both sizes.
+- The trail behind the menu is kept for the race (`Stage.load` with the same trail). Capes behind every camera don't move, distant ones do half the work (`Stage.far`). Don't make throwaway arrays or objects in per-frame loops.
+- **Hits show the riders, not effects.** The weapon winds up and connects on the exact beat the sim lands the blow (`HIT_AT` in arms.js = `SWING` in world.js). Nothing full-screen: no rays, words, flashes or tearing over the riders. One small splat at the point of contact.
+- **A big jump with a trick is the quick way round**, better than a perfect drift, by speed that lasts (`FLIGHT` in world.js) rather than a higher top speed. Little log hops stay as they are.
+- Far behind, one kick slowly grows back (`REFILL`).
+- Not done: picking another trail in the menu still freezes the big screen while the scenery is built (`buildEnvironment`, 0.6 s on an idle laptop).

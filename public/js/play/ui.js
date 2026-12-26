@@ -6,6 +6,7 @@ import { icon, ICONS } from '../shared/icons.js';
 import { RIDERS, ARMS } from '../shared/riders.js';
 import { ITEMS, ITEM, BACKWARD } from '../shared/items.js';
 import { TRACKS, trackById } from '../shared/tracks.js';
+import { showRider, warmRiders } from '../shared/portraits.js';
 
 const Q = new URLSearchParams(location.search), HASH = new URLSearchParams(location.hash.slice(1));
 const seat = Q.get('seat') || '', KEY = 'ddd' + seat;
@@ -33,7 +34,6 @@ function h(tag, attrs = {}, ...kids) {
 }
 const art = (id) => h('i', { svg: icon(id), 'aria-hidden': 'true' });
 const horse = (look) => h('img', { class: 'pic', src: `/assets/riders/${look}.webp`, alt: '', draggable: 'false' });
-const showLive = (box, look) => { const want = (box.dataset.look = look); if (!box.firstChild) box.append(horse(look)); import('../render/preview.js').then(({ Preview }) => { if (box.isConnected && +box.dataset.look === want) Preview.get().mount(box, want); }).catch(() => box.replaceChildren(horse(look))); }; // the real model, once it has loaded
 const paint = (look) => { document.documentElement.style.setProperty('--c', RIDERS[look].color); };
 const suffix = (n) => (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
 const placeEl = (n) => h('div', { class: 'place', 'aria-label': `${n}${suffix(n)}` }, String(n), h('sup', {}, suffix(n)));
@@ -62,13 +62,15 @@ function codeScreen(problem) {
 
 function riderPicker(taken, pick) {
   const grid = h('div', { class: 'riders', role: 'group', 'aria-label': 'Riders' });
-  const draw = () => grid.replaceChildren(...RIDERS.map((r, i) => h('button', { type: 'button', style: `--rc:${r.color}`, 'aria-pressed': String(i === me.look), 'aria-label': r.name, disabled: taken.has(i) && i !== me.look, onclick: () => { me.look = i; put('look', i); paint(i); buzz(8); draw(); pick?.(i); } }, horse(i))));
-  draw(); return h('div', { class: 'pickbox' }, grid, h('button', { type: 'button', class: 'dice', onclick: () => { const free = RIDERS.map((_, i) => i).filter((i) => i !== me.look && !taken.has(i)); if (free.length) grid.children[free[Math.floor(Math.random() * free.length)]].click(); } }, 'Surprise me'));
+  // Built once. Tapping only moves the highlight, so nothing is redrawn or decoded again.
+  const mark = () => RIDERS.forEach((_, i) => { const b = grid.children[i]; b.setAttribute('aria-pressed', String(i === me.look)); b.disabled = taken.has(i) && i !== me.look; });
+  grid.append(...RIDERS.map((r, i) => h('button', { type: 'button', style: `--rc:${r.color}`, 'aria-pressed': String(i === me.look), 'aria-label': r.name, disabled: taken.has(i) && i !== me.look, onclick: () => { if (i === me.look) return; me.look = i; put('look', i); paint(i); buzz(8); mark(); pick?.(i); } }, horse(i))));
+  setTimeout(() => warmRiders(me.look), 300); return h('div', { class: 'pickbox' }, grid, h('button', { type: 'button', class: 'dice', onclick: () => { const free = RIDERS.map((_, i) => i).filter((i) => i !== me.look && !taken.has(i)); if (free.length) grid.children[free[Math.floor(Math.random() * free.length)]].click(); } }, 'Surprise me'));
 }
 
 function riderScreen() {
   paint(me.look); let input, title; const hero = h('div', { class: 'hero' });
-  const show = () => { setTimeout(() => showLive(hero, me.look)); title.textContent = RIDERS[me.look].name; input.placeholder = RIDERS[me.look].name.split(' ')[0]; };
+  const show = () => { showRider(hero, me.look); title.textContent = RIDERS[me.look].name; input.placeholder = RIDERS[me.look].name.split(' ')[0]; };
   const page = h('form', { class: 'page two pickpage', onsubmit: (e) => { e.preventDefault(); me.name = input.value.trim(); put('name', me.name); input.blur(); toSteering(); } }, logo(),
     h('div', { class: 'col' }, hero, title = h('h1', { style: 'text-align:center' })),
     h('div', { class: 'col' }, riderPicker(new Set(), show),
@@ -155,7 +157,7 @@ function squarePicker() {
 let picking = false;
 function lobbyScreen() {
   const you = lobby.you || {}, taken = new Set(lobby.players.filter((p) => p.pid !== you.pid).map((p) => p.look)), others = lobby.players.filter((p) => p.pid !== you.pid), waitingOn = others.filter((p) => !p.ready).length;
-  const page = picking ? (() => { const hero = h('div', { class: 'hero' }), name = h('h1', { style: 'text-align:center' }), show = () => { name.textContent = RIDERS[me.look].name; setTimeout(() => showLive(hero, me.look)); }; show(); return h('div', { class: 'page two pickpage' }, h('div', { class: 'col' }, hero, name), h('div', { class: 'col' }, riderPicker(taken, (v) => { show(); client.send({ k: 'look', v }); }), h('button', { class: 'go', onclick: () => { picking = false; lobbyScreen(); } }, 'Ride this one'))); })()
+  const page = picking ? (() => { const hero = h('div', { class: 'hero' }), name = h('h1', { style: 'text-align:center' }), show = () => { name.textContent = RIDERS[me.look].name; showRider(hero, me.look); }; show(); return h('div', { class: 'page two pickpage' }, h('div', { class: 'col' }, hero, name), h('div', { class: 'col' }, riderPicker(taken, (v) => { show(); client.send({ k: 'look', v }); }), h('button', { class: 'go', onclick: () => { picking = false; lobbyScreen(); } }, 'Ride this one'))); })()
     : h('div', { class: 'page two' }, h('div', { class: 'col' }, h('h1', {}, `You’re in, ${you.name || me.name}`), trackPicker(), me.mode === 'tilt' ? h('div', { class: 'col', style: 'gap:6px' }, h('p', {}, 'Turn your phone sideways and tip it to try the steering.'), h('div', { class: 'try' }, h('u', {}))) : h('p', { class: me.tiltWhy ? 'note' : null }, me.tiltWhy || (me.mode === 'keys' ? 'Hold W to gallop. A and D steer. Hold Space in bends to drift, tap it to kick your horse or do tricks in the air. Q and R kick rivals. E throws your item ahead, F throws it behind.' : 'Turn your phone sideways. Left thumb: hold to gallop, slide to steer. Right thumb: tap to kick, hold to drift, swipe sideways to kick a rival, up to throw your item ahead, down to throw it behind.')),
       h('div', { class: 'opts', style: 'width:auto' }, h('button', { class: 'alt', onclick: () => { picking = true; lobbyScreen(); } }, 'Change rider'), h('button', { class: 'alt', onclick: () => controls(app) }, 'Controls'))),
       h('div', { class: 'col fill' }, squarePicker(), posse(lobby.players, (p) => (p.ready ? 'Ready' : 'Not ready')), h('div', { class: 'grow' }),
