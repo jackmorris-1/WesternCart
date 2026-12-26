@@ -1,5 +1,5 @@
 // Paints the rider's sheet: the coat from front, back and side (fur flow, folds, the rider's pattern), the face, and the small flat pieces everything else is cut from.
-import * as THREE from 'three';
+import * as THREE from '/vendor/three/build/three.module.js';
 import { Pen, canvas, INK, BONE, lerp, sst, clamp, mixc, shade } from './brush.js';
 import { M, fill, palette } from './motifs.js';
 import { view, wash, area, zone, badge, small, MFRONT, MBACK, MSIDE, SHEET } from './hides.js';

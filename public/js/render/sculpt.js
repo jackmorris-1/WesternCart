@@ -1,7 +1,7 @@
 // Mesh making: a builder for lofts, sheets, tubes, boxes and fur, and a sculptor that melts soft volumes into one skin.
 // Every vertex carries colour, bone weights, roughness, and auv = where its drawing comes from:
 //   auv.z 0 = the mount's painting, laid on from outside. 3 = the rider's, the same way. 1 / 2 = a flat piece of the mount's / rider's sheet at auv.xy. A bit over a whole number = fur: same picture, own colour.
-import * as THREE from 'three';
+import * as THREE from '/vendor/three/build/three.module.js';
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t;
 // Flat pieces on the rider's sheet, in 2048ths: [x, y, w, h]. The top half of that sheet is the coat seen from the front, back and side (hides.js).
@@ -15,7 +15,7 @@ export let B = {}; export const setBones = (b) => { B = b; }; // bone name -> nu
 
 // ---------- mesh building ----------
 export class Builder {
-  constructor() { this.p = []; this.c = []; this.si = []; this.sw = []; this.ix = []; this.ro = []; this.a = []; this.ao = []; this.fixed = []; this.weld = []; this.rough = 0.85; this.tile = null; this.proj = null; }
+  constructor() { this.p = []; this.c = []; this.si = []; this.sw = []; this.ix = []; this.ro = []; this.a = []; this.ao = []; this.fixed = []; this.weld = []; this.tufts = []; this.rough = 0.85; this.tile = null; this.proj = null; }
   // tile = which flat piece to draw it with (u, v from the shape), proj = 0 or 3 to be painted from outside instead
   v(x, y, z, col, w, uv, ao = 1) {
     this.p.push(x, y, z); this.c.push(col.r, col.g, col.b); this.ro.push(this.rough); this.ao.push(ao); const q = this.proj !== null ? [0, 0, this.proj] : uv && this.tile ? tileUV(this.tile, uv[0], uv[1]) : WHITE; this.a.push(q[0], q[1], q[2]);
@@ -53,7 +53,7 @@ export class Builder {
   // a hard-edged box. turn = Euler angles
   box(p, size, c, w, turn = [0, 0, 0]) { const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...turn)).setPosition(...p), q = new THREE.Vector3(); for (const [ax, s] of [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]]) { const id = []; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const v = [0, 0, 0]; v[ax] = s; v[(ax + 1) % 3] = a * s; v[(ax + 2) % 3] = b; q.set((v[0] * size[0]) / 2, (v[1] * size[1]) / 2, (v[2] * size[2]) / 2).applyMatrix4(m); const h = ax === 1 ? v[0] : ax === 0 ? v[2] : v[0], k = ax === 1 ? v[2] : v[1]; id.push(this.v(q.x, q.y, q.z, c, w, [h * 0.5 + 0.5, k * 0.5 + 0.5])); } this.ix.push(id[0], id[1], id[2], id[0], id[2], id[3]); } }
   // one lock of fur: three-sided, bent over, seven points
-  tuft(p, n, d, len, wid, c, w, root = 0.5, tip = 1.15) {
+  tuft(p, n, d, len, wid, c, w, root = 0.5, tip = 1.15) { this.tufts.push(this.ix.length);
     let sx = n[1] * d[2] - n[2] * d[1], sy = n[2] * d[0] - n[0] * d[2], sz = n[0] * d[1] - n[1] * d[0]; const l = Math.hypot(sx, sy, sz) || 1; sx /= l; sy /= l; sz /= l; const id = [], uv = [[0, 0], [1, 0], [0.5, 0]], rc = { r: c.r * root, g: c.g * root, b: c.b * root }, tc = { r: c.r * tip, g: c.g * tip, b: c.b * tip };
     const ring = (o, h, k, cc, v) => { for (const [a, b] of [[1, -0.25], [-1, -0.25], [0, 0.6]]) id.push(this.v(p[0] + n[0] * (h + b * k) + d[0] * o + sx * a * k, p[1] + n[1] * (h + b * k) + d[1] * o + sy * a * k, p[2] + n[2] * (h + b * k) + d[2] * o + sz * a * k, cc, w, [uv[id.length % 3][0], v])); };
     ring(0, -0.012, wid, rc, 0); ring(len * 0.45, len * 0.16, wid * 0.8, c, 0.5); id.push(this.v(p[0] + n[0] * len * 0.06 + d[0] * len, p[1] + n[1] * len * 0.06 + d[1] * len, p[2] + n[2] * len * 0.06 + d[2] * len, tc, w, [0.5, 1]));

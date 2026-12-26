@@ -1,6 +1,6 @@
 // The sixteen riders: thick coats cut from (or in honour of) the animal they ride, faces, masks, moustaches, hats, and all the kit strapped on top.
 // Built on the shared skeleton, so every trick, fall and kick works for everybody. Painted in peoplePaint.js.
-import * as THREE from 'three';
+import * as THREE from '/vendor/three/build/three.module.js';
 import { sculpt, setVolumes, hit } from './sculpt.js';
 import { RIDERS } from '../shared/riders.js';
 const C = (h) => new THREE.Color(h), mul = (c, k) => c.clone().multiplyScalar(k), clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t, sst = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a.clone().lerp(b, clamp(t, 0, 1)), TAU = Math.PI * 2;

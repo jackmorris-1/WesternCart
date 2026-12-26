@@ -1,6 +1,6 @@
 // Paints the picture that is wrapped round each mount: coat, the rider's pattern, print dots, hatching, and brush-pen anatomy on top.
 // The picture is laid on from three directions (side, over the rump, front) using the skin's REST position, so it never swims while the animal runs. See inkSkin() below.
-import * as THREE from 'three';
+import * as THREE from '/vendor/three/build/three.module.js';
 import { Pen, Field, canvas, INK, BONE, clamp, lerp, sst, mixc, shade } from './brush.js';
 import { M, fill, palette, spiral } from './motifs.js';
 import { RIDERS } from '../shared/riders.js';
@@ -140,14 +140,16 @@ vec3 ink3(){ vec3 n = normalize(vBN), p = vBP; float kind = floor(vA.z + 0.05);
   uS = put(${V4(MSIDE)}, zy); uB = put(${V4(MBACK)}, p.xy); uF = put(${V4(MFRONT)}, p.xy); vec2 k = ${V4(MSIDE)}.zw;
   return (textureGrad(uMan, uS, dxs * k, dys * k).rgb * wS + textureGrad(uMan, uB, dxf * k, dyf * k).rgb * wB + textureGrad(uMan, uF, dxf * k, dyf * k).rgb * wF) / t;
 }`;
-export function inkSkin(mat, tex, flip) {
+export function inkSkin(mat, flip) { // returns wear(tex): put the paintings on
+  const uHide = { value: null }, uMan = { value: null };
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uHide = { value: tex.hide }; sh.uniforms.uMan = { value: tex.man }; sh.uniforms.uFlip = { value: flip ? 1 : 0 };
+    sh.uniforms.uHide = uHide; sh.uniforms.uMan = uMan; sh.uniforms.uFlip = { value: flip ? 1 : 0 };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float rough; attribute vec3 auv; varying float vRough; varying vec3 vBP, vBN, vA;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = rough; vBP = position; vBN = normal; vA = auv;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + HEADF).replace('#include <color_fragment>', '#include <color_fragment>\nif (vRough < 1.5) { diffuseColor.rgb *= ink3(); if (vA.z < 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.13, 0.07), smoothstep(0.5, 0.05, vBP.y) * 0.3); }').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= min(1.0, vRough);')
       // a drawn edge where the form turns away: thick and thin, like a brush going round it
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ float nv = abs(dot(normal, normalize(vViewPosition))), px = nv / max(fwidth(nv), 0.0004), w = 1.5 + 1.3 * sin(vBP.y * 9.0 + vBP.z * 7.0) * sin(vBP.z * 5.0 - vBP.y * 3.0 + 1.0); if (vRough < 1.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.004, 0.01), (1.0 - smoothstep(w * 0.6, w * 1.15, px)) * smoothstep(0.45, 0.3, nv)); }')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vRough > 1.5) totalEmissiveRadiance += vColor.rgb * 1.6;');
   };
+  return (tex) => { uHide.value = tex.hide; uMan.value = tex.man; };
 }
-export function texture(cv) { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t; }
+export function texture(cv) { const t = new THREE.CanvasTexture(cv); if (typeof ImageBitmap !== 'undefined' && cv instanceof ImageBitmap) t.flipY = false; /* came from a worker, already the right way up */ t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t; }

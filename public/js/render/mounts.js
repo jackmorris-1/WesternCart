@@ -4,7 +4,7 @@
 //   dress(b, k)  adds antlers, horns, ears, beard... k = { coat, mane, look, tube, hit, bodyW, ... } from buildGeometry
 //   tint(q, c, k) paints the coat at a point
 //   move         how it carries itself, read by animate() in horse.js
-import * as THREE from 'three';
+import * as THREE from '/vendor/three/build/three.module.js';
 const C = (h) => new THREE.Color(h), clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t, sst = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const mix = (a, b, t) => a.clone().lerp(b, clamp(t, 0, 1)), mul = (c, k) => c.clone().multiplyScalar(k), H = [['head', 1]];
 // groups of horse volumes, by index in VOL

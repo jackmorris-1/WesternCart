@@ -71,4 +71,4 @@ export class Field {
   }
 }
 const CASES = { 1: [[3, 0]], 2: [[0, 1]], 3: [[3, 1]], 4: [[1, 2]], 5: [[3, 2], [1, 0]], 6: [[0, 2]], 7: [[3, 2]], 8: [[2, 3]], 9: [[2, 0]], 10: [[0, 3], [2, 1]], 11: [[2, 1]], 12: [[1, 3]], 13: [[1, 0]], 14: [[0, 3]] };
-export function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+export function canvas(w, h) { if (typeof document === 'undefined') { const c = new OffscreenCanvas(w, h); c.getContext('2d', { willReadFrequently: true }); return c; } const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
