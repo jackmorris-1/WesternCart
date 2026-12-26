@@ -60,13 +60,13 @@ export function createSlide({ bones, B, rest, P, set, add, LEGS, mount = 'horse'
       { const g = sst(9, 18, sp) * (1 - w) * (1 - m.air); o.roll += m.lean * 0.07 * g; add('neck1', 0, -m.lean * 0.09 * g, -m.lean * 0.1 * g); add('hips', 0, m.lean * 0.07 * g); add('ribs', 0, 0, m.lean * 0.05 * g); } // a bit more bend in an ordinary corner, so one flows into the other
       if (w > 0.004 || Math.abs(st.bank) > 0.004) {
         const dig = on ? bump(0, 0.24, st.t) : 0, wob = K.wob * w * Math.min(1, st.t * 3), slow = Math.sin(t * 5.3 * W), quick = Math.sin(t * 11.7 * W + 1), hop = K.hop * Math.abs(Math.sin(t * K.hz * Math.PI)) * w;
-        const bank = st.bank + (slow * 0.032 + quick * 0.014) * wob; o.roll = o.roll * (1 - w) + bank; o.yaw = lerp(o.yaw, -d * (K.yaw + 0.05 * hot + 0.09 * tight - 0.12 * dig) + Math.sin(t * 3.4 * W) * 0.035 * wob, w);
+        const bank = st.bank + (slow * 0.032 + quick * 0.014) * wob; o.roll = o.roll * (1 - w) + bank; o.yaw = lerp(o.yaw, -d * (K.yaw + 0.02 * hot + 0.09 * tight - 0.12 * dig) + Math.sin(t * 3.4 * W) * 0.035 * wob, w);
         o.pitch = lerp(o.pitch, K.pitch - hot * 0.018 + quick * 0.012 * wob + dig * 0.1, w); o.y = lerp(o.y, -K.drop - hot * 0.02 - dig * 0.07 + slow * 0.014 * wob + hop, w); o.z = lerp(o.z, -0.04, w);
         const lean = Math.abs(bank);
-        // spine bent round the inside, rump tucked under; the neck stands up out of the bank on opposite lock, like a front wheel, and the head looks where it's going
+        // spine bent round the inside, rump tucked under; the neck stands up out of the bank on opposite lock, like a front wheel (and out of the rider's way, seen from the front), and the head looks where it's going
         set('hips', -0.16 - dig * 0.14, d * (0.14 + 0.03 * hot), -d * 0.06, w); set('chest', 0.04 + K.chest * 0.6, -d * 0.04, d * K.chest, w);
         const nod = Math.sin(t * 6.1 * W) * 0.035 * wob, tip = Math.sin(t * 5.3 * W - 0.9) * 0.05 * wob;
-        set('neck1', K.neck[0] + (MV.neck || 0) * 0.3 + dig * 0.22 + nod, d * 0.2, -d * lean * K.up * 0.66 + tip, w); set('neck2', K.neck[1] + (MV.neck2 || 0), d * 0.04, -d * lean * K.up * 0.36 + tip, w); set('head', K.neck[2] - nod * 1.5 - dig * 0.12, -d * K.look, -d * lean * K.up * 0.14 + tip * 1.4, w);
+        set('neck1', K.neck[0] + (MV.neck || 0) * 0.3 + dig * 0.22 + nod, d * (0.3 + 0.05 * hot), -d * lean * K.up * 0.8 + tip, w); set('neck2', K.neck[1] + (MV.neck2 || 0), d * (0.1 + 0.03 * hot), -d * lean * K.up * 0.36 + tip, w); set('head', K.neck[2] - nod * 1.5 - dig * 0.12, -d * (K.look + 0.05 * hot), -d * lean * K.up * 0.14 + tip * 1.4, w);
         add('jaw', (0.1 + 0.05 * hot) * w); add('mane1', 0, 0, d * 0.4 * w); add('mane2', 0, 0, d * 0.5 * w); // hair and tail thrown to the outside
         for (let k = 1; k <= 5; k++) add('tail' + k, k < 3 ? 0.12 * w : 0, d * [0, 0.62, 0.42, 0.26, 0.2, 0.16][k] * w + Math.sin(t * 9 - k) * 0.07 * w);
         this.rider(s, m, o, d, w, hot, t);
@@ -82,8 +82,8 @@ export function createSlide({ bones, B, rest, P, set, add, LEGS, mount = 'horse'
     // Off the side of the saddle: seat across, torso low and in, outside boot hooked on its stirrup, inside knee out, one hand on the reins, eyes through the bend.
     rider(s, m, o, d, w, hot, t) {
       const rw = (st.rw = w * (m.jab >= 0 ? 0.12 : 1)), big = sst(2.3, 3, hot), oS = d > 0 ? 'L' : 'R', iS = d > 0 ? 'R' : 'L', out = d, sway = Math.sin(t * 5.3 * K.wobHz - 0.5) * 0.05, low = style === 'drag' ? 1 : style === 'hat' ? 0.6 : 0.25;
-      st.hang = lerp(0.27, 0.33, hot / 3) + big * low * 0.05; o.ry = lerp(o.ry, -0.01 - 0.03 * big * low, rw);
-      const back = style === 'wings' ? big * -0.34 : 0, roll = 0.07 - hot * 0.045 * (1 - low) + hot * 0.02 * low + big * low * 0.13, twist = -d * 0.16;
+      st.hang = lerp(0.33, 0.4, hot / 3) + big * low * 0.04; o.ry = lerp(o.ry, -0.01 - 0.03 * big * low, rw);
+      const back = style === 'wings' ? big * -0.34 : 0, roll = 0.17 + hot * lerp(-0.01, 0.02, low) + big * low * 0.05, twist = -d * 0.16;
       set('seat', 0.04, twist * 0.5, d * (0.12 + big * low * 0.08), rw); set('spine', 0.1 + back, twist, d * roll + sway, rw); set('ribs', 0.08 + back * 0.6, twist, d * roll * 0.9 + sway, rw);
       set('rhead', -0.18 - back * 0.5, -d * 0.42, -d * (0.34 + roll * 0.75), rw);
       // legs: the outside boot stays home, so that leg stretches over the saddle; the inside knee points at the dirt
