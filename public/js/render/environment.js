@@ -20,10 +20,12 @@ import * as neon from './env/neon.js';
 import * as bahia from './env/bahia.js';
 import * as herd from './env/herd.js';
 import * as scrap from './env/scrap.js';
-Object.assign(THEMES, { neon: neon.theme, bahia: bahia.theme, herd: herd.theme, scrap: scrap.theme });
+import * as mirror from './env/mirror.js';
+import * as dragon from './env/dragon.js';
+Object.assign(THEMES, { neon: neon.theme, bahia: bahia.theme, herd: herd.theme, scrap: scrap.theme, mirror: mirror.theme, dragon: dragon.theme });
 
 // The big maps: how each one shapes its land, what gets built on it, and which stock scenery it keeps.
-const BIG = { wonders: { build: wonders, mesas: true, wild: { locals: false, range: false } }, dunes: { build: dunes, land: duneLand }, mine: { build: mine, land: cavern }, falls: { build: jungle, land: abyss }, storm: { build: storm, land: crag, wild: { locals: false, range: false } }, peak: { build: peakland, land: massif }, neon: neon.big, bahia: bahia.big, herd: herd.big, scrap: scrap.big };
+const BIG = { wonders: { build: wonders, mesas: true, wild: { locals: false, range: false } }, dunes: { build: dunes, land: duneLand }, mine: { build: mine, land: cavern }, falls: { build: jungle, land: abyss }, storm: { build: storm, land: crag, wild: { locals: false, range: false } }, peak: { build: peakland, land: massif }, neon: neon.big, bahia: bahia.big, herd: herd.big, scrap: scrap.big, mirror: mirror.big, dragon: dragon.big };
 
 export { THEMES };
 

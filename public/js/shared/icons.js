@@ -20,6 +20,8 @@ const ART = {
   spraycan: `<circle cx="32" cy="32" r="24" fill="#3dff8a"/>`,
   net: `<circle cx="32" cy="32" r="24" fill="#17a79a"/>`,
   cowbell: `<circle cx="32" cy="32" r="24" fill="#ffc49a"/>`,
+  twin: `<circle cx="32" cy="32" r="24" fill="#38e0d0"/>`,
+  dragonhead: `<circle cx="32" cy="32" r="24" fill="#e5382e"/>`,
   magnet: `<circle cx="32" cy="32" r="24" fill="#ff5a1a"/>`,
   avalanche: `<path d="M2 60 24 14 34 30 42 20 62 60Z" fill="#6b83b8"/><path d="M24 14 34 30 28 34 22 28 14 35Z" fill="#fff"/><circle cx="38" cy="42" r="18" fill="#f4fbff"/><path d="M26 36C30 28 38 28 44 32M30 52C36 56 46 54 50 46" fill="none" stroke="#8fb4e8" stroke-width="3.400"/>`,
   goat: `<path d="M18 22C10 18 6 9 12 4 14 12 20 15 26 17ZM46 22C54 18 58 9 52 4 50 12 44 15 38 17Z" fill="#c9a35c"/><path d="M20 18C26 13 38 13 44 18L47 34C46 45 40 53 32 55 24 53 18 45 17 34Z" fill="#f4ead8"/><path d="M27 52 32 63 37 52Z" fill="#d8c8a8"/><path d="M20 24 30 28M44 24 34 28" stroke-width="4.200"/><circle cx="26" cy="32" r="3" fill="#e5281c"/><circle cx="38" cy="32" r="3" fill="#e5281c"/><path d="M25 45H39" fill="none"/>`,
