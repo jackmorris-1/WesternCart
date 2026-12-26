@@ -1,4 +1,4 @@
-// Paper Dragon. First layout from docs/courses/plans.md. To do: path redrawn for drifting, rule, item, dangers, scenery.
+// Paper Dragon. Up through a town of red towers, off the highest roof, then down the valley with a dragon in the way.
 export const dragon = {
   laps: 3, raw: true, nobarrels: true, cuts: [], arches: [], town: null,
   id: 'dragon', name: 'Paper Dragon', blurb: 'Lantern night. Weave through the dragon.', theme: 'dragon', seed: 106, card: '#141a5e, #e5382e 52%, #ffd84a 94%',
@@ -20,14 +20,43 @@ export const dragon = {
   [-86.8, -89, 6.9, 14], [-74.5, -97.5, 6.8, 14], [-60.7, -103.4, 6.7, 14], [-46, -106.3, 6.7, 14], [-31, -105.5, 6.6, 14], [-17.3, -99.5, 6.5, 14], [-6.8, -88.9, 6.4, 14.1], [-1.1, -75.1, 6.4, 14.4],
   [0, -60.1, 6.3, 14.6], [0, -45.1, 6.2, 14.8], [0, -30.1, 6.1, 15], [0, -15, 6.1, 15],
   ],
-  gaps: [{ from: 14.2, to: 14.7 }], edges: [], bridges: [], tunnels: [], canyons: [], biomes: [],
-  ramps: [{u:13.75,h:2.8,w:1.06}], boxes: [1.6, 7.5, 16.3, 24.5], pads: [{ u: 0.6, d: 0 }], hurdles: [],
-  hazards: [{type:'bulls',look:'dragon',from:18.4,to:22.4}],
-  ways: [{ name: 'The Red Bridge', from: 12, to: 17, bot: 0.2, points: [[-262, 350, 38, 11], [-335, 358, 32, 11], [-402, 322, 26, 11], [-436, 252, 20, 11], [-422, 172, 15, 12]] }],
-  marks: {},
+  falls: [{ from: 42.3, to: 48 }], gaps: [{ from: 43.25, to: 45.25 }], edges: [], bridges: [], tunnels: [], canyons: [], biomes: [],
+  ramps: [{ u: 42.55, h: 2.9, w: 1.06 }], boxes: [5.5, 24, 49.5, 88], pads: [{ u: 1.2, d: 0 }], hurdles: [],
+  hazards: [{ type: 'boulders', look: 'drum', from: 15, to: 30, n: 2 }, { type: 'ball', look: 'lamp', u: 100, w: 1.1 }],
+  // Round by the old red bridge: longer, no leap, and quiet.
+  ways: [{ name: 'The Red Bridge', from: 36.6, to: 60, bot: 0.16, boxes: [0.5], bridges: [{ from: 0.36, to: 0.66 }], points: [[-277, 236, 41, 11], [-287, 282, 39.5, 10.5], [-319, 319, 37, 10], [-368, 337, 33.5, 10], [-420, 343, 30, 10], [-470, 348, 26.5, 10.5], [-514, 341, 24, 11], [-545, 312, 22.4, 11.5], [-550, 276, 21.2, 12]] }],
+  marks: { town: [8, 42], jump: 44.2, gorge: [43, 46], dragon: [50, 112], home: 113 },
 };
+
+// THE DRAGON. Ninety metres of paper and road signs that winds down the hill in front of the pack. It's slower than you are, so you catch it, ride
+// through it, and come out ahead of it. Its back rises and dips: go under the arches, or round the side.
+// world.rs = [metres ridden at its head, is it out, laps it has done, -]. Where every part of it is follows from those and the clock.
+export const WYRM = { len: 92, parts: 24, speed: 27, wide: 1.75, back: 95 };
+export const wyrm = (track) => { const m = track.def.marks.dragon; return { a: m[0] * track.length, b: m[1] * track.length }; };
+// One place along the body, q metres behind the head: lane 0..1 across, and how high its belly is off the road.
+export const coil = (prog, q, t) => { const p = prog - q; return { d: Math.sin(p * 0.062 + t * 0.55) * 0.66, h: Math.max(-1.2, Math.sin(p * 0.115 - t * 0.5) * 4.6 - 0.4) * Math.min(1, (q + 4) / 18) }; };
+const LOW = 2.3; // a rider's hat clears it above this
 
 export const dragonRule = {
   item: 'dragonhead',
-  use(world, r) { world.boost(r, 1.2, 15); },
+  step(world, dt) {
+    const S = world.rs, L = world.track.length, { a, b } = wyrm(world.track); let lead = -1e9; for (const r of world.racers) if (!r.finT && r.prog > lead) lead = r.prog;
+    if (S[1]) { S[0] += WYRM.speed * dt; if (S[0] - WYRM.len > S[2] * L - L + b) S[1] = 0; }
+    else if (S[2] < world.laps && lead > S[2] * L + a - WYRM.back) { S[0] = S[2] * L + a + 40; S[2]++; S[1] = 1; world.emit('dragon', world.racers.find((r) => r.place === 1)); }
+  },
+  rider(world, r, dt, at, path) {
+    const S = world.rs; let v = 0;
+    if (r.auxT > 0) { r.auxT = Math.max(0, r.auxT - dt); v += 7; // wearing the head: anyone in front gets shouldered out of the way
+      if (!world.predict) for (const q of world.racers) { if (q === r || q.finT || q.down || (q.way | 0) !== (r.way | 0)) continue; const g = world.gap(r, q); if (g < -1 || g > 7 || Math.abs(q.d - r.d) > 3.6 || world.safe(q) || q.shoved > world.time - 1.2) continue; q.shoved = world.time; const sg = q.d >= r.d ? 1 : -1; q.kx -= at.tz * sg * 15; q.kz += at.tx * sg * 15; world.hit(q, 'shoe', r.i, 'dragon'); } }
+    if (!S[1] || path.id || world.predict || r.finT || r.y - at.y > 2.6 || r.bitten > world.time - 5) return v; // one bump a pass, then it lets you be
+    const L = world.track.length; let q = S[0] - r.prog; q -= Math.round((q - WYRM.len / 2) / L) * L; if (q < -1 || q > WYRM.len) return v;
+    const c = coil(S[0], q, world.time), gap = r.d - c.d * at.hw; if (c.h < LOW && Math.abs(gap) < WYRM.wide + 0.7) { const sg = gap >= 0 ? 1 : -1, was = r.invT; if (r.auxT > 0) return v; r.bitten = world.time; if (world.hit(r, 'tumble', -1, 'dragon') || was > 0) { const push = was > 0 ? 40 * dt : 13; r.kx -= at.tz * sg * push; r.kz += at.tx * sg * push; } }
+    else if (c.h >= LOW && Math.abs(gap) < 2 && r.under !== Math.floor(S[0] / 30)) { r.under = Math.floor(S[0] / 30); world.boost(r, 0.45, 8); world.emit('boost', r, { k: 'vault' }); } // right under an arch
+    return v;
+  },
+  steer(world, r) { // bots look twelve metres on and go round
+    const S = world.rs, L = world.track.length; if (!S[1]) return null; let q = S[0] - r.prog - 9; q -= Math.round((q - WYRM.len / 2) / L) * L; if (q < -14 || q > WYRM.len) return null; const c = coil(S[0], q, world.time + 0.25); return c.h > LOW + 0.5 ? null : { d: c.d * world.track.at(r.s, {}).hw, w: 4 };
+  },
+  say(world, r) { const S = world.rs; if (!S[1] || r.way) return ''; const L = world.track.length; let q = S[0] - WYRM.len - r.prog; q -= Math.round(q / L) * L; return q > 0 && q < 90 ? 'Dragon! Under the arches or round it' : ''; },
+  use(world, r) { r.auxT = 3; r.aux = 1; world.boost(r, 0.6, 12); },
 };

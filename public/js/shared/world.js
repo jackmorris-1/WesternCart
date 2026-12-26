@@ -135,6 +135,7 @@ export class World {
   hit(r, kind, by = -1, look = kind, part = -1) {
     if (this.safe(r) || this.predict) return false;
     if (r.jabT > JAB_REST - PARRY && PARRIED.has(kind)) { this.parry(r, kind, look, part); return false; }
+    if (this.rule?.guard?.(this, r, kind)) return false;
     if (kind === 'slam' || kind === 'kick') { if (this.truce(r, by)) return false; } else if (!r.bot && this.racers[by]?.bot && kind !== 'ram') { if (this.time - (r.shelledAt ?? -99) < SHELLED[this.level]) return false; r.shelledAt = this.time; } // bots take turns shooting at people
     if (kind === 'snake' || kind === 'shoe' || kind === 'tumble' || kind === 'log') { this.stumble(r, kind === 'tumble' ? look : kind, by); r.invT = 1.6; return true; } // small stuff staggers you; it takes something big to unseat you
     if (kind === 'shot') { // one bullet rocks you, a second soon after staggers you. Lead never throws anyone.
@@ -616,6 +617,7 @@ export class World {
       if (this.level && (r.boostT > 0.2 || this.rand() < 0.1) && !r.down) for (const t of this.racers) if (t !== r && !this.safe(t) && Math.abs(this.gap(r, t)) < 4 && Math.abs(t.d - r.d) < 6 && this.rand() < 0.3 + this.level * 0.22) { lane = t.d + Math.sign(t.d - r.d) * 4; m.t = 0.3; }
       for (const g of T.gaps) { const q = T.delta(r.s, g.s0); if (q > 0 && q < 60) lane = clamp(lane, -3, 3); }
       m.lane = clamp(lane, -here.hw + 1.4, here.hw - 1.4);
+      { const q = this.rule?.steer?.(this, r); if (q && Math.abs(m.lane - q.d) < q.w + 0.8) { const lo = q.d - q.w - 1.2, hi = q.d + q.w + 1.2, R = here.hw - 1.4; m.lane = (r.d < q.d && lo > -R) || hi > R ? lo : hi; } } // something only this course has is in the way
     }
     const tg = T.at(r.s + look, {}), lane = clamp(m.lane, -tg.hw + 1.2, tg.hw - 1.2);
     const want = Math.atan2(tg.x - tg.tz * lane - r.x, tg.z + tg.tx * lane - r.z), err = -wrapAngle(want - r.yaw);

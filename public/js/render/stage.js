@@ -8,7 +8,7 @@ import { RIDERS, ARMS } from '../shared/riders.js';
 import { FX, LEVEL, Lens, rgb } from './fx.js';
 import { Comic, C } from './comic.js';
 import { skid } from './skid.js';
-import { createPeril } from './perils.js';
+import { createPeril, createOwn } from './perils.js';
 import { createHorse } from './horse.js';
 import * as props from './props.js';
 import { buildEnvironment } from './environment.js';
@@ -187,7 +187,7 @@ export class Stage {
       q.m.animate?.(p, dt); }); }
     for (let i = this.cameos.length; i--;) { const c = this.cameos[i]; c.t += dt; if (c.t >= c.life) { free(c.m); this.cameos.splice(i, 1); } else c.move(c.m, c.t / c.life, dt); }
     const live = new Set();
-    for (const e of world.ents) { live.add(e.id); let v = this.ents.get(e.id); if (!v || v.type !== e.type) { if (v) free(v.m); v = { type: e.type, m: obj(e.type === E.ROLL ? this.roller(e.id) : props.createEntity(e.type)), a: 0, x: 0, z: 0 }; this.scene.add(v.m.group); this.ents.set(e.id, v); }
+    for (const e of world.ents) { live.add(e.id); let v = this.ents.get(e.id); if (!v || v.type !== e.type) { if (v) free(v.m); v = { type: e.type, m: obj(e.type === E.ROLL ? this.roller(e.id) : e.type === E.OWN ? createOwn(T.def.id) || props.createEntity(E.SHOE) : props.createEntity(e.type)), a: 0, x: 0, z: 0 }; this.scene.add(v.m.group); this.ents.set(e.id, v); }
       const p = T.on(e).place(e.s, e.d), g = v.m.group, ty = p.y + e.h; if (!v.a) { v.x = p.x; v.z = p.z; } const mx = p.x - v.x, mz = p.z - v.z, my = v.a ? ty - v.y : 0, vx = mx / Math.max(dt, 0.004), vz = mz / Math.max(dt, 0.004); v.a++; v.y = ty; v.x = p.x; v.z = p.z; g.position.set(p.x, ty, p.z); g.rotation.y = e.vs || e.vd ? p.yaw - Math.atan2(e.vd, e.vs < -1 ? e.vs : Math.max(1, e.vs)) : p.yaw; v.m.animate?.(e, dt); fx.shadow(p.x, p.y, p.z, p.yaw, e.type === E.DEVIL ? 4 : 1.5, e.type === E.DEVIL ? 4 : 1.5, 0, 0, 1); if (!this.near(p.x, p.z)) continue;
       if (e.type === E.ROLL) { const wet = ROLLERS[LOCAL[T.def.id]]?.look === 'flood'; for (let k = fx.n(dt * (wet ? 150 : 60)); k--;) { const w = (Math.random() - 0.5) * (wet ? 13 : 3); fx.p(k % 3 ? 0 : 1, p.x + Math.cos(p.yaw) * w, p.y + 0.3 + (wet ? Math.random() * 3 : 0), p.z - Math.sin(p.yaw) * w, vx * 0.6 + (Math.random() - 0.5) * 6, 2 + Math.random() * 6, vz * 0.6 + (Math.random() - 0.5) * 6, 0.8, k % 3 ? 0.7 : 0.25, k % 3 ? 2.6 : 0, wet ? FOAM : fx.dust, 0.8, 1.5, k % 3 ? 0 : -16); } this.thump(p.x, p.z, 0.12); }
       else if (e.type === E.BOLT) { if (dt > 0) { fx.p(4, p.x, p.y + 0.25, p.z, 0, 0, 0, 0.16, 5 - e.t * 2.4, 3.4 - e.t * 1.6, e.h ? LEVEL[2] : LEVEL[1], 1, 0.1, 0); if (Math.random() < 0.6) fx.p(2, p.x + (Math.random() - 0.5) * 5, p.y + 9, p.z + (Math.random() - 0.5) * 5, 0, -40, 0, 0.2, 0.1, 3, LEVEL[1], 1, 0.1, 0); } }
