@@ -2,6 +2,7 @@
 // Each call gives back { object, update(time, camera) }. Everything moves in the shader, so a piece costs one draw call and nothing per frame.
 import * as THREE from 'three';
 import { rng, lerp } from '../../shared/track.js';
+import { moonMesh } from './moons.js';
 
 const NOISE = 'float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); } float fb(vec2 p){ return n(p)*.55+n(p*2.1+7.)*.3+n(p*4.3+3.)*.15; }';
 const END = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
@@ -12,20 +13,8 @@ const V3 = (a) => new THREE.Vector3(...a);
 
 // moons([{ dir: [x, y, z], size: 0.1, color, shade, light: [x, y], ring: '#f80', tilt, craters }]): size is the radius in radians, light says which side is lit.
 export function moons(list) {
-  const A = { position: [3, []], q: [2, []], col: [3, []], shd: [3, []], lit: [4, []], rng: [4, []] }, I = [], u = { t: { value: 0 } };
-  list.forEach((m, k) => {
-    const d = V3(m.dir).normalize(), R = V3([0, 1, 0]).cross(d).normalize().negate(), U = R.clone().cross(d).normalize(), pad = m.ring ? 2.3 : 1.7, b = k * 4; if (U.y < 0) U.negate();
-    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = d.clone().addScaledVector(R, x * pad * Math.tan(m.size)).addScaledVector(U, y * pad * Math.tan(m.size)); A.position[1].push(p.x, p.y, p.z); A.q[1].push(x * pad, y * pad); A.col[1].push(...rgb(m.color)); A.shd[1].push(...rgb(m.shade || '#2a2f8a')); const [lx, ly] = m.light || [-0.7, 0.5]; A.lit[1].push(lx, ly, k * 13.7, m.craters ?? 1); A.rng[1].push(...(m.ring ? rgb(m.ring) : [0, 0, 0]), m.ring ? m.tilt ?? 0.35 : 9); }
-    I.push(b, b + 1, b + 2, b, b + 2, b + 3);
-  });
-  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: u, vertexShader: 'attribute vec2 q; attribute vec3 col, shd; attribute vec4 lit, rng; varying vec2 v; varying vec3 a, b; varying vec4 l, r; void main(){ v=q; a=col; b=shd; l=lit; r=rng; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; gl_Position.z*=.99999; }', fragmentShader: `varying vec2 v; varying vec3 a, b; varying vec4 l, r; uniform float t; ${NOISE}
-    void main(){ float d=length(v), e=fwidth(d); vec4 o=vec4(a,(pow(max(0.,1.-(d-1.)/.7),3.)*.28)*step(1.,d));
-      if(d<1.){ vec3 N=vec3(v,sqrt(1.-d*d)); float s=dot(N,normalize(vec3(l.xy,.42))); vec2 p=v/(1.+N.z)*2.6+l.z; float ma=fb(p*1.3), cr=0.; for(int i=0;i<3;i++){ vec2 g=p*(1.3+float(i)*1.1)+float(i)*5.; vec2 c=floor(g), f=fract(g)-.5-(vec2(h(c),h(c+3.))-.5)*.5; float R=.13+.2*h(c+7.), q=length(f); cr=max(cr,step(q,R)*step(.35,h(c+11.))*(.55+.45*step(0.,dot(f,l.xy)))); }
-        vec3 c=mix(a,mix(a,b,.42),step(.5,ma)*.7*l.w); c=mix(c,mix(a,b,.62),cr*l.w); vec2 g=fract(mat2(.7,-.7,.7,.7)*v*15.)-.5; float ht=length(g); // dark side comes in as halftone, like cheap print
-        c=mix(c,b,1.-smoothstep(-.02,.02,ht-(.12-s)*1.25)); c=mix(c,b*.35,smoothstep(.955-e,.955+e,d)); o=vec4(c,smoothstep(1.,1.-e*1.5,d)); }
-      if(r.w<8.){ float cs=cos(.4), sn=sin(.4); vec2 q=mat2(cs,-sn,sn,cs)*v; q.y/=r.w; float R=length(q), k=smoothstep(1.35,1.38,R)*smoothstep(2.12,2.09,R)*(1.-smoothstep(1.66,1.68,R)*smoothstep(1.75,1.73,R)); bool front=q.y<0.||d>1.; if(k>.01&&front){ vec3 c=r.rgb*(.72+.4*step(.45,n(vec2(R*26.,1.)))); o=vec4(mix(o.rgb*step(.01,o.a),c,k),max(o.a,k)); } }
-      if(o.a<.004) discard; gl_FragColor=o; ${END} }` });
-  return piece(new THREE.Mesh(geo(A, I), mat), 'moons', -9, u);
+  const u = { t: { value: 0 }, amt: { value: 0 }, str: { value: new THREE.Vector2(1, 1) }, sun: { value: V3([0, 1, 0]) } };
+  return piece(moonMesh(list.map((m) => [m.dir, m.size, 0, m.color, m.shade || '#2a2f8a', 0.6, m.ring ? m.tilt ?? 0.35 : null, m.ring, [...(m.light || [-0.7, 0.5]), 0.42]]), u), 'moons', -9, u);
 }
 
 // stars({ n, above, color }): a scatter of pin-pricks that twinkle, thickest high up.
@@ -62,19 +51,45 @@ export function cloudsea({ x = 0, z = 0, w = 3000, y = 60, cover = () => 0.6, co
 }
 
 // rays({ from, dir, n, spread, length, width, color, strength }): shafts of light. They hang from `from`, run along `dir`, and always turn their flat side to you.
-export function rays({ from, dir, n = 7, spread = 120, length = 500, width = 30, color = '#ffd9a0', strength = 0.3, seed = 4, across = [1, 0, 0] }) {
-  const A = { position: [3, []], e: [3, []], q: [3, []] }, I = [], r = rng(seed), d = V3(dir).normalize(), X = V3(across).normalize(), u = { t: { value: 0 }, d: { value: d }, c: { value: new THREE.Color(color) }, s: { value: strength } };
-  for (let i = 0; i < n; i++) { const o = V3(from).addScaledVector(X, ((i + 0.5) / n - 0.5) * 2 * spread + (r() - 0.5) * spread / n), w = width * (0.35 + r() * 1.1), l = length * (0.7 + r() * 0.5), b = i * 4, k = r() * 40; for (const [s, f] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { A.position[1].push(o.x + d.x * l * f, o.y + d.y * l * f, o.z + d.z * l * f); A.e[1].push(s * w * (0.5 + f), 0, 0); A.q[1].push(s, f, k); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
-  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: u, vertexShader: 'attribute vec3 e, q; varying vec3 v; varying float z; uniform vec3 d; void main(){ v=q; vec3 s=normalize(cross(d,cameraPosition-position)); vec4 p=viewMatrix*vec4(position+s*e.x,1.); z=-p.z; gl_Position=projectionMatrix*p; }', fragmentShader: `varying vec3 v; varying float z; uniform float t, s; uniform vec3 c; void main(){ float a=(1.-abs(v.x)); a*=a*(3.-2.*a)*smoothstep(0.,.12,v.y)*pow(1.-v.y,1.3)*(.55+.45*sin(t*.35+v.z))*smoothstep(10.,120.,z); gl_FragColor=vec4(c*a*s,1.); ${END} }` });
+// at: [[x, y, z]...] makes them land on those very spots instead. sweep: they stand on the spots and swing about like searchlights.
+export function rays({ from, dir, n = 7, spread = 120, length = 500, width = 30, color = '#ffd9a0', strength = 0.3, seed = 4, across = [1, 0, 0], at = null, sweep = 0 }) {
+  const A = { position: [3, []], e: [3, []], q: [3, []] }, I = [], r = rng(seed), d = V3(dir).normalize(), X = V3(across).normalize(), u = { t: { value: 0 }, d: { value: d }, c: { value: new THREE.Color(color) }, s: { value: new THREE.Vector3(strength, at && !sweep ? 0.4 : 1.3, sweep) } }; if (at) n = at.length;
+  for (let i = 0; i < n; i++) { const w = width * (0.35 + r() * (at ? 0.7 : 1.1)), o = at ? V3(at[i]) : V3(from).addScaledVector(X, ((i + 0.5) / n - 0.5) * 2 * spread + (r() - 0.5) * spread / n), l = length * (0.7 + r() * 0.5), b = i * 4, k = r() * 40; if (at && !sweep) o.addScaledVector(d, -l); for (const [s, f] of [[-1, 0], [1, 0], [1, 1], [-1, 1]]) { const g = sweep ? 0 : f; A.position[1].push(o.x + d.x * l * g, o.y + d.y * l * g, o.z + d.z * l * g); A.e[1].push(s * w * (0.5 + f), l * f, 0); A.q[1].push(s, f, k); } I.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: u, vertexShader: 'attribute vec3 e, q; varying vec3 v; varying float z; uniform vec3 d, s; uniform float t; void main(){ v=q; vec3 g=d, w=position; if(s.z>0.){ g=normalize(d+vec3(sin(t*.31+q.z),0.,cos(t*.23+q.z*2.))*s.z); w+=g*e.y; } vec3 a=normalize(cross(g,cameraPosition-w)); vec4 p=viewMatrix*vec4(w+a*e.x,1.); z=-p.z; gl_Position=projectionMatrix*p; }', fragmentShader: `varying vec3 v; varying float z; uniform float t; uniform vec3 c, s; void main(){ float a=(1.-abs(v.x)); a*=a*(3.-2.*a)*smoothstep(0.,.12,v.y)*pow(max(0.,1.-v.y),s.y)*(.55+.45*sin(t*.35+v.z))*smoothstep(10.,120.,z); gl_FragColor=vec4(c*a*s.x,1.); ${END} }` });
   return piece(new THREE.Mesh(geo(A, I), m), 'rays', 6, u);
 }
 
-// snowfall({ n, box, lo, hi, wind, cycle }): snow all round whoever is looking. None below height `lo`, full above `hi`, and it comes and goes every `cycle` seconds.
-export function snowfall({ n = 1400, box = 46, lo = 0, hi = 1, wind = [5, 0, 2], fall = 5, cycle = 24, ebb = 0.45, color = '#ffffff', size = 0.17, seed = 6 } = {}) {
-  const r = rng(seed), P = [], K = []; for (let i = 0; i < n; i++) { P.push(r(), r(), r()); K.push(r()); }
-  const u = { t: { value: 0 }, c: { value: new THREE.Color(color) }, b: { value: box }, lh: { value: new THREE.Vector2(lo, hi) }, w: { value: new THREE.Vector4(wind[0], -fall, wind[2], cycle) }, s: { value: new THREE.Vector2(size, ebb) } };
-  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: u, vertexShader: 'attribute float k; uniform float t, b; uniform vec2 lh, s; uniform vec4 w; varying float a; void main(){ float on=smoothstep(lh.x,lh.y,cameraPosition.y)*mix(1.-s.y*2.,1.,.5+.5*sin(t*6.283/w.w)); vec3 o=position*b+w.xyz*t*(.7+k*.6)+vec3(sin(t*1.7+k*40.),0.,cos(t*1.3+k*60.))*.7; vec3 p=mod(o-cameraPosition,b)-b*.5+cameraPosition; vec4 e=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*e; float z=-e.z; a=step(k,on)*smoothstep(1.2,4.,z)*smoothstep(b*.5,b*.32,z); gl_PointSize=a>0.?min(14.,s.x*(.5+k)*projectionMatrix[1][1]*420./max(z,.1)):0.; }', fragmentShader: `uniform vec3 c; varying float a; void main(){ float r=length(gl_PointCoord-.5); if(a<.01||r>.5) discard; gl_FragColor=vec4(c,a*smoothstep(.5,.3,r)*.92); ${END} }` });
-  return piece(new THREE.Points(geo({ position: [3, P], k: [1, K] }), m), 'snowfall', 7, u);
+// weather({ kind, n, box, lo, hi, wind, cycle }): specks all round whoever is looking, so every split screen gets its own. None below height `lo`, full above `hi`; it comes and goes every `cycle` seconds.
+// zone [x, z, inner, outer] keeps it to one part of the map. near: how close to the eye a speck may come. All of it stays small and thin: the trail must read straight through it.
+const SPECK = {
+  snow: 'float r=length(q); if(r>.5) discard; o=vec4(c,a*smoothstep(.5,.3,r)*.92);',
+  rain: 'float r=abs(q.x+q.y*sl); if(r>.03) discard; o=vec4(c,a*.6*smoothstep(.5,.2,abs(q.y)));',
+  petal: 'float w=t*(.8+k*2.)+k*40.; q=mat2(cos(w),-sin(w),sin(w),cos(w))*q; q.y/=.25+.6*abs(sin(w*.7)); if(length(q)>.42) discard; o=vec4(mix(c,c2,step(.5,fract(k*9.)))*(.8+.3*step(0.,q.y)),a);',
+  ember: 'float r=abs(q.x)+abs(q.y); if(r>.5) discard; o=vec4(mix(c,c2,step(r,.22))*a*(.6+.4*sin(t*9.+k*70.)),1.);',
+  lantern: 'q.y+=.03; float w=.27+.1*q.y, r=max(abs(q.x)/w,abs(q.y)/.36); vec3 l=mix(c,c2,smoothstep(.5,-.2,q.y+.2))*(.85+.15*sin(t*3.+k*50.))*(.7+.3*step(.12,abs(fract(q.y*7.)-.5))); if(r>1.) discard; o=vec4(l,a);',
+  wisp: 'float r=length(q*vec2(1.,1.9)); o=vec4(c*a*pow(max(0.,1.-r*2.),2.)*(.5+.5*sin(t*.4+k*40.)),1.);',
+};
+export function weather({ kind = 'snow', n = 1400, box = 46, lo = -1e4, hi = -9e3, wind = [5, -5, 2], cycle = 24, ebb = 0.45, color = '#ffffff', color2 = color, size = 0.17, cap = 14, near = 4, sway = 0.7, zone = null, seed = 6 } = {}) {
+  const r = rng(seed), P = [], K = []; for (let i = 0; i < n; i++) { P.push(r(), r(), r()); K.push(r()); } const add = kind === 'ember' || kind === 'wisp', high = kind === 'lantern' ? 'smoothstep(9.,20.,p.y-cameraPosition.y)' : kind === 'wisp' ? 'smoothstep(4.,-1.,p.y-cameraPosition.y)' : '1.';
+  const u = { t: { value: 0 }, c: { value: new THREE.Color(color) }, c2: { value: new THREE.Color(color2) }, b: { value: box }, lh: { value: new THREE.Vector2(lo, hi) }, w: { value: new THREE.Vector4(...wind, cycle) }, s: { value: new THREE.Vector4(size, ebb, cap, near) }, sw: { value: sway }, sl: { value: Math.hypot(wind[0], wind[2]) / Math.max(1, -wind[1]) }, zn: { value: new THREE.Vector4(...(zone || [0, 0, 1e6, 2e6])) } };
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: u, vertexShader: `attribute float k; uniform float t, b, sw; uniform vec2 lh; uniform vec4 w, s, zn; varying float a, h; void main(){ h=k; float on=smoothstep(lh.x,lh.y,cameraPosition.y)*mix(1.-s.y*2.,1.,.5+.5*sin(t*6.283/w.w))*smoothstep(zn.w,zn.z,distance(cameraPosition.xz,zn.xy)); vec3 o=position*b+w.xyz*t*(.7+k*.6)+vec3(sin(t*1.7+k*40.),0.,cos(t*1.3+k*60.))*sw; vec3 p=mod(o-cameraPosition,b)-b*.5+cameraPosition; vec4 e=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*e; float z=-e.z; a=step(k,on)*${high}*smoothstep(s.w*.3,s.w,z)*smoothstep(b*.5,b*.32,z); gl_PointSize=a>0.?min(s.z,s.x*(.5+k)*projectionMatrix[1][1]*420./max(z,.1)):0.; }`, fragmentShader: `uniform vec3 c, c2; uniform float t, sl; varying float a, h; void main(){ if(a<.01) discard; float k=h; vec2 q=gl_PointCoord-.5; vec4 o; ${SPECK[kind]} gl_FragColor=o; ${END} }` });
+  return piece(new THREE.Points(geo({ position: [3, P], k: [1, K] }), m), 'weather', 7, u);
+}
+export const snowfall = ({ wind = [5, 0, 2], fall = 5, lo = 0, hi = 1, ...o } = {}) => weather({ ...o, lo, hi, wind: [wind[0], -fall, wind[2]] });
+
+// rainbow({ dir, size, cycle }): hangs in the sky behind everything, and only while the shower that made it is passing.
+export function rainbow({ dir, size = 0.62, cycle = 24, strength = 0.5 }) {
+  const d = V3(dir).normalize(), X = V3([0, 1, 0]).cross(d).normalize().negate(), Y = X.clone().cross(d).normalize(), P = [], Q = [], u = { t: { value: 0 }, k: { value: new THREE.Vector2(cycle, strength) } }; if (Y.y < 0) Y.negate(); const s = Math.tan(size) * 1.1;
+  for (const [x, y] of [[-1, -0.2], [1, -0.2], [1, 1], [-1, 1]]) { P.push(d.x + (X.x * x + Y.x * y) * s, d.y + (X.y * x + Y.y * y) * s, d.z + (X.z * x + Y.z * y) * s); Q.push(x * 1.1, y * 1.1); }
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: u, vertexShader: 'attribute vec2 q; varying vec2 v; void main(){ v=q; gl_Position=(projectionMatrix*vec4(mat3(viewMatrix)*position,1.)).xyww; }', fragmentShader: `varying vec2 v; uniform float t; uniform vec2 k; void main(){ float r=(length(v)-.8)/.2; if(r<0.||r>1.) discard; float b=floor(r*6.)/5.; vec3 c=b<.1?vec3(.42,.2,.85):b<.3?vec3(.1,.5,.95):b<.5?vec3(.1,.78,.5):b<.7?vec3(1.,.85,.15):b<.9?vec3(1.,.5,.1):vec3(.95,.18,.25); gl_FragColor=vec4(c,k.y*smoothstep(-.1,.5,.5+.5*sin(t*6.283/k.x))*smoothstep(-.12,.2,v.y)); ${END} }` });
+  return piece(new THREE.Mesh(geo({ position: [3, P], q: [2, Q] }, [0, 1, 2, 0, 2, 3]), m), 'rainbow', -8, u);
+}
+
+// bolts({ x, z, r, y0, y1 }): lightning far off round the horizon. One fork at a time, gone in a blink, and never near the riders.
+export function bolts({ x, z, r: R, y0, y1, n = 9, width = 5, every = 1.9, color = '#fff6b0', edge = '#b48aff', seed = 5 }) {
+  const r = rng(seed), P = [], K = [], u = { t: { value: 0 }, e: { value: new THREE.Vector2(every, n) }, c: { value: new THREE.Color(color) }, d: { value: new THREE.Color(edge) } }; for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + r() * 0.4, tx = -Math.sin(a), tz = Math.cos(a), limb = (o, ya, yb, w, m) => { let p = o, y = ya; for (let q = 1; q <= m; q++) { const p2 = p + (r() - 0.5) * 46, y2 = ya + (yb - ya) * (q / m), w1 = w * (1 - (q - 1) / m) + 0.6, w2 = w * (1 - q / m) + 0.6, V = (o2, yy) => P.push(x + Math.cos(a) * R + tx * o2, yy, z + Math.sin(a) * R + tz * o2); V(p - w1, y); V(p + w1, y); V(p2 + w2, y2); V(p - w1, y); V(p2 + w2, y2); V(p2 - w2, y2); K.push(i, -1, i, 1, i, 1, i, -1, i, 1, i, -1); if (q === 3 && m > 5) limb(p2, y2, y2 - (ya - yb) * 0.32, w * 0.5, 4); p = p2; y = y2; } }; limb(0, y1, y0, width, 8); }
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: u, vertexShader: 'attribute vec2 k; uniform float t; uniform vec2 e; varying float v, f; void main(){ v=k.y; float s=t/e.x, i=floor(s), q=fract(s); float who=floor(fract(sin(i*12.9898)*43758.5453)*e.y); f=step(abs(who-k.x),.5)*step(q,.16)*step(.25,fract(q*19.)); gl_Position=f>0.?projectionMatrix*viewMatrix*vec4(position,1.):vec4(2.,2.,2.,1.); }', fragmentShader: `uniform vec3 c, d; varying float v, f; void main(){ gl_FragColor=vec4(mix(c,d,smoothstep(.35,.6,abs(v))),1.); ${END} }` });
+  return piece(new THREE.Mesh(geo({ position: [3, P], k: [2, K] }), m), 'bolts', 0, u);
 }
 
 // avalanche({ from, to, width, period }): now and then a mountainside lets go, far away, in a boil of white.
