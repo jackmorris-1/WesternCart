@@ -1,0 +1,37 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Listen to the sounds</title>
+<style>
+body{margin:0;background:#171210;color:#f3ead8;font:17px/1.4 system-ui,sans-serif}main{max-width:900px;margin:auto;padding:16px 16px 60px}h1{font-size:26px;margin:4px 0}h2{font-size:19px;margin:26px 0 8px}p{margin:4px 0 10px;color:#cdbfa6}
+.top{position:sticky;top:0;z-index:1;background:#171210;padding:10px 0;display:flex;flex-wrap:wrap;gap:8px;border-bottom:2px solid #4a3a2c}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+button{font:600 17px/1.25 system-ui,sans-serif;min-height:64px;padding:10px 12px;border:0;border-radius:8px;background:#f3ead8;color:#171210;cursor:pointer;touch-action:manipulation}.top button{min-height:48px;background:#3a2d22;color:#f3ead8}.top button[aria-pressed=true]{background:#ffb81f;color:#171210}button.on{background:#ff7a2b}button:focus-visible{outline:3px solid #6fd6ff;outline-offset:2px}
+</style>
+<main><h1>Listen to the sounds</h1><p>Turn your volume up and press a button. Switch to Old to hear the same moment as it was before.</p>
+<div class="top"><button id="new" aria-pressed="true">New</button><button id="old" aria-pressed="false">Old</button><button id="music" aria-pressed="false">Music underneath</button><button id="stop">Stop</button></div><div id="list"></div></main>
+<script type="module">
+import { Sound as New } from '/js/audio/sound.js'; import { Sound as Old } from './sound-old.js'; import { ITEMS } from '/js/shared/items.js';
+const $ = (id) => document.getElementById(id), made = {}; let which = 'new', music = false, run = null;
+const engine = () => { const s = (made[which] ||= new (which === 'new' ? New : Old)()); s.unlock(); if (s.muted) s.muted = false; return s; };
+const item = (id) => ITEMS.findIndex((x) => x && x.id === id), one = { speed: 34, gain: 1, surface: 'dirt' };
+// Each entry: what it says, how many seconds, the moments [when, type, details, how close], and what the rider is doing while it plays.
+const swing = (w, off) => ({ looks: [w], secs: 2.2, at: [[0.05, 'jab', { i: 0, sg: 1 }], [0.23, 'jabhit', { i: 0, j: 1, hard: off }], [0.23, off ? 'hit' : 'stumble', { i: 1, k: 'kick', by: 0 }, 0.42]] });
+const W = [['sabre', 'Sabre'], ['sword', 'Long sword'], ['knife', 'Bowie knife'], ['scythe', 'Scythe'], ['hammer', 'War hammer'], ['bat', 'Nail bat'], ['axe', 'Hatchet'], ['pick', 'Ice axe'], ['spear', 'Spear'], ['gun', 'Sawn-off']];
+const G = [['dirt', 'Dirt'], ['scrub', 'Off the trail'], ['wood', 'Wood'], ['stone', 'Stone and ice'], ['metal', 'Metal'], ['water', 'Water'], ['snow', 'Snow']], ride = (o, secs = 4) => ({ secs, riders: () => [{ ...one, ...o }] }), at = (type, x, secs = 2.5) => ({ secs, at: [[0.05, type, { i: 0, ...x }]] });
+const GROUPS = [
+  ['Hits', 'A blow that staggers them but leaves them in the saddle.', W.map(([id, n]) => [n, swing(id, false)])],
+  ['Knock-offs', 'The big one: the blow, then half a second later they hit the dirt.', [...W.map(([id, n]) => [n, swing(id, true)]), ['Shoved off', { secs: 2.5, at: [[0.05, 'hit', { i: 1, k: 'slam', by: 0 }], [0.05, 'slam', { i: 0, j: 1 }]] }], ['Blown off', { secs: 3, at: [[0.05, 'boom', {}], [0.05, 'hit', { i: 0, k: 'boom', by: 1 }]] }], ['Four at once', { looks: ['bat', 'sword', 'hammer', 'axe'], secs: 2.5, at: [0, 1, 2, 3].flatMap((k) => [[0.05 + k * 0.06, 'jabhit', { i: k, j: k + 4, hard: true }], [0.05 + k * 0.06, 'hit', { i: k + 4, k: 'kick', by: k }]]) }], ['Blocked a hit', at('parry', {})]]],
+  ['Gallop', 'Speeds on dirt, then flat out on each kind of ground.', [['Trot', ride({ speed: 7 })], ['Canter', ride({ speed: 14 })], ['Gallop', ride({ speed: 28 })], ['Flat out', ride({ speed: 46, boost: 1 })], ...G.slice(1).map(([id, n]) => [n, ride({ surface: id })])]],
+  ['Drifts', 'The slide builds through its three levels.', G.map(([id, n]) => [n, { secs: 4, riders: (t) => [{ ...one, speed: 30, surface: id, drift: t > 0.3 && t < 3.6 ? 1 : 0, level: Math.min(3, Math.floor(t)) }] }])],
+  ['Landings', '', [['Small drop', at('land', { v: 10 })], ['Big jump', at('land', { v: 26 })], ['Off a cliff', at('land', { v: 46 })], ...G.slice(2).map(([id, n]) => ['Big jump on ' + (id === 'stone' ? 'stone' : n.toLowerCase()), { secs: 2.5, riders: () => [{ speed: 0, gain: 1, surface: id }], at: [[0.1, 'land', { i: 0, v: 34 }]] }]), ['Trick landing', { secs: 2.5, at: [[0.05, 'land', { i: 0, v: 30, n: 2 }], [0.05, 'stomp', { i: 0, n: 2 }]] }]]],
+  ['Bull', '', [['Call the bull', at('use', { item: item('train') }, 3)], ['Riding the bull', ride({ speed: 60, train: 1 })], ['Trampled', at('hit', { k: 'ram', by: 1 }, 3)]]],
+  ['Crowd', '', [['Race start', at('go', {}, 4)], ['You win', at('finish', { place: 1 }, 5)], ['You finish last', at('finish', { place: 8 }, 4)]]],
+  ['Near misses', 'New: before, nothing played.', [['Boulder goes by', { secs: 3, riders: () => [one], hazards: (t) => [{ type: 'boulders', gain: Math.max(0, 1 - Math.abs(t - 1.5) * 0.34) ** 2 }] }], ['Bull goes by', { secs: 3, riders: () => [one], hazards: (t) => [{ type: 'bulls', gain: Math.max(0, 1 - Math.abs(t - 1.5) * 0.34) ** 2 }] }], ['Bullet hits you', at('shot', {})]]],
+];
+function stop() { if (!run) return; run.b.classList.remove('on'); run.s.quiet(); run = null; }
+function play(b, d) { stop(); const s = engine(); if (s.ctx.state !== 'running') s.ctx.resume(); s.riders = []; s.looks = d.looks; s.haz = {}; b.classList.add('on'); run = { b, d, s, t0: performance.now(), k: 0 }; }
+function step(now) { requestAnimationFrame(step); if (!run) return; const { d, s } = run; if (s.ctx.state !== 'running') { run.t0 = now; return; } const t = Math.max(0, (now - run.t0) / 1000); if (t > d.secs) return stop(); s.frame({ riders: d.riders?.(t) || [], hazards: d.hazards?.(t) || [] }); for (const L = d.at || []; run.k < L.length && L[run.k][0] <= t; run.k++) { const [, type, x, g] = L[run.k]; s.event({ type, ...x }, g ?? 1); } }
+requestAnimationFrame(step);
+function tune() { for (const k in made) if (!music || k !== which) made[k].music(null); if (music) { const s = engine(); s.trail = 'sundown'; s.music('race'); } }
+const press = (id, on) => $(id).setAttribute('aria-pressed', on), pick = (w) => { stop(); which = w; press('new', w === 'new'); press('old', w === 'old'); tune(); };
+$('new').onclick = () => pick('new'); $('old').onclick = () => pick('old'); $('music').onclick = () => { music = !music; press('music', music); tune(); }; $('stop').onclick = () => { stop(); music = false; press('music', false); tune(); };
+for (const [name, say, list] of GROUPS) { const h = document.createElement('h2'), p = document.createElement('p'), g = document.createElement('div'); h.textContent = name; p.textContent = say; g.className = 'grid'; for (const [t, d] of list) { const b = document.createElement('button'); b.textContent = t; b.onclick = () => play(b, d); g.append(b); } $('list').append(h); if (say) $('list').append(p); $('list').append(g); }
+window.made = made;
+</script></html>
