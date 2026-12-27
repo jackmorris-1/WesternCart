@@ -1,7 +1,7 @@
 // The character creator, for phones and for the laptop's solo screen. Plain page elements, no three.js: whoever opens it says how the rider is drawn.
 //   const c = openCreator(box, { look, name, id, onChange(look), onDone({ look, name, id }), onClose(), show(box, look), buzz(ms) })
 // box = an empty positioned element it fills (needs /css/creator.css). name and id = the saved rider being changed, if it is one. show = put this look's picture (or live model) in `box`; called again on every change,
-// and it must be quick to return. unsaved = this was half built already, so leaving asks first even if nothing more is changed. onDone's id and name are null when it wasn't saved. Gives back { look, name, id, close() }: close() takes it off the page without calling anything.
+// and it must be quick to return. unsaved = this was half built already, so leaving asks first even if nothing more is changed. onDone's id and name are null when it wasn't saved; it also gets ride: true when they pressed a button that says "ride". Gives back { look, name, id, close() }: close() takes it off the page without calling anything.
 //   openSaved(box, { rider, onDone(id), buzz }) is the small panel to rename, copy or delete a saved rider. id = the saved rider to show next, or null after a delete.
 // Three screens: the hub (Rider, Animal, Weapon), one screen per step, and naming it. Steps and pieces come from the parts lists, so a new part shows up here by itself.
 import { GROUPS, decode, encode, withPick, randomLook, riderOf, armOf, isCustom, baseOf, presets } from './builds.js';
@@ -109,8 +109,8 @@ export function openCreator(box, { look = 0, name = '', id = null, unsaved = fal
   function naming() {
     from = at; frame('save', { title: 'Name your rider', back: up, backLabel: 'Back to building' });
     const input = h('input', { type: 'text', maxlength: 20, value: name || '', placeholder: 'My rider', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'words', spellcheck: 'false', enterkeyhint: 'done', 'aria-label': 'Name' }), note = h('p', { class: 'cr-note', role: 'status' }), full = presets.list().length >= 24;
-    const keep = (over) => { const p = presets.save({ id: over ? id : undefined, name: input.value, look }); if (!p) { note.textContent = full ? 'You have 24 saved riders, and that’s all there’s room for. Delete one first, or ride without saving.' : 'This browser won’t save riders. You can still ride this one.'; return buzz(30); } buzz(20); onDone?.({ look: p.look, name: p.name, id: p.id }); };
-    const main = btn('cr-main', 'Save and ride', () => keep(!!id)), again = btn('cr-second', 'Save as a new rider', () => keep(false)), skip = btn('cr-quiet', 'Ride without saving', () => onDone?.({ look, name: null, id: null }));
+    const keep = (over) => { const p = presets.save({ id: over ? id : undefined, name: input.value, look }); if (!p) { note.textContent = full ? 'You have 24 saved riders, and that’s all there’s room for. Delete one first, or ride without saving.' : 'This browser won’t save riders. You can still ride this one.'; return buzz(30); } buzz(20); onDone?.({ look: p.look, name: p.name, id: p.id, ride: true }); };
+    const main = btn('cr-main', 'Save and ride', () => keep(!!id)), again = btn('cr-second', 'Save as a new rider', () => keep(false)), skip = btn('cr-quiet', 'Ride without saving', () => onDone?.({ look, name: null, id: null, ride: true }));
     if (full) { again.disabled = true; if (!id) { main.disabled = true; } note.textContent = 'You have 24 saved riders, and that’s all there’s room for. Delete one first, or ride without saving.'; }
     work.append(h('form', { class: 'cr-save', onsubmit: (e) => { e.preventDefault(); input.blur(); } }, h('div', { class: 'cr-name' }, input), main, h('div', { class: 'cr-pair' }, id ? again : null, skip), note));
   }

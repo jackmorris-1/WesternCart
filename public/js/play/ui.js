@@ -86,7 +86,7 @@ function choose(look, id = null) { me.look = look; me.saved = id; put('look', lo
 
 function riderScreen() {
   paint(me.look); const room = inRoom() && entered, hero = h('div', { class: 'hero' }), title = h('h1', {}), more = h('button', { type: 'button', class: 'mini', onclick: () => openSaved(app, { rider: savedNow(), buzz, onDone: (id) => { const p = presets.list().find((x) => x.id === id); if (p) choose(p.look, p.id); else { me.saved = null; put('saved', null); } riderScreen(); } }) }, 'More');
-  const input = room ? null : h('input', { id: 'nm', maxlength: 14, autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done', value: me.name }), taken = () => new Set((lobby?.players || []).filter((p) => p.pid !== lobby.you?.pid).map((p) => p.look));
+  const input = room ? null : h('input', { id: 'nm', maxlength: 14, autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done', value: me.name, oninput: () => { me.name = input.value.trim(); } }), taken = () => new Set((lobby?.players || []).filter((p) => p.pid !== lobby.you?.pid).map((p) => p.look));
   const list = presets.list(), odd = isCustom(me.look) && !savedNow() ? [{ id: null, name: 'Not saved', look: me.look }] : [], mine = [...odd, ...list], draft = get('draft', null);
   const own = mine.map((p) => h('button', { type: 'button', style: tint(p.look), onclick: () => pick(p.look, p.id) }, face(p.look), h('span', {}, p.name))), stock = RIDERS.map((r, i) => h('button', { type: 'button', style: `--rc:${r.color}`, 'aria-label': r.name, onclick: () => pick(i, null) }, face(i)));
   const pick = (look, id) => { if (look === me.look && id === me.saved) return; choose(look, id); buzz(8); show(); };
@@ -108,7 +108,7 @@ function enter() { client.send({ k: 'look', v: me.look }); if (me.name && lobby.
 function build(from) {
   if (me.code && (!client || client.over)) join(true);
   closeDeck(); screen_ = 'creator'; const box = h('main', { id: 'maker' }), keep = (look) => put('draft', { look, name: maker?.name ?? from.name, id: maker?.id ?? from.id }), over = () => { put('draft', null); maker = null; if (ended) { const e = ended; ended = null; return status(e); } riderScreen(); };
-  const look = cleanLook(from.look) ?? 0; app.replaceChildren(box); paint(look); maker = openCreator(box, { look, name: String(from.name || ''), id: from.id || null, unsaved: from.unsaved, show: stand, buzz, onChange: (v) => { paint(v); keep(v); }, onClose: over, onDone: ({ look: v, id }) => { choose(v, id); if (isCustom(v) && canDraw()) client.send({ k: 'draw', v, big: false }); over(); } });
+  const look = cleanLook(from.look) ?? 0; app.replaceChildren(box); paint(look); maker = openCreator(box, { look, name: String(from.name || ''), id: from.id || null, unsaved: from.unsaved, show: stand, buzz, onChange: (v) => { paint(v); keep(v); }, onClose: over, onDone: ({ look: v, id, ride: off }) => { choose(v, id); if (isCustom(v) && canDraw()) client.send({ k: 'draw', v, big: false }); over(); if (off && screen_ === 'rider') ride(); } });
 }
 
 function toSteering() { if (!handheld || me.mode !== 'tilt') { fullscreen(); join(); } else if (!tiltPossible() && !local) secureScreen(); else tiltScreen(); }
@@ -161,7 +161,7 @@ function status(s) {
 
 // ---------- Lobby ----------
 function onLobby(m) {
-  const was = lobby?.phase; lobby = m; if (was !== m.phase && m.phase === 'lobby') askAgain(); if (busy()) return app.querySelector('.stable')?.mark();
+  const was = lobby?.phase; lobby = m; if (was && was !== m.phase && m.phase === 'lobby') askAgain(); if (busy()) return app.querySelector('.stable')?.mark();
   if (hopOn && m.you) { hopOn = false; if (!m.you.boss && !m.you.ready && m.phase === 'lobby') { m.you.ready = true; client.send({ k: 'ready', v: true }); } }
   if (m.you) { if (cleanLook(m.you.look) !== null) me.look = m.you.look; paint(me.look); }
   if (m.phase === 'race' && race) return; if (m.phase === 'results' && (screen_ === 'results' || race)) { if (screen_ === 'results') drawAgain(); return; }
@@ -192,7 +192,7 @@ function squarePicker() {
 }
 function lobbyScreen() {
   entered = true;  const you = lobby.you || {}, others = lobby.players.filter((p) => p.pid !== you.pid), waitingOn = others.filter((p) => !p.ready).length;
-  const page = h('div', { class: `page two lobbypage${lobby.players.length > 2 ? ' crowd' : ''}` }, h('div', { class: 'col' }, h('h1', {}, `You’re in, ${you.name || me.name}`), trackPicker(), me.mode === 'tilt' ? h('div', { class: 'col', style: 'gap:6px' }, h('p', {}, 'Turn your phone sideways and tip it to try the steering.'), h('div', { class: 'try' }, h('u', {}))) : h('p', { class: me.tiltWhy ? 'note' : null }, me.tiltWhy || (me.mode === 'keys' ? 'Hold W to gallop. A and D steer. Hold Space in bends to drift, tap it to kick your horse or do tricks in the air. Q and R hit rivals. E throws your item ahead, F throws it behind.' : 'Turn your phone sideways. Left thumb: hold to gallop, slide to steer. Right thumb: tap to kick, hold to drift, swipe sideways to hit a rival, up to throw your item ahead, down to throw it behind.')),
+  const page = h('div', { class: `page two lobbypage${lobby.players.length > 2 ? ' crowd' : ''}` }, h('div', { class: 'col' }, h('h1', {}, `You’re in, ${you.name || me.name}`), trackPicker(), me.mode === 'tilt' ? h('div', { class: 'col', style: 'gap:6px' }, h('p', {}, 'Turn your phone sideways and tip it to try the steering.'), h('div', { class: 'try' }, h('u', {}))) : h('p', { class: me.tiltWhy ? 'note' : 'how' }, me.tiltWhy || (me.mode === 'keys' ? 'Hold W to gallop. A and D steer. Hold Space in bends to drift, tap it to kick your horse or do tricks in the air. Q and R hit rivals. E throws your item ahead, F throws it behind.' : 'Turn your phone sideways. Left thumb: hold to gallop, slide to steer. Right thumb: tap to kick, hold to drift, swipe sideways to hit a rival, up to throw your item ahead, down to throw it behind.')),
       h('div', { class: 'opts', style: 'width:auto' }, h('button', { class: 'alt', onclick: riderScreen }, 'Change rider'), h('button', { class: 'alt', onclick: () => controls(app) }, 'Controls'))),
       h('div', { class: 'col fill' }, squarePicker(), posse(lobby.players, (p) => (p.ready ? 'Ready' : 'Not ready')), h('div', { class: 'grow' }),
         you.boss ? h('button', { class: 'go', onclick: () => { buzz(20); client.send({ k: 'start' }); } }, waitingOn ? 'Start anyway' : lobby.mode === 'cup' ? 'Start the Grand Prix' : 'Start the race')
