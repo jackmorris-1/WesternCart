@@ -346,3 +346,12 @@ kbd { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75
 .lobby { grid-template-columns: 30% minmax(0, 1fr); } .crew, .opts, .opts > div { min-width: 0; } .racehead .chip { overflow: hidden; text-overflow: ellipsis; min-width: 0; } .lobby .row { gap: calc(var(--u)*1.8); } .lobby .start { font-size: calc(var(--u)*2.3); padding-inline: calc(var(--u)*2); }
 .mug, .pic, .rider img, .pick img { filter: saturate(1.17); }
 @media (max-aspect-ratio: 5/4) { .crew .rider:not(.away) .bars { display: none; } }
+
+/* ---------- Your rider: the same picker on the solo screen and for keyboard riders in the lobby, and the creator over the top of it ---------- */
+[data-screen=rider] #scrim { opacity: .8; } [data-screen=creator] #corner { display: none; } .maker { position: absolute; inset: 0; background: var(--ink); }
+.solo .plate { height: calc(var(--u)*13.6); } .solo .live { bottom: calc(var(--u)*13); } .plate > div { min-width: 0; } .solo .plate h2 { overflow: hidden; text-overflow: ellipsis; max-width: calc(var(--u)*24); }
+.make { display: flex; justify-content: center; gap: calc(var(--u)*.7); margin-top: calc(var(--u)*1.1); } .plate .make button { transform: none; background: none; border: calc(var(--u)*.18) solid var(--white); padding: calc(var(--u)*.55) calc(var(--u)*1.1); font: 700 calc(var(--u)*1.5)/1 Barlow, sans-serif; white-space: nowrap; } .plate .make button:hover { background: var(--white); color: var(--ink); } .plate .make [data-make=more] { border-color: transparent; padding-inline: calc(var(--u)*.3); }
+.solo .setup h3 .seg { font-size: calc(var(--u)*1.4); padding: calc(var(--u)*.28); } .solo .setup h3 .seg button { padding: calc(var(--u)*.45) calc(var(--u)*1); font: inherit; }
+.solo .setup .looks { grid-auto-rows: calc(var(--u)*5.6); } .solo .setup .looks[data-n="12"] { grid-template-columns: repeat(12, 1fr); } .looks button:disabled { opacity: .3; cursor: default; }
+[data-screen=rider] .setup .looks { flex: 1 !important; min-height: 0; grid-template-columns: repeat(4, 1fr); grid-auto-rows: minmax(0, 1fr); max-height: calc(var(--u)*46); } [data-screen=rider] .setup .looks[data-n="12"] { grid-template-columns: repeat(6, 1fr); } [data-screen=rider] .setup .looks button { height: auto; } [data-screen=rider] .setup .row { justify-content: flex-end; }
+.live3d { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; } .live3d:active { cursor: grabbing; }

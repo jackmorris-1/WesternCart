@@ -20,7 +20,8 @@ export function gotPicture(look, urls) {
 const tag = (look, size) => (isCustom(look) ? ` data-rider="${look}" data-size="${size}"` : '');
 // Just the head and shoulders, cut out of the small picture by the .mug style, for lists and name plates.
 export const mug = (look) => `<i class="mug"${tag(look, 'small')} style="background-image:url(${small(look)})" aria-hidden="true"></i>`;
-export const pic = (look, size = 'small') => `<img class="pic"${tag(look, size)} src="${size === 'large' ? large(look) : small(look)}" alt="" draggable="false">`;
+export const srcOf = (look, size = 'small') => `src="${size === 'large' ? large(look) : small(look)}"${tag(look, size)}`; // for an <img>
+export const pic = (look, size = 'small') => `<img class="pic" ${srcOf(look, size)} alt="" draggable="false">`;
 // What to write in on top of a rider's colour: ink, or bone on the dark ones.
 const lum = (hex) => [1, 3, 5].reduce((a, i, k) => a + [0.2126, 0.7152, 0.0722][k] * (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2, 0);
 export const textOn = (look) => (lum(riderOf(look)?.color || '#ffffff') < 0.14 ? '#ece0c6' : '#120d0a');

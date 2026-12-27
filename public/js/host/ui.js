@@ -1,17 +1,20 @@
 // The big screen: menus, party lobby, the main loop, keyboard riders, split-screen layout, results.
-import { riderOf, armOf, cleanLook } from '../shared/builds.js';
+import { riderOf, armOf, cleanLook, isCustom, baseOf, randomLook, presets } from '../shared/builds.js';
+import { openCreator, openSaved } from '../shared/creator.js';
+import { Studio } from './studio.js';
+import { Preview } from '../render/preview.js';
 import { CARD_SECS, quickCard } from './card.js';
 import { layout, squareName } from '../shared/squares.js';
 import { Session } from './session.js';
 import { Stage } from '../render/stage.js';
-import { forgeRiders } from '../render/riderForge.js';
+import { forgeRiders, gather, forge } from '../render/riderForge.js';
 import { Sound } from '../audio/sound.js'; import { ground, inCave } from '../audio/hooves.js';
 import { Hud, clock, suffix, esc, tint } from './hud.js';
 import { icon } from '../shared/icons.js';
 import { TRACKS, trackById } from '../shared/tracks.js';
 import { RIDERS, ARMS } from '../shared/riders.js';
 import { MOUNTS } from '../render/mounts.js';
-import { showRider, warmRiders, mug, small } from '../shared/portraits.js';
+import { showRider, warmRiders, mug, pic, small, pictures, gotPicture } from '../shared/portraits.js';
 import { World, DT, DRIFT_LV } from '../shared/world.js';
 import { Poses } from '../shared/poses.js';
 import { RACES, raceCount } from '../shared/tour.js';
@@ -25,21 +28,27 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 const session = new Session({ attract: false }), stage = new Stage($('#stage'), { quality: 'high' }), sound = new Sound(), hud = new Hud($('#hud'));
 forgeRiders(stage.renderer); // workers build all the riders while the menus are up, so nothing has to wait for one
-const pick = { look: cleanLook(store.get('look', 0)) ?? 0, track: store.get('trail', TRACKS[0].id), level: store.get('level', 1), mode: store.get('mode', 'single'), races: store.get('races', 3), picks: [] };
+const pick = { look: cleanLook(store.get('look', 0)) ?? 0, mine: store.get('mine', null), track: store.get('trail', TRACKS[0].id), level: store.get('level', 1), mode: store.get('mode', 'single'), races: store.get('races', 3), picks: [] };
 const LEVELS = [['Easy', 'They amble'], ['Medium', 'They race'], ['Hard', 'They bite']];
 
 const locals = () => session.players.filter((p) => p.kind === 'keys').sort((a, b) => a.slot - b.slot);
 let screen = 'boot', party = false, attract = null, racing = false, hold = false, paused = false, busy = false, views = [], endTimer = 0, tape = null, recap = null, entering = false; // tape: draws the big screen itself while a replay or a poster is up
 
+// ---------------------------------------------------------------- pictures of riders people have made
+// Drawn here, for this screen and for every phone. Never while a race is moving: a picture can wait.
+const studio = new Studio({ send: (pid, m) => session.to(pid, m), got: gotPicture, quiet: () => document.hidden || !racing || paused || hold || (screen !== 'race' && screen !== 'reel') });
+pictures.ask = (look, big) => studio.want(look, big); session.on('draw', ({ pid, look, big }) => studio.ask(pid, look, big)); session.on('gone', (pid) => studio.gone(pid));
+addEventListener('picture', () => { if (screen === 'lobby') drawRiders(); });
+
 // ---------------------------------------------------------------- picture behind the menus
 async function showAttract(id) {
   if (attract?.id === id && !attract.stale) return; const my = attract = { id }; const def = trackById(id);
-  const riders = RIDERS.map((r, look) => ({ name: r.name, look })).sort((a, b) => (b.look === pick.look) - (a.look === pick.look) || Math.random() - 0.5).slice(0, 8);
+  const riders = [...(isCustom(pick.look) ? [pick.look] : []), ...RIDERS.keys()].map((look) => ({ name: riderOf(look).name, look })).sort((a, b) => (b.look === pick.look) - (a.look === pick.look) || Math.random() - 0.5).slice(0, 8);
   await frames(1); if (attract !== my || racing) return; // let the menu draw first
   const world = new World(def, riders.map(() => ({ bot: true })), { level: 1, laps: 99, seed: (Math.random() * 1e6) | 0, count: 0.01 });
   for (let i = 0; i < 60 * 9; i++) { world.step([]); world.events.length = 0; if (i % 45 === 44) { await frames(1); if (attract !== my || racing) return; } }
   body.classList.add('loading'); await frames(2); if (attract !== my || racing) return;
-  await stage.prepare(def); if (attract !== my || racing) return; stage.load(def, riders); sound.looks = riders.map((r) => armOf(r.look)?.id);
+  const crew = gather(riders.map((r) => r.look).filter(isCustom)); await Promise.all([stage.prepare(def), crew.ready]); if (attract !== my || racing) return crew.off(); stage.load(def, riders); crew.off(); sound.looks = riders.map((r) => armOf(r.look)?.id);
   for (const h of stage.horses || []) h.tag.material.visible = false; // name labels would show through the logo
   stage.setViews([{ director: true, menu: true, x: 0, y: 0, w: 1, h: 1 }]); Object.assign(my, { world, poses: new Poses(8), acc: 0 }); my.poses.capture(world); body.classList.remove('loading');
 }
@@ -51,7 +60,7 @@ for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { if (pr
 // ---------------------------------------------------------------- main loop
 let last = performance.now();
 function loop(now) {
-  requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000); last = now; if (busy) return; if (tape) return tape(dt);
+  requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000); last = now; if (busy || screen === 'creator') return; if (tape) return tape(dt);
   if (racing) {
     drive(dt);
     const { poses, events } = hold || paused ? { poses: lastPoses, events: [] } : session.frame(dt); if (!poses || !session.world) return; lastPoses = poses;
@@ -109,7 +118,6 @@ function move(dir) { // arrow keys go to the nearest thing in that direction
 }
 
 // ---------------------------------------------------------------- shared bits of markup
-const pic = (look) => `<img class="pic" src="/assets/riders/${look}.webp" alt="" draggable="false">`;
 const kbd = (k) => `<kbd>${esc(k)}</kbd>`;
 // Each trail's picture is a moment from a real race on it: assets/trails/<id>.webp, 640 x 400. The colours underneath show until it arrives, or if there isn't one yet.
 // They are fetched and unpacked while the title is up, the chosen trail first, and the same pictures move from screen to screen, so the picker opens complete.
@@ -132,7 +140,7 @@ function setPlan(o) { Object.assign(pick, o); pick.picks = pick.picks.slice(0, r
 function tapTrail(id) { const p = pick.picks, n = raceCount(pick.races); setPlan({ picks: p.includes(id) ? p.filter((x) => x !== id) : [...p.slice(0, n - 1), id] }); playTrail(id); preview(id); }
 function setTrack(id) { if (pick.mode === 'cup') return tapTrail(id); pick.track = id; playTrail(id); store.set('trail', id); if (party) session.set({ track: id }); preview(id); refresh(); }
 function setLevel(l) { pick.level = l; store.set('level', l); if (party) session.set({ level: l }); refresh(); }
-function show(name, html, focus = '[data-main]') { screen = name; body.dataset.screen = name; ui.innerHTML = html; hang(); refresh(); if (focus) $(focus, ui)?.focus({ preventScroll: true }); if (!calm.matches) $$('[data-in]', ui).forEach((n, i) => n.animate([{ opacity: 0, transform: n.dataset.in === 'left' ? 'translateX(-7%)' : 'translateY(5%)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: i * 45, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' })); }
+function show(name, html, focus = '[data-main]') { maker = null; screen = name; body.dataset.screen = name; ui.innerHTML = html; hang(); refresh(); if (focus) $(focus, ui)?.focus({ preventScroll: true }); if (!calm.matches) $$('[data-in]', ui).forEach((n, i) => n.animate([{ opacity: 0, transform: n.dataset.in === 'left' ? 'translateX(-7%)' : 'translateY(5%)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: i * 45, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' })); }
 
 // ---------------------------------------------------------------- screens
 function title() {
@@ -141,12 +149,41 @@ function title() {
 <button class="btn red big" data-main data-go="solo">Ride solo</button><button class="btn gold big" data-go="party">Host a party</button><a class="btn line" href="/join">Join on this device</a></nav></div>`);
 }
 function solo() {
-  party = false; setTimeout(() => warmRiders(pick.look), 300); show('solo', `<div class="solo"><section class="hero" data-in="left"><button class="back" data-back>${icon('back')} Back</button><div class="live"></div><div class="plate"><button data-turn="-1" aria-label="Previous rider">${icon('back')}</button><div><h2></h2><p></p></div><button data-turn="1" aria-label="Next rider">${icon('back')}</button></div></section>
-<section class="setup" data-in><h3>Rider <button data-look="-1" class="chip dice">Surprise me</button></h3><div class="looks" role="radiogroup" aria-label="Rider">${RIDERS.map((r, i) => `<button role="radio" data-look="${i}" aria-label="${esc(r.name)}" style="--c:${r.color}">${pic(i)}</button>`).join('')}</div>
+  party = false; who = null; setTimeout(() => warmRiders(baseOf(pick.look)), 300); shelf = me().id ? 'mine' : 'stock'; show('solo', `<div class="solo">${hero('Back')}
+<section class="setup" data-in>${shelves()}
 ${raceHead()}${trackCards()}<div class="row"><h3>Rivals</h3>${levelPick()}<button class="btn red big" data-main data-go="ride">Ride out</button></div></section></div>`);
 }
+// ---------- who you are: one of the 16, or one you made ----------
+let who = null, shelf = 'stock', maker = null; // who = the keyboard player in the lobby being dressed, or null on the solo screen. shelf = which riders are on show. maker = the creator, while it is open
+const rider = () => who && session.players.find((p) => p.id === who);
+function me() { const { look, mine } = rider() || pick, saved = mine && presets.list().find((p) => p.id === mine && p.look === look); return { look, id: saved ? mine : null, name: saved ? saved.name : isCustom(look) ? 'Your rider' : RIDERS[look].name }; }
+const called = ({ look, id, name }) => (id ? name : riderOf(look).name.split(' ')[0]); // what they go by in a race
+function choose(look, mine = null) { const p = rider(); if (p) { p.mine = mine; session.setLook(p.id, look, called({ look, id: mine, name: presets.list().find((q) => q.id === mine)?.name || '' })); } if (!p || p.slot === 0) { Object.assign(pick, { look: p ? p.look : look, mine }); store.set('look', pick.look); store.set('mine', mine); } refresh(); }
+const hero = (back) => `<section class="hero" data-in="left"><button class="back" data-back>${icon('back')} ${back}</button><div class="live"></div><div class="plate"><button data-turn="-1" aria-label="Previous rider">${icon('back')}</button><div><h2></h2><p></p><div class="make"><button data-make="edit">Edit</button><button data-make="new">Create new</button><button data-make="more" aria-label="Rename, copy or delete">More</button></div></div><button data-turn="1" aria-label="Next rider">${icon('back')}</button></div></section>`;
+const shelves = () => `<h3>${presets.list().length ? `<span class="seg" role="radiogroup" aria-label="Riders to choose from"><button role="radio" data-shelf="stock">Ready-made</button><button role="radio" data-shelf="mine">Yours</button></span>` : 'Rider'} <button data-look="-1" class="chip dice">Surprise me</button></h3><div class="looks" role="radiogroup" aria-label="Rider"></div>`;
+function drawShelf() {
+  const box = $('.looks', ui); if (!box) return; const all = presets.list(); if (!all.length) shelf = 'stock'; mark('[data-shelf]', (b) => b.dataset.shelf === shelf); const m = me(), taken = who ? session.players.filter((p) => p.id !== who).map((p) => p.look) : [];
+  const html = shelf === 'mine' ? all.map((p) => `<button role="radio" data-mine="${esc(p.id)}" aria-label="${esc(p.name)}" title="${esc(p.name)}" style="--c:${riderOf(p.look).color}">${pic(p.look)}</button>`).join('') : RIDERS.map((r, i) => `<button role="radio" data-look="${i}" aria-label="${esc(r.name)}" title="${esc(r.name)}" style="--c:${r.color}"${taken.includes(i) ? ' disabled' : ''}>${pic(i)}</button>`).join('');
+  const key = shelf + all.map((p) => p.id + p.name + p.look).join() + taken.join(); if (box.dataset.key !== key) { box.dataset.key = key; box.innerHTML = html; } box.dataset.n = shelf === 'mine' ? (all.length > 16 ? 12 : 8) : 8; // two rows, always
+  mark('[data-mine]', (b) => b.dataset.mine === m.id); $$('.looks [data-look]', ui).forEach((b) => b.setAttribute('aria-checked', b.dataset.look === String(m.look)));
+}
+function drawHero() {
+  const h = $('.hero', ui); if (!h) return; const m = me(); h.style.setProperty('--c', riderOf(m.look).color); $('h2', h).textContent = m.name; const mt = MOUNTS[riderOf(m.look).mount].name.toLowerCase(); $('.plate p', h).textContent = `Rides ${/^[aeiou]/.test(mt) ? 'an' : 'a'} ${mt}`; $('[data-make=more]', h).hidden = !m.id; if (h.dataset.v === String(m.look)) return;
+  h.dataset.v = m.look; const b = $('.live', h); showRider(b, m.look); if (!calm.matches) b.animate([{ transform: 'translateY(5%) scale(.94)' }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.16,1,.3,1)' });
+}
+function step1(by) { const m = me(), all = shelf === 'mine' ? presets.list() : RIDERS.map((_, look) => ({ look })), taken = who ? session.players.filter((p) => p.id !== who).map((p) => p.look) : []; let i = shelf === 'mine' ? all.findIndex((p) => p.id === m.id) : baseOf(m.look); if (i < 0 && by < 0) i = 0; for (let k = 0; k < all.length; k++) { i = (i + by + all.length) % all.length; if (isCustom(all[i].look) || !taken.includes(all[i].look)) break; } choose(all[i].look, all[i].id || null); }
+// Someone at the keyboard in the lobby picks their rider here. The phones carry on as they are.
+function wardrobe(id) { who = id; shelf = me().id ? 'mine' : 'stock'; show('rider', `<div class="solo">${hero('Lobby')}
+<section class="setup" data-in>${shelves()}<div class="row"><button class="btn red big" data-main data-go="dressed">Done</button></div></section></div>`); }
+const undress = () => (who ? (rider() ? wardrobe(who) : lobby()) : solo());
+// The creator, with the rider live beside it: drag to turn them, scroll to come closer. New = start from somebody at random.
+function create(fresh) {
+  const m = me(), from = fresh ? { look: Math.floor(Math.random() * RIDERS.length), name: '', id: null } : { look: m.look, name: m.id ? m.name : '', id: m.id };
+  show('creator', '<div class="maker"></div>', ''); maker = openCreator($('.maker', ui), { ...from, show: (box, look) => Preview.get().mount(box, look), onClose: undress, onDone: ({ look, id }) => { choose(look, id); undress(); } });
+}
+function more() { const m = me(), p = presets.list().find((q) => q.id === m.id); if (p) openSaved(ui, { rider: p, onDone: (id) => { const q = presets.list().find((x) => x.id === id); if (q) choose(q.look, q.id); else choose(baseOf(p.look)); undress(); } }); }
 function lobby() {
-  party = true; screen = 'lobby'; show('lobby', `<div class="lobby"><section class="join" data-in="left"><button class="back" data-back>${icon('back')} Leave</button>
+  party = true; who = null; screen = 'lobby'; show('lobby', `<div class="lobby"><section class="join" data-in="left"><button class="back" data-back>${icon('back')} Leave</button>
 <h2>Scan to ride</h2><div class="qr" role="img" aria-label="QR code to join"></div><p class="or">or open <b class="url"></b><br>and type</p><div class="code"></div><p class="wifi">${icon('wifi')}<span></span></p></section>
 <section class="crew" data-in><div class="riders"></div><div class="opts"><div>${raceHead()}${trackCards()}</div>
 <div class="row"><div><h3>Rivals</h3>${levelPick()}</div><div><h3>Horses in the race</h3><div class="step"><button data-step="-1" aria-label="Fewer horses">−</button><b></b><button data-step="1" aria-label="More horses">+</button></div></div>
@@ -161,6 +198,11 @@ let qrFor = ''; function drawCode() {
 const bars = (p) => { const n = !p.connected ? 0 : !p.rtt ? 2 : p.rtt < 35 ? 3 : p.rtt < 90 ? 2 : 1; return `<i class="bars b${n}"><u></u><u></u><u></u></i>`; };
 const miniScreen = (k, n) => `<svg viewBox="0 0 32 20" aria-hidden="true">${layout(n).cells.map(([x, y, w, h], i) => `<rect x="${x * 32 + 1}" y="${y * 20 + 1}" width="${w * 32 - 2}" height="${h * 20 - 2}"${i === k ? ' class="on"' : ''}/>`).join('')}</svg>`;
 const cards = new Map();
+// A face on a card. While a made-up rider's next picture is being drawn the last one stays up, so somebody trying things on is seen changing, never flickering.
+function putFace(box, look) {
+  const have = pictures.has(look), key = `${look} ${have}`; if (box.dataset.k === key) return; box.dataset.k = key; const src = small(look); if (!have && box.firstChild) return;
+  const im = new Image(), put = () => { if (box.dataset.k === key) box.replaceChildren(im); }; im.className = 'pic'; im.alt = ''; im.draggable = false; im.src = src; if (box.firstChild && isCustom(look)) im.decode().then(put, put); else put();
+}
 function drawRiders() {
   const box = $('.riders', ui); if (!box) return; if (!box.childElementCount) cards.clear();
   const ps = session.players.filter((p) => p.kind !== 'bot').sort((a, b) => (a.square ?? 99) - (b.square ?? 99)), onScreen = ps.filter((p) => p.square != null).length, spot = (p) => (onScreen < 2 || p.square == null ? '' : `<div class="spot">${miniScreen(p.square, onScreen)}${onScreen > 4 ? '' : squareName(p.square, onScreen, innerWidth >= innerHeight)}</div>`), total = Math.max(session.settings.riders || 8, ps.length), keysN = ps.filter((p) => p.kind === 'keys').length;
@@ -168,13 +210,13 @@ function drawRiders() {
   const seen = new Set();
   want.forEach((w, n) => {
     seen.add(w.key); let c = cards.get(w.key); if (!c) { c = document.createElement('div'); cards.set(w.key, c); if (w.p) { c.dataset.fresh = 1; } }
-    let html, cls;
-    if (w.p) { const p = w.p, r = riderOf(p.look) || riderOf(0); cls = `rider${p.connected === false ? ' away' : ''}${p.ready ? ' ready' : ''}`; c.style.setProperty('--c', r.color);
-      const sub = p.kind === 'keys' ? `${icon('keyboard')}${keysN > 1 && p === locals()[1] ? 'Arrow keys' : keysN > 1 ? 'WASD keys' : 'Keyboard'}` : p.connected === false ? 'Phone dropped, hang on' : `${bars(p)}${!p.rtt ? 'Connecting' : p.ready ? 'Ready' : 'Not ready'}`;
-      html = `<div class="face">${pic(p.look)}</div>${spot(p)}<div class="who"><b>${esc(p.name)}</b><span>${sub}</span></div>${p.kind === 'keys' ? `<div class="acts"><button data-next="${esc(p.id)}">Change rider</button>${onScreen > 1 ? `<button data-swap="${esc(p.id)}">Move square</button>` : ''}<button data-drop="${n}" data-id="${esc(p.id)}">Remove</button></div>` : `<div class="acts"><button data-kick="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">Remove</button></div>`}`; }
+    let html, cls, face = null;
+    if (w.p) { const p = w.p, trying = p.trying ?? null; face = trying ?? p.look; const r = riderOf(face) || riderOf(0); cls = `rider${p.connected === false ? ' away' : ''}${p.ready ? ' ready' : ''}`; c.style.setProperty('--c', r.color);
+      const sub = p.kind === 'keys' ? `${icon('keyboard')}${keysN > 1 && p === locals()[1] ? 'Arrow keys' : keysN > 1 ? 'WASD keys' : 'Keyboard'}` : p.connected === false ? 'Phone dropped, hang on' : trying !== null ? 'Changing clothes' : `${bars(p)}${!p.rtt ? 'Connecting' : p.ready ? 'Ready' : 'Not ready'}`;
+      html = `${spot(p)}<div class="who"><b>${esc(p.name)}</b><span>${sub}</span></div>${p.kind === 'keys' ? `<div class="acts"><button data-next="${esc(p.id)}">Change rider</button>${onScreen > 1 ? `<button data-swap="${esc(p.id)}">Move square</button>` : ''}<button data-drop="${n}" data-id="${esc(p.id)}">Remove</button></div>` : `<div class="acts"><button data-kick="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">Remove</button></div>`}`; }
     else if (w.add) { cls = 'rider add'; html = `<button data-add>${icon('keyboard')}<b>Ride on this keyboard</b></button>`; }
     else { cls = `rider empty${w.bot ? '' : ' off'}`; html = `<span>${w.bot ? 'Bot' : 'Empty'}</span>`; }
-    if (c.className !== cls) c.className = cls; if (c._h !== html) { c._h = html; const f = c.contains(document.activeElement); c.innerHTML = html; if (f) $('button', c)?.focus(); } if (box.children[n] !== c) box.insertBefore(c, box.children[n] || null);
+    if (c.className !== cls) c.className = cls; if (c._h !== html) { c._h = html; const f = c.contains(document.activeElement); c.innerHTML = html; if (face !== null) c.prepend(c._f ||= Object.assign(document.createElement('div'), { className: 'face' })); if (f) $('button', c)?.focus(); } if (face !== null) putFace(c._f, face); if (box.children[n] !== c) box.insertBefore(c, box.children[n] || null);
     if (c.dataset.fresh) { delete c.dataset.fresh; if (screen === 'lobby') { if (!calm.matches) c.animate([{ transform: 'scale(.7) rotate(-5deg)', opacity: 0 }, { transform: 'scale(1.05) rotate(1deg)', opacity: 1, offset: 0.55 }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.16,1,.3,1)' }); } }
   });
   for (const [k, c] of cards) if (!seen.has(k)) { c.remove(); cards.delete(k); }
@@ -183,8 +225,7 @@ function drawRiders() {
 }
 function refresh() {
   const s = plan(), cup = s.mode === 'cup', spot = (b) => s.picks.indexOf(b.dataset.track); mark('[data-track]', (b) => (cup ? spot(b) >= 0 : b.dataset.track === s.track)); $$('[data-track]', ui).forEach((b) => { b.dataset.n = cup && spot(b) >= 0 ? spot(b) + 1 : ''; });
-  mark('[data-mode]', (b) => b.dataset.mode === s.mode); mark('[data-races]', (b) => +b.dataset.races === s.races); { const o = $('.cupopts', ui), c = $('[data-shuffle]', ui); if (o) { o.classList.toggle('off', !cup); const left = raceCount(s.races) - s.picks.length; c.textContent = !s.picks.length ? 'Shuffled. Or tap trails in order' : left ? `Pick ${left} more, or shuffle` : 'Shuffle instead'; c.classList.toggle('on', !!s.picks.length); } } mark('[data-level]', (b) => +b.dataset.level === s.level); mark('[data-look]', (b) => +b.dataset.look === pick.look);
-  const h = $('.hero', ui); if (h) { h.style.setProperty('--c', riderOf(pick.look).color); if (h.dataset.v !== String(pick.look)) { h.dataset.v = pick.look; const b = $('.live', h); showRider(b, pick.look); $('h2', h).textContent = riderOf(pick.look).name; const mt = MOUNTS[riderOf(pick.look).mount].name.toLowerCase(); $('.plate p', h).textContent = `Rides ${/^[aeiou]/.test(mt) ? 'an' : 'a'} ${mt}`; if (!calm.matches) b.animate([{ transform: 'translateY(5%) scale(.94)' }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.16,1,.3,1)' }); } }
+  mark('[data-mode]', (b) => b.dataset.mode === s.mode); mark('[data-races]', (b) => +b.dataset.races === s.races); { const o = $('.cupopts', ui), c = $('[data-shuffle]', ui); if (o) { o.classList.toggle('off', !cup); const left = raceCount(s.races) - s.picks.length; c.textContent = !s.picks.length ? 'Shuffled. Or tap trails in order' : left ? `Pick ${left} more, or shuffle` : 'Shuffle instead'; c.classList.toggle('on', !!s.picks.length); } } mark('[data-level]', (b) => +b.dataset.level === s.level); drawShelf(); drawHero();
   if (screen === 'lobby') { drawCode(); drawRiders(); }
 }
 // The briefing: five seconds, once for each new face. Anyone who has already seen it goes straight to the grid.
@@ -215,7 +256,7 @@ async function wipe(text, work) {
 async function enterRace(resumed) {
   stopRecap(); clearTimeout(endTimer); noPreview(); entering = true; if (resumed) session.riders.forEach((r) => briefed.add(r.id + r.kind)); busy = false; hold = true; paused = false; if (!attract?.world) attract = null; body.classList.remove('loading');
   await wipe(session.cup ? `Race ${session.cup.no + 1} of ${session.cup.order.length}: ${session.trackDef.name}` : session.trackDef.name, async () => {
-    busy = true; attract = null; ui.innerHTML = ''; await frames(1); await Promise.all([stage.prepare(session.trackDef).then(() => stage.load(session.trackDef, session.riders)), Promise.race([sound.loadScore(session.trackDef.id), new Promise((r) => setTimeout(r, 6000))])]); sound.looks = session.riders.map((r) => armOf(r.look)?.id); racing = true; lastPoses = new Poses(session.world.racers.length); lastPoses.capture(session.world); lastPoses = lastPoses.at(1); setupViews(); screen = 'race'; body.dataset.screen = 'race'; hud.root.hidden = false; last = performance.now(); busy = false; play('race');
+    busy = true; attract = null; maker = null; ui.innerHTML = ''; await frames(1); const looks = session.riders.map((r) => r.look).filter(isCustom), crew = gather(looks); await Promise.race([Promise.all([crew.ready, studio.ahead(looks, 2500)]), wait(9000)]); /* everybody dressed, and their faces drawn, before the off */ await Promise.all([stage.prepare(session.trackDef).then(() => stage.load(session.trackDef, session.riders)), Promise.race([sound.loadScore(session.trackDef.id), new Promise((r) => setTimeout(r, 6000))])]); crew.off(); sound.looks = session.riders.map((r) => armOf(r.look)?.id); racing = true; lastPoses = new Poses(session.world.racers.length); lastPoses.capture(session.world); lastPoses = lastPoses.at(1); setupViews(); screen = 'race'; body.dataset.screen = 'race'; hud.root.hidden = false; last = performance.now(); busy = false; play('race');
   });
   entering = false; if (session.phase === 'results') { hold = false; session.cupWait(10); results(); } else if (session.phase === 'race' && (resumed || !brief())) raceScreen(); // a refresh between races comes back to the standings
 }
@@ -248,6 +289,7 @@ function results() {
 
 // ---------------------------------------------------------------- session events
 session.on('change', () => {
+  forge.pinned = new Set(session.players.map((p) => p.look).filter(isCustom)); if (screen === 'rider') { if (rider()) refresh(); else lobby(); }
   if (session.phase === 'lobby' && party && racing && screen !== 'lobby') leaveRace(lobby);
   if (screen === 'lobby') { const s = session.settings; if (s.track !== pick.track) { pick.track = s.track; playTrail(s.track); preview(s.track); } pick.level = s.level; Object.assign(pick, { mode: s.mode, races: s.races, picks: s.picks }); refresh(); }
 });
@@ -261,7 +303,7 @@ session.on('notice', ({ kind, player: p }) => {
 session.on('skip', () => recap?.skip());
 function leaveRace(to) { stopRecap(); noPreview(); clearTimeout(endTimer); racing = false; paused = hold = false; hud.clear(); views = []; lastPoses = null; attract = null; play('menu'); showAttract(pick.track); to(); }
 function startSolo() {
-  pick.look = Math.max(0, pick.look); store.set('look', pick.look); session.openLobby({ party: false }); for (const p of locals().slice(1)) session.removeLocal(p.slot); session.setLook(locals()[0].id, pick.look); session.set({ track: pick.track, level: pick.level, riders: 8, mode: pick.mode, races: pick.races, picks: pick.picks }); session.start();
+  session.openLobby({ party: false }); for (const p of locals().slice(1)) session.removeLocal(p.slot); session.setLook(locals()[0].id, pick.look, called(me())); session.set({ track: pick.track, level: pick.level, riders: 8, mode: pick.mode, races: pick.races, picks: pick.picks }); session.start();
 }
 function toast(text, tone = '') { if (!text) return; const t = document.createElement('p'); t.textContent = text; t.dataset.tone = tone; const box = $('#toasts'); while (box.childElementCount > 2) box.firstChild.remove(); box.append(t); setTimeout(() => { t.classList.add('gone'); setTimeout(() => t.remove(), 250); }, 4200); }
 
@@ -269,7 +311,7 @@ function toast(text, tone = '') { if (!text) return; const t = document.createEl
 const GO = {
   solo: () => solo(), ride: startSolo, start: () => session.start(), again: () => session.again(), resume: () => pause(false), saddle: () => briefDone(),
   party: () => { party = true; session.openLobby({ party: true }); session.set({ track: pick.track, level: pick.level, mode: pick.mode, races: pick.races, picks: pick.picks }); lobby(); },
-  next: () => session.nextRace(), skip: () => recap?.skip(),
+  dressed: () => lobby(), next: () => session.nextRace(), skip: () => recap?.skip(),
   restart: () => { paused = false; session.pause(false); session.restart(); }, quit: () => { session.pause(false); leaveRace(title); },
   setup: () => { session.pause(false); if (party) return session.toLobby(); session.toLobby(); leaveRace(solo); },
 };
@@ -277,14 +319,16 @@ ui.addEventListener('click', (e) => {
   if (screen === 'howto') { sound.unlock(); return briefDone(); }
   const b = e.target.closest('button,a'); if (!b) return; sound.unlock(); const d = b.dataset; if (busy && d.go) return;
   if (d.go) { sound.ui(d.go === 'ride' || d.go === 'start' ? 'ready' : 'tap'); return GO[d.go]?.(); }
-  if (d.back !== undefined) { sound.ui('back'); return title(); }
+  if (d.back !== undefined) { sound.ui('back'); return screen === 'rider' ? lobby() : title(); }
   sound.ui('tap');
-  if (d.turn) { pick.look = (pick.look + +d.turn + RIDERS.length) % RIDERS.length; store.set('look', pick.look); refresh(); }
-  else if (d.look !== undefined) { pick.look = +d.look < 0 ? (pick.look + 1 + Math.floor(Math.random() * (RIDERS.length - 1))) % RIDERS.length : +d.look; store.set('look', pick.look); refresh(); }
+  if (screen === 'creator') return; // its buttons look after themselves
+  if (d.turn) step1(+d.turn); else if (d.shelf) { shelf = d.shelf; drawShelf(); } else if (d.make) { if (d.make === 'more') more(); else create(d.make === 'new'); }
+  else if (d.mine) { const p = presets.list().find((q) => q.id === d.mine); if (p) choose(p.look, p.id); }
+  else if (d.look !== undefined) { if (+d.look >= 0) choose(+d.look); else if (shelf === 'mine') { const all = presets.list(), p = all[Math.floor(Math.random() * all.length)]; choose(p.look, p.id); } else step1(1 + Math.floor(Math.random() * (RIDERS.length - 1))); }
   else if (d.mode) setPlan({ mode: d.mode }); else if (d.races !== undefined) setPlan({ races: +d.races }); else if (d.shuffle !== undefined) setPlan({ picks: [] }); else if (d.track) setTrack(d.track); else if (d.level !== undefined) setLevel(+d.level);
   else if (d.step) session.set({ riders: Math.max(2, Math.min(8, (session.settings.riders || 8) + +d.step)) });
-  else if (d.add !== undefined) { const slot = locals().some((p) => p.slot === 0) ? 1 : 0; session.addLocal(slot); if (!slot) session.setLook('k0', pick.look); }
-  else if (d.next) { const taken = session.players.filter((p) => p.kind !== 'bot').map((p) => p.look), p = session.players.find((q) => String(q.id) === d.next); let l = p.look; for (let i = 0; i < RIDERS.length; i++) { l = (l + 1) % RIDERS.length; if (!taken.includes(l)) break; } session.setLook(p.id, l); }
+  else if (d.add !== undefined) { const slot = locals().some((p) => p.slot === 0) ? 1 : 0; session.addLocal(slot); if (!slot) { who = null; const m = me(), p = session.players.find((q) => q.id === 'k0'); if (p) { p.mine = m.id; session.setLook('k0', m.look, called(m)); } } }
+  else if (d.next) wardrobe(d.next);
   else if (d.swap) { const p = session.players.find((q) => String(q.id) === d.swap), n = session.players.filter((q) => q.square != null).length; session.setSquare(p, (p.square + 1) % n); }
   else if (d.drop) session.removeLocal(+d.id.slice(1));
   else if (d.kick) { const p = session.players.find((q) => String(q.id) === d.kick); session.kick(p?.pid ?? p?.id); }

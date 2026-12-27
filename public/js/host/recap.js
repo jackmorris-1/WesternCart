@@ -3,7 +3,7 @@ import { riderOf } from '../shared/builds.js';
 import { RIDERS } from '../shared/riders.js';
 import { trackById } from '../shared/tracks.js';
 import { podium, ready, PODIUM_MS } from './podium.js';
-import { large } from '../shared/portraits.js';
+import { pic } from '../shared/portraits.js';
 import { Reel } from './reel.js';
 
 const REEL_MAX = 22, CARD = 1000; // seconds the reel may take, however slow the machine
@@ -40,7 +40,7 @@ export class Recap {
     this.show('reel', `<div class="rec tape"><div class="cardbox"></div><p class="cap"></p><p class="boomtext" aria-hidden="true"></p>${this.skipper()}</div>`); const box = document.querySelector('.cardbox'), cap = document.querySelector('.cap'), boom = document.querySelector('.boomtext');
     for (let k = 0; k < list.length && !this.gone('reel'); k++) {
       const m = list[k]; if (k && used() + 5 > REEL_MAX) break; const from = performance.now(); this.setTape(() => {}); cap.className = 'cap'; boom.className = 'boomtext';
-      box.innerHTML = `<div class="comic" style="--c:${riderOf(m.look).color}"><div class="who"><img class="pic" src="${large(m.look)}" alt="" draggable="false"></div><h2>${esc(m.say)}</h2><small>${esc(trackById(m.track).name)}</small></div>`; box.className = 'cardbox on'; await this.rest(140); if (this.gone('reel')) return;
+      box.innerHTML = `<div class="comic" style="--c:${riderOf(m.look).color}"><div class="who">${pic(m.look, 'large')}</div><h2>${esc(m.say)}</h2><small>${esc(trackById(m.track).name)}</small></div>`; box.className = 'cardbox on'; await this.rest(140); if (this.gone('reel')) return;
       try { reel.open(m); } catch (e) { console.warn('clip skipped', e); continue; }
       await this.rest(Math.max(250, CARD + (k ? 0 : 200) - (performance.now() - from))); if (this.gone('reel')) return; box.className = 'cardbox off'; cap.textContent = m.say; cap.className = 'cap on'; cap.style.setProperty('--c', riderOf(m.look).color);
       let end; const over = new Promise((r) => { end = r; }); this.setTape((dt) => { const f = reel.frame(dt); this.hear(f.ghost, f.poses, f.events, m.hero); if (f.burst && m.burst) { boom.textContent = m.burst; boom.className = `boomtext on ${k % 2 ? 'right' : ''}`; } if (f.over) end(); });
