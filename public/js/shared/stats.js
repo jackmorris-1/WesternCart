@@ -77,7 +77,7 @@ const AWARDS = [
   { k: 'trips', roast: 0.7, min: 10, v: (s) => s.trips, say: (v) => `${n1(v, 'stumble')}`, t: ['Two left hooves, four of them', 'Dances like nobody’s watching', 'Tripped over a shadow'] },
   { k: 'barrels', roast: 0.9, min: 4, v: (s) => s.barrels, say: (v) => `${n1(v, 'barrel')} knocked down`, t: ['Bowling was next door', 'Barrel by barrel', 'Owes the saloon some barrels'] },
   { k: 'top', good: 0.4, min: 50, v: (s) => s.top, say: (v) => `Top speed ${mph(v)}`, t: ['Hold on to your hat', 'The brakes are just for show', 'Left their shadow behind'] },
-  { k: 'trains', good: 0.7, min: 2, v: (s) => s.trains, say: (v) => `Rode the train ${n1(v, 'time')}`, t: ['Has a season ticket', 'All aboard, again', 'Late, but by train'] },
+  { k: 'trains', good: 0.7, min: 2, v: (s) => s.trains, say: (v) => `Rode the bull ${n1(v, 'time')}`, t: ['On first name terms with the bull', 'Back on the bull', 'Late, but by bull'] },
   { k: 'rival', good: 1.1, min: 3, v: (s) => Math.max(0, ...Object.values(s.vs)), say: (v, who) => `Threw ${who} off ${n1(v, 'time')}`, t: ['It’s personal', 'One target, no mercy', 'Someone owes someone an apology', 'Will sit apart on the way home'] },
 ];
 const EVEN = [ // nothing stood out? Say so kindly

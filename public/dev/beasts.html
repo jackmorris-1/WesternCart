@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>Beasts</title><style>body{margin:0;background:#e9d3a8}canvas{display:block}</style><script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js"}}</script>
+<script type="module">
+// The giant bull (-1) and the wild goat (-2): from the front, the side at a run, and behind. ?look=-1
+import * as THREE from 'three'; import { createCreature } from '/js/render/creature.js';
+const q = new URLSearchParams(location.search), look = +(q.get('look') || -1), W = 1500, HH = 1000, R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); R.setSize(W, HH); document.body.prepend(R.domElement); R.setScissorTest(true); R.shadowMap.enabled = true; R.toneMapping = THREE.ACESFilmicToneMapping;
+const S = new THREE.Scene(); S.background = new THREE.Color('#d9b98a'); S.add(new THREE.HemisphereLight('#fff0dc', '#a07a5a', 1.8)); const sun = new THREE.DirectionalLight('#fff', 3.4); sun.position.set(6, 14, 9); S.add(sun); const C = new THREE.PerspectiveCamera(30, 1.5, 0.1, 120);
+const t0 = performance.now(), z = createCreature(look), k = z.scale; S.add(z.group); const views = [[[-3.2, 1.8, 5.6], 0], [[-6.6, 1.7, 0.6], 34], [[3.4, 2.5, 4.4], 60], [[0.6, 3.4, -6.4], 60]];
+views.forEach(([p, sp], i) => { for (let j = 0; j < 80 + i * 7; j++) z.animate({ speed: sp * k / 1.16 / 1.6, steer: 0, butt: 0 }, 1 / 60); C.position.set(p[0] * k, p[1] * k, p[2] * k); C.lookAt(0, 1.35 * k, 0.3 * k); const x = (i % 2) * W / 2, y = i < 2 ? HH / 2 : 0; R.setViewport(x, y, W / 2, HH / 2); R.setScissor(x, y, W / 2, HH / 2); R.render(S, C); }); window.done = `${Math.round(performance.now() - t0)} ms, ${R.info.render.triangles} tris`;
+</script>

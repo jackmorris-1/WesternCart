@@ -20,6 +20,7 @@ import { inkSkin } from './hides.js';
 import { Cloak } from './cloth.js';
 import { createSlide } from './slide.js';
 import { createRide, createUnseat, SIZE, HEAD } from './ride.js';
+import { createLeap } from './leap.js';
 import { gait, advance, createPose, chooseLead } from './gait.js';
 
 const TAU = Math.PI * 2, SCALE = 1.16;
@@ -38,9 +39,9 @@ const starA = new THREE.Color(), BLACK = new THREE.Color(0, 0, 0);
 export function createHorse(look = 0) {
   look = ((look % RIDERS.length) + RIDERS.length) % RIDERS.length; const MV = MOUNTS[RIDERS[look].mount].move;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: THREE.DoubleSide }), paint = inkSkin(mat, look === 8);
-  const mesh = new THREE.SkinnedMesh(BARE, mat); mesh.castShadow = mesh.receiveShadow = true; mesh.scale.setScalar(SCALE); mesh.visible = false; let parts = null;
-  mesh.onBeforeRender = (gl, _, cam) => { const e = cam.matrixWorld.elements, q = mesh.matrixWorld.elements, d = Math.hypot(e[12] - q[12], e[13] - q[13], e[14] - q[14]) * Math.tan((cam.fov || 60) * 0.00873) * (gl.domElement.height / gl.getCurrentViewport(port).w), p = parts[d < 5.5 ? 0 : d < 17 ? 1 : 2]; mesh.geometry.setDrawRange(p[0], p[1]); }; // how big it looks decides how much of it we draw
-  mesh.onBeforeShadow = () => { mesh.geometry.setDrawRange(parts[1][0], parts[1][1]); };
+  const mesh = new THREE.SkinnedMesh(BARE, mat); mesh.castShadow = mesh.receiveShadow = true; mesh.scale.setScalar(SCALE); mesh.visible = false; let parts = null, free = false; // free = nobody is holding the reins
+  mesh.onBeforeRender = (gl, _, cam) => { const e = cam.matrixWorld.elements, q = mesh.matrixWorld.elements, d = Math.hypot(e[12] - q[12], e[13] - q[13], e[14] - q[14]) * Math.tan((cam.fov || 60) * 0.00873) * (gl.domElement.height / gl.getCurrentViewport(port).w), p = parts[d < 5.5 ? 0 : d < 17 ? 1 : 2]; { const q = free ? p[2] : 0; mesh.geometry.setDrawRange(p[0] + q, p[1] - q); } }; // how big it looks decides how much of it we draw
+  mesh.onBeforeShadow = () => { const p = parts[1], q = free ? p[2] : 0; mesh.geometry.setDrawRange(p[0] + q, p[1] - q); };
   const bones = BONES.map(([n]) => { const b = new THREE.Bone(); b.name = n; b.rotation.order = 'YXZ'; return b; }), rest = [];
   BONES.forEach(([, par, x, y, z], i) => { const p = par ? BONES[B[par]] : null; rest.push([x - (p ? p[2] : 0), y - (p ? p[3] : 0), z - (p ? p[4] : 0)]); bones[i].position.set(...rest[i]); if (p) bones[B[par]].add(bones[i]); });
   mesh.add(bones[0]); mesh.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(bones));
@@ -67,12 +68,12 @@ export function createHorse(look = 0) {
 
   const stunts = createStunts(bones, B, rest);
   const slide = createSlide({ bones, B, rest, P, set, add, LEGS, mount: RIDERS[look].mount, move: MV, look, kit: RIDERS[look].kit });
-  const ride = createRide({ B, rest, P, set, add, look, kit: RIDERS[look].kit }), off = createUnseat({ bones, B }), O = { y: 0, pitch: 0, roll: 0, yaw: 0, z: 0, ry: 0 };
+  const ride = createRide({ B, rest, P, set, add, look, kit: RIDERS[look].kit }), off = createUnseat({ bones, B }), leap = createLeap({ bones, B }), O = { y: 0, pitch: 0, roll: 0, yaw: 0, z: 0, ry: 0 };
   const api = {
     get thud() { return off.st.thud; }, // true for the one frame a thrown rider hits the ground
     stunt(i, secs) { m.told = 3; stunts.start(i, secs); }, // 3 = frames to ignore the trick counter for, so one trick isn't started twice
     group, mesh, hooves, hand, strikes: 0, material: mat, look,
-    setTrailItem(id) { if (typeof id === 'number') id = ITEMS[id]?.id || null; if (id === trailId) return; trailId = id; trail.clear(); if (id) { const it = createItemModel(id === 'carrots' ? 'carrot' : id); it.scale.setScalar(1.15); trail.add(it); } },
+    setTrailItem(id) { if (typeof id === 'number') id = ITEMS[id]?.id || null; if (id === trailId) return; trailId = id; trail.clear(); if (id) { const it = createItemModel(id === 'carrots' ? 'carrot' : id).group; it.scale.setScalar(1.15); trail.add(it); } },
     act(kind, face) { m.act = { kind, f: face, t: 0 }; }, // 'sixshooter' | 'shotgun' aim and fire, 'toss' throws; face -1 = backwards
     animate(s, dt) {
       m.last = s; dt = Math.min(dt, 0.1); m.t += dt; const t = m.t, sp = s.speed || 0, steer = s.steer || 0;
@@ -180,7 +181,7 @@ export function createHorse(look = 0) {
       bones[B.seat].position.set(rest[B.seat][0] - ride.st.hip * (1 - m.air), rest[B.seat][1] + ry, rest[B.seat][2]);
       slide.plant(m, dt, roll, yaw);
       if (s.down || s.spinT > 0 || s.trainT > 0 || m.jab >= 0) stunts.stop(); stunts.pose(dt, !inAir, s.left);
-      off.pose(s, dt, m, sp, t); m.wasDown = !!s.down; // the fall, the rope, and the vault back on: ride.js
+      off.pose(s, dt, m, sp, t); free = !!s.ride; if (s.ride || leap.st.mode) { leap.pose(s.ride, m, mesh, t, s); mesh.boundingSphere.radius = s.ride ? 22 : 3.2; } m.wasDown = !!s.down || !!s.ride; // the fall, the rope, and the vault back on: ride.js
 
       // Sheriff's star: molten shimmer
       m.star = damp(m.star, s.starT > 0 ? 1 : 0, 8, dt);
@@ -195,7 +196,7 @@ export function createHorse(look = 0) {
       hand.set(0, 0, 0.05).applyMatrix4(bones[B.ahR].matrixWorld);
       if (gun) { const g = gun.group; g.position.copy(hand); group.worldToLocal(g.position); g.position.y += 0.06; const r = gun.spin ? 0 : Math.exp(-(m.act?.t || 0) * 9) * 0.5; g.rotation.set(-r, 0, 0); g.rotation.order = 'YXZ'; g.rotation.y = m.aimF < 0 ? Math.PI : 0; g.scale.setScalar(Math.max(0.01, m.aimW)); gun.spin?.(t * 34); }
       if (s.rideT > 0) { if (!pods) { pods = createPods().group; bones[B.body].add(pods); pods.position.set(0, 0.12, -0.2); } pods.visible = true; pods.scale.setScalar(0.9 + Math.sin(t * 60) * 0.02); } else if (pods) pods.visible = false;
-      if (m.jab >= 0 && !s.down && !(s.spinT > 0) && !(s.trainT > 0)) { grip.set(0, 0, 0.05).applyMatrix4(bones[B[m.jabX > 0 ? 'ahL' : 'ahR']].matrixWorld); group.worldToLocal(grip); arm.place(m.jab, m.jabX, grip, s.aim); } else arm.hide();
+      if (m.jab >= 0 && !s.down && !(s.spinT > 0) && !s.ride) { grip.set(0, 0, 0.05).applyMatrix4(bones[B[m.jabX > 0 ? 'ahL' : 'ahR']].matrixWorld); group.worldToLocal(grip); arm.place(m.jab, m.jabX, grip, s.aim); } else arm.hide();
       loop.visible = m.lasso > 0.3; if (loop.visible) { const q = t * 11; loop.position.copy(hand); group.worldToLocal(loop.position); loop.position.y += 0.5; loop.position.x += Math.sin(q) * 0.35; loop.position.z += Math.cos(q) * 0.35; loop.rotation.set(Math.PI / 2 + Math.sin(q) * 0.25, Math.cos(q) * 0.25, 0); loop.scale.setScalar(m.lasso * 1.15); }
       if (trailId) { trail.position.y = 0.72 + Math.sin(t * 9) * 0.07; trail.position.x = Math.sin(t * 3.1) * 0.12; trail.rotation.y += dt * 2.4; }
     },

@@ -12,6 +12,8 @@ import { skid } from './skid.js';
 import { createPeril, createOwn } from './perils.js';
 import { createHorse } from './horse.js';
 import * as props from './props.js';
+import { BullRide } from './bullride.js';
+import { ON, THROW } from './leap.js';
 import { buildEnvironment } from './environment.js';
 
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), dampA = (a, b, k, dt) => a + wrapAngle(b - a) * (1 - Math.exp(-k * dt));
@@ -54,11 +56,11 @@ export class Stage {
     if (!this.track) return; for (const c of [...this.crates, ...this.barrels]) free(c.m); for (const z of this.hazards) for (const p of z.parts) free(p.m); for (const e of this.ents.values()) free(e.m); this.ents.clear(); for (const c of this.cameos) free(c.m); this.cameos.length = 0;
     this.clearRiders(); if (keep) return; this.env.dispose?.(); this.env.group.removeFromParent(); this.track = null;
   }
-  clearRiders() { for (const h of this.horses) { free(h.m); if (h.loco) free(h.loco); h.tag.material.map.dispose(); h.tag.material.dispose(); h.tag.removeFromParent(); } this.horses = []; }
+  clearRiders() { for (const h of this.horses) { free(h.m); h.tag.material.map.dispose(); h.tag.material.dispose(); h.tag.removeFromParent(); } this.horses = []; if (this.ride) { this.ride.owner = null; if (this.ride.bull) this.ride.bull.group.visible = false; } }
   setRiders(riders) {
     this.clearRiders(); this.riders = riders;
-    this.horses = riders.map((r, i) => { const look = r.look ?? i, m = createHorse(look); m.material.transparent = true; m.material.forceSinglePass = true; const tag = nameTag(r.name || RIDERS[look].name, RIDERS[look].color); this.scene.add(m.group, tag); return { m, look, tag, ground: 0, slope: 0, bank: 0, loco: null, vx: 0, vz: 0, ropeT: 0, mark: 0, star: false, wasBoost: false, trail: null, kind: 0 }; });
-    this.shadowFlags();
+    this.horses = riders.map((r, i) => { const look = r.look ?? i, m = createHorse(look); m.material.transparent = true; m.material.forceSinglePass = true; const tag = nameTag(r.name || RIDERS[look].name, RIDERS[look].color); this.scene.add(m.group, tag); return { m, look, tag, ground: 0, slope: 0, bank: 0, leap: null, rope: [0, 0, 0, 0, 0, 0], vx: 0, vz: 0, ropeT: 0, mark: 0, star: false, wasBoost: false, trail: null, kind: 0 }; });
+    this.shadowFlags(); (this.ride ||= new BullRide(this.scene)).ready();
   }
   // The night train slides out of one rock portal and into the other, so trim it at both mouths.
   clipTrain(m, h, p) {
@@ -106,16 +108,15 @@ export class Stage {
     { const f = h.fling; st.hurt = f ? f.sg * Math.sin(Math.min(1, f.t / 0.06) * Math.PI / 2) * (1 - smooth((f.t - 0.25) / 0.3)) : 0; if (f) { f.t += dt; const u = f.t / 0.55; if (u >= 1) { h.fling = null; g.scale.set(1, 1, 1); } else { const w = Math.sin(Math.min(1, u * 3.2) * Math.PI / 2) * (1 - smooth((u - 0.3) / 0.7)), sq = f.t < 0.09 ? 1 : 0; // squash on contact, then thrown over sideways and stretched along the flight
       g.rotation.z += f.sg * 0.62 * f.k * w; g.position.y += 0.35 * w * f.k; g.scale.set(sq ? 0.72 : 1 + 0.26 * w, sq ? 1.2 : 1 - 0.12 * w, 1); if (f.t > 0.05 && f.t < 0.3) fx.fling(p.x, p.y, p.z, vx, vz, Math.cos(p.yaw) * f.sg, -Math.sin(p.yaw) * f.sg, f.c); } } }
     if (h.flat > 0) { h.flat -= dt; const u = h.flat, k = u > 0.35 ? 1 : Math.sin((u / 0.35) * 7.8) * 0.35 * (u / 0.35) + smooth(u / 0.35) * 0.5; g.scale.set(1 + 0.55 * k, 1 - 0.8 * k, 1 + 0.3 * k); if (h.flat <= 0) g.scale.set(1, 1, 1); } // run over: flat as a tortilla, then it pops back up
+    const R = this.ride.step(h, r, p, g, T, o, gy, hold ? 0 : dt, r.dropT > 0 || world.phase !== 'race'); st.ride = R; if (R?.mode === 1 && R.t < THROW) st.lasso = true;
     st.far = this.far(p.x, p.z); h.m.animate(st, hold ? 0 : dt); const id = r.trail && r.item ? ITEMS[r.item].id : null; if (id !== h.trail) { h.trail = id; h.m.setTrailItem?.(id); }
-    // Iron Horse swap.
-    if (train && !h.loco) { h.loco = obj(props.createLoco(h.look)); this.scene.add(h.loco.group); fx.poof(p.x, p.y + 1, p.z, rgb('#e8e2d8'), 2); }
-    if (h.loco) { h.loco.group.visible = train; if (train) { h.loco.group.position.copy(g.position); h.loco.group.rotation.copy(g.rotation); h.loco.group.scale.setScalar(1.45 + Math.sin(this.time * 26) * 0.025); for (let i = fx.n(dt * 80); i--;) { const e = Math.random() < 0.5 ? -1 : 1, X = -Math.cos(p.yaw), Z = Math.sin(p.yaw); fx.p(2, p.x + X * e * 1.9, p.y + 0.2, p.z + Z * e * 1.9, vx * 0.5 + X * e * 9, 2 + Math.random() * 6, vz * 0.5 + Z * e * 9, 0.35, 0.12, 1.7, LEVEL[2], 1, 1, -14); } h.loco.animate?.(st, dt); const f = Math.sin(p.yaw), c = Math.cos(p.yaw); for (let i = fx.n(1.6); i--;) fx.smoke(p.x + f * 1.4, p.y + 4.6, p.z + c * 1.4, vx * 0.8, vz * 0.8, i % 2); fx.boost(p.x - f * 1.5, p.y, p.z - c * 1.5, vx, vz, true); } }
     if (h.ghost) { if (r.invT <= 0) h.ghost = false; else if (this.near(p.x, p.z)) for (let i = fx.n(dt * 60); i--;) fx.p(3, p.x + (Math.random() - 0.5) * 1.4, p.y + 0.4 + Math.random() * 2, p.z + (Math.random() - 0.5) * 1.4, vx * 0.75, 0.6 + Math.random(), vz * 0.75, 0.4, 0.7, 0.2, GHOUL, 0.5, 1, 0); } // Ghost Ride: half here, trailing cold fire
-    g.visible = !train && !(r.invT > 0 && !h.ghost && r.spinT <= 0 && !(r.starT > 0) && world.phase === 'race' && Math.floor(this.time * 14) % 6 === 0);
-    fx.shadow(p.x, gy, p.z, p.yaw, train ? 3.2 : 1.7, train ? 6 : 3.4, slopeF, bankR, clamp(1 - (p.y - gy) * 0.09, 0.45, 1));
+    g.visible = !(r.invT > 0 && !h.ghost && !R && r.spinT <= 0 && !(r.starT > 0) && world.phase === 'race' && Math.floor(this.time * 14) % 6 === 0);
+    { const c = Math.cos(p.yaw), f = Math.sin(p.yaw), hx = R ? R.hx : 0, hz = R ? R.hz : 0; if (!R?.gone) fx.shadow(p.x + c * hx + f * hz, gy, p.z - f * hx + c * hz, p.yaw, 1.7, 3.4, slopeF, bankR, clamp(1 - (p.y - gy) * 0.09, 0.45, 1)); }
 
     const fxX = Math.sin(p.yaw), fxZ = Math.cos(p.yaw), rx = -fxZ, rz = fxX, grounded = !air, near = this.near(p.x, p.z), wood = o.kind === 3;
-    if (!near || train) { h.lasso = null; return; }
+    if (R) this.ride.effects(h, R, T, r.idx | 0, fx, dt, vx, vz, near, (k) => this.thump(this.ride.bull.group.position.x, this.ride.bull.group.position.z, k), slopeF, bankR);
+    if (!near || train) { h.lasso = R && near ? this.ride.rope(R, h.m.hand, h.rope) : null; if (R?.mode === 1) h.ropeT = (R.t - THROW) * 1.9; return; }
     // Water and snow kick up their own colours.
     const wet = T.wet[o.i], white = T.bio.snow[o.i] > 0.5; if (!fx.home) fx.home = [fx.dust, fx.clod]; [fx.dust, fx.clod] = wet ? FOAM : white ? POWDER : T.bio.green[o.i] > 0.5 ? MULCH : fx.home; if (wet && grounded && r.speed > 5) fx.splash(p.x, gy + 0.2, p.z, vx, vz, rx, rz, clamp(r.speed / TOP, 0.4, 1.4) * dt * 60);
     if (grounded && r.speed > 4 && h.m.strikes) for (let i = 0; i < 4; i++) if (h.m.strikes & (1 << i)) {
@@ -304,7 +305,7 @@ export class Stage {
     s.y = damp(s.y, p.y, p.y < s.y ? 13 : 9, dt); s.y = clamp(s.y, p.y - 1.1, p.y + 1.3);
     const ahead = T.at(r.s + 16 + r.speed * 0.35, loc), bend = clamp(-ahead.curv * 34, -1, 1); // + = trail turns right
     s.look = damp(s.look, bend * clamp(sp, 0, 1), 3, dt); s.swing = damp(s.swing, r.drift * 0.3, r.drift ? 3.2 : 5, dt);
-    s.dist = damp(s.dist, 4.75 + clamp(sp, 0, 1.6) * 0.35 + (r.boostT > 0 ? 0.55 : 0) + (r.spinT > 0 ? 0.7 : 0) + (r.down > 0 ? 1.9 : 0) + (r.trainT > 0 ? 4.4 : 0), r.down > 0 ? 4 : boost ? 5 : 2.6, dt);
+    s.dist = damp(s.dist, 4.75 + clamp(sp, 0, 1.6) * 0.35 + (r.boostT > 0 ? 0.55 : 0) + (r.spinT > 0 ? 0.7 : 0) + (r.down > 0 ? 1.9 : 0) + (r.trainT > 0 ? 7.4 : 0) + (h?.leap?.mode === 3 ? 1.6 : 0), r.down > 0 ? 4 : boost ? 5 : 2.6, dt);
     // Off the edge: the horse tears away from you, the lens goes wide, and the nose tips over to show you the drop.
     const fly = r.air > 0.06 && !r.down ? clamp(s.rip * 1.4, 0, 1) : 0, plunge = r.air > 0.12 ? clamp((-r.vy - 4) / 26, 0, 1) : 0; s.tipT = damp(s.tipT || 0, plunge, 9, dt); s.fly = damp(s.fly || 0, fly, 12, dt); s.dist += s.fly * dt * 5;
     s.roll = damp(s.roll, clamp(-r.steer * 0.035 - r.drift * 0.045 - (h?.bankR || 0) * 0.45, -0.13, 0.13), 4.5, dt);
@@ -314,15 +315,15 @@ export class Stage {
     const by = h?.m.mesh?.skeleton?.bones[0]?.position.y; if (by !== undefined) { s.byAvg = s.byAvg === undefined ? by : damp(s.byAvg, by, 1.5, dt); s.bob = damp(s.bob, r.air > 0 ? 0 : clamp((by - s.byAvg) * 0.55, -0.055, 0.055) / Math.sqrt(this.views.length), 24, dt); }
     s.blur = damp(s.blur, clamp((sp - 0.7) * 0.05, 0, 0.02) + (r.boostT > 0 ? 0.03 : 0) + s.hit * 0.05, 6, dt);
     s.lines = damp(s.lines, (r.boostT > 0 || r.trainT > 0 ? 0.55 : r.starT > 0 ? 0.6 : r.draft > 0.1 ? 0.32 : clamp((sp - 0.96) * 2, 0, 0.12)) + s.fly * 0.45 + s.tipT * 0.3, 9, dt); if (r.boostT <= 0) s.tint.lerp(WHITE, 1 - Math.exp(-3 * dt));
-    const a = s.yaw + s.swing, sx = Math.sin(a), sz = Math.cos(a), fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), rx = -fz, rz = fx, up = r.trainT > 0 ? 5.6 : 3.3 + s.dip * 0.45 + s.bob;
-    s.pos.set(p.x - sx * s.dist, s.y + up, p.z - sz * s.dist); const cg = this.clear(s.pos, r.idx, 1.5, T);
+    const a = s.yaw + s.swing + (s.side || 0), sx = Math.sin(a), sz = Math.cos(a), fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), rx = -fz, rz = fx, L = h?.leap?.mode ? h.leap : null, jump = L && (L.mode === 1 ? 1 - smooth((L.t - 0.85) / 0.6) : L.mode === 3 ? 1 - smooth((L.t - 0.8) / 0.6) : 0) || 0; s.up = damp(s.up ?? 3.3, r.trainT > 0 ? 9.8 : L ? 4.2 : 3.3, r.trainT > 0 ? 4 : 3, dt); s.side = damp(s.side || 0, jump * (L ? L.e : 0) * (L?.mode === 3 ? -0.4 : 0.45), 5, dt); s.watch = damp(s.watch || 0, r.trainT > 0 ? 1.5 + jump * 1.6 : 0, 5, dt); const up = s.up + s.dip * 0.45 + s.bob;
+    s.pos.set(p.x - sx * s.dist, s.y + up, p.z - sz * s.dist); const cg = this.clear(s.pos, r.idx, 1.5, T, r.trainT > 0);
     const g1 = T.surface(r.s + 13, clamp(r.d, -8, 8)), base = lerp(s.y, g1, 0.42); s.pitch = s.init ? base : damp(s.pitch, base, 7, dt);
-    s.at.set(p.x + fx * 8.5 + rx * s.look * 3.4, s.pitch + 2.15 + s.dip * 0.25 + s.bob * 0.6 - s.tipT * 1.7, p.z + fz * 8.5 + rz * s.look * 3.4);
+    s.at.set(p.x + fx * 8.5 + rx * s.look * 3.4, s.pitch + 2.15 + s.dip * 0.25 + s.bob * 0.6 - s.tipT * 1.7 + s.watch, p.z + fz * 8.5 + rz * s.look * 3.4);
     { const e = T.at(r.s + 8.5, loc2), d = (s.at.x - e.x) * -e.tz + (s.at.z - e.z) * e.tx, c = clamp(d, -e.wallL + 3.5, e.wallR - 3.5); s.at.x += -e.tz * (c - d) * 0.7; s.at.z += e.tx * (c - d) * 0.7; } // never stare into a wall
   }
-  clear(pos, idx, lift, T = this.track) { // keep a camera inside the walls, above the dirt and below tunnel roofs
+  clear(pos, idx, lift, T = this.track, big = false) { // keep a camera inside the walls, above the dirt and below tunnel roofs
     const o = T.locate(pos.x, pos.z, idx | 0, loc2, 14), pad = o.kind === 2 ? 1.6 : o.kind === 1 ? 3 : o.kind === 3 ? 0.7 : 2.2, open = T.open[o.near], L = Math.max(o.wallL, -open) - pad, R = Math.max(o.wallR, open) - pad;
-    const d = clamp(o.d, -L, R); if (d !== o.d) { pos.x += -o.tz * (d - o.d); pos.z += o.tx * (d - o.d); } o.d = d; const g = T.ground(o); if (pos.y < g + lift) pos.y = g + lift; if (o.kind === 2) pos.y = Math.min(pos.y, o.y + 4.2); return g;
+    const d = clamp(o.d, -L, R); if (d !== o.d) { pos.x += -o.tz * (d - o.d); pos.z += o.tx * (d - o.d); } o.d = d; const g = T.ground(o); if (pos.y < g + lift) pos.y = g + lift; if (o.kind === 2) pos.y = Math.min(pos.y, o.y + 4.2 + (lift === 1.5 && big ? 1.2 : 0)); return g;
   }
   intro(s, count, r, p, fov) { // hero shot, side shot, then swing in behind before the bell
     const t = COUNT - count, a = PRE * 0.36, b = PRE * 0.68, f = Math.sin(p.yaw), c = Math.cos(p.yaw), rx = -c, rz = f;

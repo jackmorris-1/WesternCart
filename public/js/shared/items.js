@@ -10,7 +10,7 @@ export const ITEMS = [
   { id: 'lasso', name: 'Lasso', hint: 'Rope them, then tap to haul yourself past' },
   { id: 'star', name: "Sheriff's Star", hint: 'Fast and untouchable' },
   { id: 'devil', name: 'Dust Devil', hint: 'Hunts down first place' },
-  { id: 'train', name: 'Iron Horse', hint: 'Dead last only. Flattens everyone' },
+  { id: 'train', name: 'Raging Bull', hint: 'Dead last only. Leap on and flatten everyone' },
   { id: 'sixshooter', name: 'Sixshooter', hint: 'Three pulls. Two hits stagger a rider', n: 3 },
   { id: 'shotgun', name: 'Shotgun', hint: 'Blasts whoever is close. Nobody ahead? It launches you', n: 2 },
   { id: 'goat', name: 'Angry Goat', hint: 'Runs all the way up and butts first place' }, // last place only, see world.js

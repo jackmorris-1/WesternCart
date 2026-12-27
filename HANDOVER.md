@@ -70,3 +70,10 @@ House style: short, plain, sentence-case words on screen; uncluttered menus that
 - **Crates:** `CRATE` in `world.js` sets reach (2.75 m) and time to come back (1.2 s). One crate from a row, never two.
 - **Race picker:** `trackCards` in `host/ui.js`, styles at the end of `host.css`. Six cards across, each filled by `assets/trails/<id>.webp` (640 x 400, a moment from a real race). A new trail needs one; without it the card shows its colours. The lobby's riders sit in one slim row so the cards get the room.
 - **Tests:** run `net.test.js` on its own. It checks timing and can fail when the other suites share the machine.
+
+### Rocks, the bull and the goat (latest)
+
+- **Scenery shapes:** `render/env/sculpt.js` carves cliffs, mesas, boulders and trees instead of stacking simple solids. Use it for anything new; no plain cones, boxes or balls in the landscape.
+- **Raging Bull** (item id is still `train`, it used to be a locomotive): the race only knows `trainT`. `render/bullride.js` decides where the bull, the horse and the rider are, `render/leap.js` holds the rider's poses (`GETON`, `GETOFF`: seconds, then angles). One bull per screen, built when the trail loads. The leap on is 1.42 s, the jump down and vault back 1.45 s (`vaultT` in `world.js`, nothing can touch you until you're seated).
+- **Bull and goat bodies:** negative looks in `render/mounts.js` (`TITAN`, `WILD`), built by the same workers as the riders' animals, moved by `render/creature.js` (`SIZE` is how big). Look at them at `/dev/beasts.html?look=-1` or `-2`. The owner wants the bull to feel massive.
+- Reins come first in a body's triangle list so they can be left out while the rider is off the horse.

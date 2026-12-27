@@ -3,6 +3,7 @@
 import * as THREE from '/vendor/three/build/three.module.js';
 import { Pen, Field, canvas, INK, BONE, clamp, lerp, sst, mixc, shade } from './brush.js';
 import { M, fill, palette, spiral } from './motifs.js';
+import { BEASTS, TITAN } from './mounts.js';
 import { RIDERS } from '../shared/riders.js';
 const TAU = Math.PI * 2;
 
@@ -87,9 +88,14 @@ const JOBS = [
 ];
 
 // Lighter or darker ink so the drawing shows up whatever colour the animal is
-const FUR = { deer: 0.4, reindeer: 0.9, elk: 0.8, moose: 1, bull: 0.5, goat: 1.2, wolf: 1.3, horse: 0.25 };
+// No paint job on the wild ones, only what life has done to them: mud, claw marks, old scars.
+const claw = (P, x, y, l, a, n, ink) => { for (let i = 0; i < n; i++) { const ox = x + i * 0.05, k = l * (0.8 + P.r() * 0.4), dx = Math.cos(a) * k, dy = Math.sin(a) * k; P.line([[ox, y], [ox + dx * 0.5 + 0.02, y + dy * 0.5], [ox + dx, y + dy]], 0.03, { ink: '#1c0306', a: 0.8 }); P.line([[ox + 0.006, y - 0.004], [ox + dx * 0.5 + 0.026, y + dy * 0.5], [ox + dx + 0.006, y + dy]], 0.012, { ink, a: 1 }); } };
+const mud = (P, n) => { for (let i = 0; i < n; i++) P.spray(-1.1 + P.r() * 2.3, 0.62 + P.r() * 0.5, 0.16 + P.r() * 0.2, 60, P.r() < 0.5 ? 'rgba(46,26,14,.75)' : 'rgba(92,60,34,.6)', 0.02); };
+const gore = (P) => { mud(P, 26); claw(P, -0.82, 1.5, 0.5, -1.0, 4, '#ff6a4a'); claw(P, 0.18, 1.56, 0.44, -1.9, 3, '#ff6a4a'); claw(P, 0.78, 1.72, 0.3, -0.7, 3, '#e8b08a'); claw(P, 1.34, 2.1, 0.22, -1.2, 2, '#e8b08a'); for (let i = 0; i < 12; i++) P.spray(-1 + P.r() * 2.2, 1.1 + P.r() * 0.6, 0.12, 24, 'rgba(20,2,6,.6)', 0.022); };
+const mire = (P) => { mud(P, 20); claw(P, -0.7, 1.46, 0.3, -1.1, 3, '#b8362c'); };
+const FUR = { titan: 1.6, deer: 0.4, reindeer: 0.9, elk: 0.8, moose: 1, bull: 0.5, goat: 1.2, wolf: 1.3, horse: 0.25 };
 export function paintHide(look, F) {
-  const k = (small() ? 0.5 : 1), cv = canvas(SHEET * k, SHEET * k), g = cv.getContext('2d'), R = RIDERS[look], q = palette(look), P = new Pen(g, look + 3), dark = !!R.night, hx = new THREE.Color(R.coat), lum = hx.r * 0.3 + hx.g * 0.59 + hx.b * 0.11;
+  const k = (small() ? 0.5 : 1), cv = canvas(SHEET * k, SHEET * k), g = cv.getContext('2d'), wild = BEASTS[look], R = wild || RIDERS[look], q = wild ? { ...palette(8), c: R.color } : palette(look), P = new Pen(g, look + 3), dark = !!R.night, hx = new THREE.Color(R.coat), lum = hx.r * 0.3 + hx.g * 0.59 + hx.b * 0.11;
   const lift = dark ? 0 : clamp((0.075 - lum) * 2.2, 0, 0.09), line = dark ? '#f3e2c0' : INK, soft = dark ? mixc(R.coat, '#f3e2c0', 0.45) : INK, shadow = dark ? '#05030a' : '#4a2348';
   g.fillStyle = '#888'; g.fillRect(0, 0, SHEET * k, SHEET * k);
   const base = (f) => { wash(g, f, lift ? (c) => { c.r += lift * 1.25; c.g += lift * 0.75; c.b += lift * 0.62; } : null); }, r = P.r;
@@ -106,11 +112,11 @@ export function paintHide(look, F) {
   };
   const fur = (f, n, len, flow) => { const L = [], o = new Float32Array(7); for (let i = 0; i < n; i++) { const x = lerp(f.x0, f.x1, r()), y = lerp(f.y0, f.y1, r()); if (!f.at(x, y, o)) continue; const [a, b] = flow(x, y), l = len * (0.6 + r() * 0.8), c = (r() - 0.5) * 0.5; for (let j = 0; j < 1 + (r() < 0.5); j++) L.push([[[x + j * 0.012, y], [x + a * l * 0.5 + b * c * l * 0.3 + j * 0.012, y + b * l * 0.5 - a * c * l * 0.3], [x + a * l, y + b * l]], 0.006 + r() * 0.006]); } P.many(L, { ink: line, brk: 0, a: 0.5, per: 4 }); };
   const flowSide = (z, y) => (z > 1.2 ? [-0.75, 0.3] : z > 0.55 && y > 1.2 ? [-0.75, -0.65] : y < 0.9 ? [-0.15, -1] : [-0.85, -0.5]), fk = FUR[R.mount] || 0.5;
-  view(g, SIDE, k, () => { base(F.side); JOBS[look](P, q); wear(P, F.side, look, R, k); finish(F.side, [...BODY, ...HEAD], () => fur(F.side, Math.round(700 * fk), R.mount === 'horse' ? 0.035 : 0.06, flowSide)); });
-  view(g, BACK, k, () => { base(F.back); for (const s of [1, -1]) zone(P, V2([[0.03, 0.8], [0.18, 0.92], [0.34, 0.78], [0.38, 0.4], [0.3, 0.1], [0.12, 0.12], [0.06, 0.4]], s), q.c, () => { P.dots(-0.45, 0, 0.45, 1, 0.034, q.d, (x, y) => sst(0.5, 0.05, y) * 0.8); P.at(s * 0.2, 0.52, -0.17, 0, () => badge(P, q, look), 0.17); P.at(s * 0.21, 0.22, -0.09, 0.3, () => badge(P, q, look), 0.09); /* seen from behind left is right, so lettering is drawn mirrored */ }); finish(F.back, RUMP, () => fur(F.back, 90 * fk, 0.05, () => [0, -1])); });
-  view(g, CHEST, k, () => { base(F.chest); zone(P, [[-0.2, 1.52], [0, 1.6], [0.2, 1.52], [0.24, 1.2], [0, 1.06], [-0.24, 1.2]], q.c, () => { P.dots(-0.4, 1, 0.4, 1.7, 0.03, q.d, (x, y) => sst(1.4, 1.05, y) * 0.9); P.at(0, 1.32, 0.19, 0, () => badge(P, q, look)); }); finish(F.chest, BREAST, () => fur(F.chest, 130 * fk, 0.055, () => [0, -1])); });
-  view(g, FACE, k, () => { base(F.face); P.at(0, 0.84, 0.075, 0, () => badge(P, q, look)); for (let i = 0; i < 4; i++) { const w = 0.6 - i * 0.11, s = 0.034 - i * 0.004; P.shape([[-s, w], [0, w + 0.05], [s, w], [0, w - 0.05]], i % 2 ? q.b : q.c, 0.008); } finish(F.face, FRONT, () => fur(F.face, 60 * fk, 0.04, () => [0, -1])); });
-  view(g, CLOTH, k, () => blanket(P, q, look));
+  view(g, SIDE, k, () => { base(F.side); (wild ? (look === TITAN ? gore : mire) : JOBS[look])(P, q); wear(P, F.side, look, R, k); finish(F.side, [...BODY, ...HEAD], () => fur(F.side, Math.round(700 * fk), R.mount === 'horse' ? 0.035 : 0.06, flowSide)); });
+  view(g, BACK, k, () => { base(F.back); if (!wild) for (const s of [1, -1]) zone(P, V2([[0.03, 0.8], [0.18, 0.92], [0.34, 0.78], [0.38, 0.4], [0.3, 0.1], [0.12, 0.12], [0.06, 0.4]], s), q.c, () => { P.dots(-0.45, 0, 0.45, 1, 0.034, q.d, (x, y) => sst(0.5, 0.05, y) * 0.8); P.at(s * 0.2, 0.52, -0.17, 0, () => badge(P, q, look), 0.17); P.at(s * 0.21, 0.22, -0.09, 0.3, () => badge(P, q, look), 0.09); /* seen from behind left is right, so lettering is drawn mirrored */ }); finish(F.back, RUMP, () => fur(F.back, 90 * fk, 0.05, () => [0, -1])); });
+  view(g, CHEST, k, () => { base(F.chest); if (!wild) zone(P, [[-0.2, 1.52], [0, 1.6], [0.2, 1.52], [0.24, 1.2], [0, 1.06], [-0.24, 1.2]], q.c, () => { P.dots(-0.4, 1, 0.4, 1.7, 0.03, q.d, (x, y) => sst(1.4, 1.05, y) * 0.9); P.at(0, 1.32, 0.19, 0, () => badge(P, q, look)); }); finish(F.chest, BREAST, () => fur(F.chest, 130 * fk, 0.055, () => [0, -1])); });
+  view(g, FACE, k, () => { base(F.face); if (!wild) P.at(0, 0.84, 0.075, 0, () => badge(P, q, look)); if (!wild) for (let i = 0; i < 4; i++) { const w = 0.6 - i * 0.11, s = 0.034 - i * 0.004; P.shape([[-s, w], [0, w + 0.05], [s, w], [0, w - 0.05]], i % 2 ? q.b : q.c, 0.008); } finish(F.face, FRONT, () => fur(F.face, 60 * fk, 0.04, () => [0, -1])); });
+  if (!wild) view(g, CLOTH, k, () => blanket(P, q, look));
   return cv;
 }
 const badge = (P, q, n) => [() => M.luces(P, q), () => M.halo(P, q), () => M.zellige(P, q), () => M.azulejo(P, q, 0), () => { for (const [x, y] of [[0, 0], [0.7, 0.5], [-0.7, 0.5], [0.7, -0.5], [-0.7, -0.5], [0, 0.95], [0, -0.95]]) P.disc(x, y, 0.3, q.b, 0.05); }, () => M.owl(P, q), () => M.rose(P, q, q.b, q.p), () => M.bolt(P, q), () => M.word(P, q, 'OLE', 0.95, q.b), () => M.bell(P, q), () => M.lion(P, { ...q, p: '#ffc531' }, q.d), () => M.heart(P, { ...q, c: q.p }, 0.9), () => M.reja(P, q), () => M.paisley(P, q), () => M.card(P, q, 0), () => M.swallow(P, q)][n]();

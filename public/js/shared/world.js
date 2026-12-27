@@ -181,8 +181,9 @@ export class World {
   stepRacer(r, inp, dt, lead) {
     let T = this.track.on(r);
     for (const k of ['boostT', 'spinT', 'invT', 'starT', 'trainT', 'lassoT', 'roped', 'stumbT', 'tapT', 'chainT', 'trickT', 'shovT', 'gatT', 'rideT']) if (r[k] > 0) r[k] = Math.max(0, r[k] - dt);
-    if (r.trainT > 0.45 && !this.predict && this.racers.length > 1 && r.place <= (this.racers.length > 4 ? 3 : this.racers.length > 2 ? 2 : 1)) r.trainT = 0.45; // it drops you into the fight, not past it
-    if (r.trainT > 0) r.rode = 1; else if (r.rode) { r.rode = 0; r.invT = Math.max(r.invT, 1.2); this.boost(r, 1.4, 14); } // it spits you out at speed
+    if (r.trainT > 0.45 && !this.predict && this.racers.length > 1 && r.place <= (this.racers.length > 4 ? 3 : this.racers.length > 2 ? 2 : 1)) { if (this.time - (r.railAt ?? -9) > 1.7) r.trainT = 0.45; else r.whoa = 1; } else r.whoa = 0; // it drops you into the fight, not past it
+    if (r.trainT > 0) r.rode = 1; else if (r.rode) { r.rode = 0; r.invT = Math.max(r.invT, 1.8); r.vaultT = 1.45; this.boost(r, 1.4, 14); } // it spits you out at speed, and nothing touches you until you're back in the saddle
+    if (r.vaultT > 0) r.vaultT -= dt;
     if (r.boostT <= 0) r.boostV = 0; if (r.chainT <= 0 && !r.drift) r.chain = 0;
     if (r.dropT > 0) return this.falling(r, dt);
     // LEFT BEHIND: the horse gets its wind back, up to one kick, quicker the further adrift you are. Someone always has something to spend.
@@ -214,7 +215,7 @@ export class World {
     // SIDE KICK. Swipe left or right: a boot into whoever is alongside. Miss and you lose a step.
     if (r.jabT > 0) r.jabT = Math.max(0, r.jabT - dt); if (r.hopT > 0) r.hopT = Math.max(0, r.hopT - dt);
     if (r.swing && r.jabT <= JAB_REST - SWING) { const sg = r.swing; r.swing = 0; if (able && !this.predict && !r.finT) this.landKick(r, sg); }
-    if (inp.jab !== undefined && inp.jab !== r.jabPrev) { const first = r.jabPrev === undefined; r.jabPrev = inp.jab; r.pressT = 0; if (!first && able && r.jabT <= 0 && r.trainT <= 0 && !r.finT) { r.jabT = JAB_REST; r.jabS = inp.jab & 1 ? 1 : -1; this.sideKick(r, r.jabS); } }
+    if (inp.jab !== undefined && inp.jab !== r.jabPrev) { const first = r.jabPrev === undefined; r.jabPrev = inp.jab; r.pressT = 0; if (!first && able && r.jabT <= 0 && r.trainT <= 0 && !(r.vaultT > 0) && !r.finT) { r.jabT = JAB_REST; r.jabS = inp.jab & 1 ? 1 : -1; this.sideKick(r, r.jabS); } }
     // JUMP. Only straight after a kick, so there's no hopping along on the spot.
     if (tap && able && r.hopT > 0 && r.air <= 0 && r.trainT <= 0) { r.hopT = 0; r.pressT = 0; r.vy = 8.8; r.y += 0.05; r.air = 0.01; r.hopped = 1; r.drift = 0; r.charge = 0; this.emit('jump', r, { k: 'kick' }); }
     if (inp.use !== undefined && inp.use !== r.usePrev) { r.usePrev = inp.use; r.pressT = 0; } // that press was a swipe for the item
@@ -274,7 +275,7 @@ export class World {
     if (r.draft > 0.15) max += 3.5;
     if (r.starT > 0) { max += 8; rate = 2; }
     if (r.boostT > 0) { max += r.boostV; rate = 4.5; }
-    if (r.trainT > 0) { let bend = 0; for (let q = 0; q <= 56; q += 8) bend = Math.max(bend, Math.abs(T.at(r.s + q, scratch2).curv)); max = r.trainT < 0.5 ? TOP + 8 : TRAIN.top - 30 * clamp(bend * 20, 0, 1); rate = 3.4; }
+    if (r.trainT > 0) { let bend = 0; for (let q = 0; q <= 56; q += 8) bend = Math.max(bend, Math.abs(T.at(r.s + q, scratch2).curv)); max = r.trainT < 0.5 || r.whoa ? TOP + 8 : TRAIN.top - 30 * clamp(bend * 20, 0, 1); rate = 3.4; }
     if (r.roped > 0) max *= 0.95; // it's about you getting there, not them slowing down
     if (r.lassoT > 0) {
       const t = r.lassoTo >= 0 ? this.racers[r.lassoTo] : null, post = r.lassoTo === -2, gap = t ? t.prog - r.prog : post ? T.delta(r.s, r.ancS) : -99;
@@ -420,7 +421,7 @@ export class World {
     const p = T.place(s, 0); r.prog += T.delta(r.s, p.s); Object.assign(r, { dropT: 0, x: p.x, y: p.y, z: p.z, yaw: p.yaw, vyaw: p.yaw, s: p.s, d: 0, idx: Math.round(p.s / T.ds) % T.N, air: 0, vy: 0, speed: 9, down: 0, grab: 0, spinT: 0, stumbT: 0, hopT: 0, hopped: 0, invT: 1.6, kx: 0, kz: 0 }); this.emit('back', r);
   }
 
-  // THE IRON HORSE is for dead last and nobody else: to be given one, and to fire it. One on the trail at a time, and a long wait before the same rider gets another.
+  // THE RAGING BULL (id `train`, it used to be a locomotive) is for dead last and nobody else: to be given one, and to fire it. One on the trail at a time, and a long wait before the same rider gets another.
   trainOk(r) { const n = this.racers.length; return n > 1 && r.place === n && this.time > 15 && this.time > (r.railAt ?? -1e9) + TRAIN.rest && !this.racers.some((q) => q !== r && (q.trainT > 0 || q.item === ITEM.train)); }
   swapTrain(r) { r.offT = 0; r.item = pickItem(r.place, this.racers.length, this.rand, { train: true, lasso: !this.reach(r), mine: LOCAL[this.track.def.id] }, clamp((r.need || 0) / FAR, 0, 1)); r.itemN = ITEMS[r.item].n || 1; this.emit('item', r, { item: r.item }); }
 
@@ -451,7 +452,7 @@ export class World {
     else if (id === 'phantom') { r.invT = 3 + 1.5 * far; r.stumbT = 0; this.boost(r, r.invT, 13); this.emit('boost', r, { k: 'carrot' }); }
     else if (id === 'bolt') { const t = this.racers.filter((q) => q !== r && !q.finT && q.prog > r.prog && q.prog - r.prog < 220).sort((a, b) => a.prog - b.prog)[0]; if (t) spawn(E.BOLT, { s: t.s, d: t.d, target: t.i, way: t.way | 0 }); else { this.boost(r, 1.6, 18); this.emit('boost', r, { k: 'carrot' }); } }
     else if (id === 'star') { r.starT = 6.5; }
-    else if (id === 'train') { r.railAt = this.time; r.trainT = clamp(1.7 + (r.need || 0) / 30, 1.7, TRAIN.t); r.drift = 0; r.charge = 0; r.stumbT = 0; r.spinT = 0; r.speed = Math.max(r.speed, 48); }
+    else if (id === 'train') { r.railAt = this.time; r.trainT = clamp(2.4 + (r.need || 0) / 30, 2.4, TRAIN.t); r.drift = 0; r.charge = 0; r.stumbT = 0; r.spinT = 0; r.speed = Math.max(r.speed, 48); }
     else if (id === 'devil') spawn(E.DEVIL, { s: r.s + 5, vs: 78 });
     else if (id === 'goat') spawn(E.GOAT, { s: r.s + 4, vs: 60 });
     else if (id === 'sixshooter') { // two rounds a pull, aimed where the next rider is heading. Swerve after the bang and they miss.
@@ -549,7 +550,7 @@ export class World {
     this.ents = this.ents.filter((e) => !e.dead);
   }
 
-  // The Iron Horse sweeps nearly half the trail and there's no hiding from it: freshly mounted or not, you get flattened and thrown clear.
+  // The bull sweeps nearly half the trail and there's no hiding from it: freshly mounted or not, you get flattened and thrown clear.
   plough() {
     const T = this.track; for (const p of this.racers) if (p.trainT > 0) {
       for (const q of this.racers) { if (q === p || q.finT || q.trainT > 0 || q.starT > 0 || q.dropT > 0 || q.y - p.y > 5 || q.y - p.y < -3) continue; const ds = this.gap(p, q), dd = q.d - p.d; if (ds < -2.5 || ds > TRAIN.long || Math.abs(dd) > TRAIN.wide || (q.mown ?? -9) > this.time - 2.5) continue;

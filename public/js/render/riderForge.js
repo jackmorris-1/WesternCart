@@ -4,6 +4,7 @@ import * as THREE from '/vendor/three/build/three.module.js';
 import { buildRider } from './riderBuild.js';
 import { texture } from './hides.js';
 import { RIDERS } from '../shared/riders.js';
+import { TITAN, WILD } from './mounts.js';
 const SIZE = { position: 3, normal: 3, color: 3, auv: 3, skinWeight: 4, skinIndex: 4, rough: 1 }, KEEP = 8; // paintings of riders nobody is using that stay on the graphics card
 const made = new Map(), due = new Map(), idle = [], uploads = []; let queue = [], card = null, clock = 0, pumping = false;
 
@@ -22,7 +23,7 @@ function hire() {
 // Call once, as soon as the menus are up. gl = the big screen's renderer, so paintings can be sent to it one a frame.
 export function forgeRiders(gl) {
   card = gl; if (typeof Worker === 'undefined' || queue.length || due.size) return;
-  RIDERS.forEach((_, look) => { if (made.has(look)) return; let done; const p = new Promise((r) => { done = r; }); due.set(look, { p, done }); queue.push(look); });
+  [...RIDERS.keys(), TITAN, WILD].forEach((look) => { if (made.has(look)) return; let done; const p = new Promise((r) => { done = r; }); due.set(look, { p, done }); queue.push(look); });
   if (!queue.length) return; for (let i = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2)); i--;) hire(); next();
 }
 // A body to wear: now if it is ready, otherwise as soon as it is. Never makes the page wait once forgeRiders() has been called.
