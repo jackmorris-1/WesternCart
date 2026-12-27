@@ -48,7 +48,7 @@ Mesher.prototype.raw = function (ax, ay, az, bx, by, bz, cx, cy, cz, col, up) { 
 Error.stackTraceLimit = 16;
 
 // Pieces with nothing under them: fill small cubes, join neighbours, and see which clumps never reach the ground or something that does.
-const HOLDS = /^(beasts|legs|giants|far|road|cows|heads)/, FLIES = /\[(birds|blimps|balloon|magnet|wildhorses|saucer|sharks|cable|heads|legs|motes|env|unnamed)/; // things others may stand on, and things that fly
+const GROUND = /^(terrain|road|pads|crossing|far|giant)/, HOLDS = /^(beasts|legs|giants|far|road|cows|heads)/, FLIES = /\[(birds|blimps|balloon|magnet|wildhorses|saucer|sharks|cable|heads|legs|motes|env|unnamed)/; // things others may stand on, and things that fly
 function floating(track, list, names) {
   const V = 0.6, id = new Map(), par = [], find = (a) => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; }, info = [];
   const K = (i, j, k) => (i + 8192) * 16384 * 4096 + (k + 8192) * 4096 + (j + 2048), H = track.heightAt;
@@ -69,6 +69,7 @@ for (const def of TRACKS) {
   const moving = (o) => o.isInstancedMesh || o.matrixAutoUpdate && !/^(terrain|road)|:/.test(o.name);
   // Grass may lean over the kerb.
   const scan = (first) => env.group.traverse((o) => {
+    if (first && flag('--float') && o.isMesh && GROUND.test(o.name)) { o.updateWorldMatrix(true, false); const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(o.matrixWorld); solids.push([g.attributes.position.array, 'giants']); }
     if (!o.isMesh || (first ? 0 : !moving(o)) || SKIN.test(o.name) || o.material.transparent) return; for (let p = o; p; p = p.parent) if (p.visible === false || SKIN.test(p.name)) return; o.updateWorldMatrix(true, false);
     const g = o.geometry, a = g.attributes.position, ix = g.index, n = ix ? ix.count : a.count, c = o.isInstancedMesh ? o.count : 1, m = new THREE.Matrix4(), full = first && flag('--float') && !/^(terrain|giants|far)/.test(o.name) ? [] : null;
     if (!a || a.isInterleavedBufferAttribute) return; if (!g.boundingSphere) g.computeBoundingSphere(); const bs = new THREE.Sphere();
