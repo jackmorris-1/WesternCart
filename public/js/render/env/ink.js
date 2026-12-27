@@ -19,6 +19,8 @@ uniform vec3 uSun; uniform float uFine, uPen;
 float hatch(vec3 wp, vec3 n, float x, float y, float dist, float dark){ if(uPen<0.5) return 0.0; float s=exp2(floor(log2(max(dist,5.0)/7.0)+0.5)), k=13.0/s; vec2 p=vec2(x,y)*k; float sh=smoothstep(0.25,-0.55,dot(n,uSun)+dark), b=in2(p*0.07+3.0); float l=abs(fract(p.x*0.75+p.y+in2(p*0.11)*2.2)-0.5)*2.0, w=0.62-0.34*sh; float a=smoothstep(w+0.12,w+0.3,l)*step(0.3,b+sh*0.35); return a*sh*0.46*(1.0-smoothstep(45.0,210.0,dist)); }
 // Along the face, whichever way it looks. The changeover is ragged so it never shows as a line.
 float side(){ return abs(vWN.x)+(in2(vWP.xz*0.6+vWP.y*0.5)-0.5)*0.35>abs(vWN.z)?vWP.z:vWP.x; }
+// Rock lying flat is drawn from above instead, so the beds of a cliff never smear across the top of it.
+vec2 face(){ return abs(vWN.y)+(in2(vWP.xz*0.45)-0.5)*0.16>0.84?vWP.xz:vec2(side(),vWP.y); }
 float zig(float x, float y, float n){ return abs(fract(x*n)-0.5)*2.0-y; }
 `;
 const GROUND = /* glsl */`{
@@ -28,9 +30,9 @@ const GROUND = /* glsl */`{
   float e=crack(p*0.42+in2(p*0.6)*0.5); c*=1.0-near*dry*(1.0-steep)*0.62*smoothstep(0.075,0.02,e)*smoothstep(0.35,0.55,ifb(p*0.03+4.0)+0.12);
   float t1=tuft(p*1.5,0.07), t2=tuft(p*2.3+5.0,0.08); c=mix(c,c*vec3(0.5,0.62,0.55),t1*near*green); c=mix(c,c*vec3(1.5,1.35,0.8),t2*near*green);
   float ridge=sin(p.x*0.9+p.y*0.5+ifb(p*0.12)*9.0); c=mix(c,c*vec3(0.62,0.74,0.98),snow*mid*smoothstep(0.35,0.85,ridge)*0.75);
-  float bed=vWP.y*0.55+in2(p*0.12)*1.3; c*=mix(1.0,0.66+0.5*step(0.34,fract(bed)),steep*(1.0-snow)*mid); diffuseColor.rgb=c; }`;
+  float bx=side(), bed=in2(vec2(bx*0.05,vWP.y*0.62+in2(p*0.08)*1.6)); c*=mix(1.0,0.72+0.4*smoothstep(0.34,0.5,bed+(in2(vec2(bx*0.5,vWP.y*0.9))-0.5)*0.3),steep*(1.0-snow)*mid); diffuseColor.rgb=c; }`;
 const ROCK = /* glsl */`{
-  vec3 c=diffuseColor.rgb; float dist=length(vWP-cameraPosition), near=exp(-dist/95.0), mid=exp(-dist/420.0), wall=smoothstep(0.75,0.35,abs(vWN.y)), x=side(), y=vWP.y;
+  vec3 c=diffuseColor.rgb; float dist=length(vWP-cameraPosition), near=exp(-dist/95.0), mid=exp(-dist/420.0), wall=smoothstep(0.75,0.35,abs(vWN.y)); vec2 fc=face(); float x=fc.x, y=fc.y;
   float snow=smoothstep(0.5,0.68,min(c.r,min(c.g,c.b)));
   float bed=in2(vec2(x*0.035,y*1.7)), thin=in2(vec2(x*0.09+4.0,y*5.2)); c*=mix(1.0,0.78+0.34*smoothstep(0.3,0.7,bed)+0.16*(thin-0.5),wall*mid*(1.0-snow)); // the beds it was laid down in
   float rain=ifb(vec2(x*0.62,y*0.07)+3.0); c*=mix(1.0,0.74+0.4*smoothstep(0.36,0.66,rain),wall*mid*(1.0-snow*0.7)); // rain and varnish running down it
@@ -41,7 +43,7 @@ const ROCK = /* glsl */`{
     c=mix(c,mix(uPaint,uPaint2,step(0.5,ih(vec2(id,2.0))))*(0.6+0.5*bed),k*worn*0.72*mid*wall); }
   c*=1.0-hatch(vWP,vWN,x,y,dist,0.0)*0.8*mid*(1.0-snow*0.5); diffuseColor.rgb=c; }`;
 // Relief for rock: the same beds, seams and grit pushed in and out of the surface, so the sun catches them. Close up only.
-const RELIEF = /* glsl */`{ float d=length(vWP-cameraPosition), a=uPen<1.5?0.0:1.0-smoothstep(35.0,90.0,d); if(a>0.0){ float x=side(), y=vWP.y, w=smoothstep(0.85,0.4,abs(vWN.y)); vec2 cp=vec2(x*0.17,y*0.12)+in2(vec2(x,y)*0.25)*0.9;
+const RELIEF = /* glsl */`{ float d=length(vWP-cameraPosition), a=uPen<1.5?0.0:1.0-smoothstep(35.0,90.0,d); if(a>0.0){ vec2 fc=face(); float x=fc.x, y=fc.y, w=smoothstep(0.85,0.4,abs(vWN.y)); vec2 cp=vec2(x*0.17,y*0.12)+in2(vec2(x,y)*0.25)*0.9;
   float h=in2(vec2(x*0.09+4.0,y*2.6))*0.2*w+smoothstep(0.0,0.07,crack(cp))*0.2+ifb(vec2(x,y+vWP.z*0.3)*1.5)*0.34+in2(vec2(x*0.9,y*0.16))*0.24*w;
   vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition), r1=cross(sy,normal), r2=cross(normal,sx); float det=dot(sx,r1); vec2 g=vec2(dFdx(h),dFdy(h))*a; normal=normalize(abs(det)*normal-sign(det)*(g.x*r1+g.y*r2)+1e-9); } }`;
 // Years of weather on anything that stands up: rain streaks, soot, damp, seams and flaked paint. uWear says how bad it has got.

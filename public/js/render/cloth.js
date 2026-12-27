@@ -5,6 +5,7 @@ import { hit, setVolumes } from './sculpt.js';
 import { coatVolumes, CAST } from './people.js';
 import { clothTexture } from './peoplePaint.js';
 import { palette } from './motifs.js';
+import { RIM, FILL, RIM_HEAD, RIM_LIGHT } from './light.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t;
 const NU = 8, NV = 9, FU = 3, FV = 3, RU = (NU - 1) * FU + 1, RV = (NV - 1) * FV + 1; // net, and the sheet drawn through it
 // at: y it hangs from on the coat, arc: how far round it reaches (radians each side of the spine), len, flare: hem width against top, hem, pleats, amp: how deep, split: open up the back, heavy: weight
@@ -28,15 +29,15 @@ class Sheet {
     const g = (this.g = new THREE.BufferGeometry()), uv = new Float32Array(N * 2), pl = new Float32Array(N), ix = []; for (let j = 0; j < RV; j++) for (let i = 0; i < RU; i++) { const k = i + j * RU; uv[k * 2] = 1 - i / (RU - 1); uv[k * 2 + 1] = 1 - j / (RV - 1); pl[k] = (i / (RU - 1)) * o.pleats; if (i < RU - 1 && j < RV - 1 && !(o.split && j > 5 && i === (RU - 1) / 2)) ix.push(k, k + 1, k + RU, k + 1, k + RU + 1, k + RU); }
     const A = (nm, a, s) => { const b = new THREE.BufferAttribute(a, s); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(nm, b); return b; }; this.pos = A('position', new Float32Array(N * 3), 3); this.nor = A('normal', new Float32Array(N * 3), 3); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('pleat', new THREE.BufferAttribute(pl, 1)); g.setIndex(ix);
     const q = palette(look), mat = (this.mat = new THREE.MeshStandardMaterial({ map: clothTexture(look, o.kind || 'main', o.hem), roughness: 0.95, side: THREE.DoubleSide, transparent: true, forceSinglePass: true })), lin = new THREE.Color(o.kind ? q.d : LINING[look]), rim = new THREE.Color(q.p);
-    mat.onBeforeCompile = (sh) => { sh.uniforms.lin = { value: lin }; sh.uniforms.rim = { value: rim };
+    mat.onBeforeCompile = (sh) => { sh.uniforms.lin = { value: lin }; sh.uniforms.rim = { value: rim }; sh.uniforms.uRim = RIM; sh.uniforms.uFill = FILL;
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float pleat; varying float vPl; varying vec2 vC;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPl = pleat; vC = uv;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vPl; varying vec2 vC; uniform vec3 lin, rim;').replace('#include <map_fragment>', `vec4 art = texture2D(map, vC); if (art.a < 0.5) discard; diffuseColor.rgb = art.rgb;
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vPl; varying vec2 vC; uniform vec3 lin, rim;\n' + RIM_HEAD).replace('#include <map_fragment>', `vec4 art = texture2D(map, vC); if (art.a < 0.5) discard; diffuseColor.rgb = art.rgb;
         if (gl_FrontFacing == false) { float s = step(0.5, fract(vC.x * 11.0)); diffuseColor.rgb = lin * mix(0.75, 1.0, s) * (0.65 + 0.35 * vC.y); if (vC.y < 0.16) diffuseColor.rgb = rim; }
         float d = abs(fract(vPl + 0.5) - 0.5), e = max(fwidth(vPl), 0.0005), h = 1.0 - vC.y, id = floor(vPl + 0.5); // brush lines down the bottoms of the folds, each a different length and weight
         float on = smoothstep(0.02, 0.12, h) * (1.0 - smoothstep(0.62, 0.97, h + 0.3 * sin(id * 2.7))) , wd = (0.035 + 0.03 * sin(h * 9.0 + id * 1.9)) * on; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02, 0.006, 0.014), (1.0 - smoothstep(wd, wd + e, d)) * step(0.004, wd) * 0.92);
         float half1 = abs(fract(vPl) - 0.5); diffuseColor.rgb *= mix(0.62, 1.12, smoothstep(0.5, 0.18, half1)); // the fold's shaded side, flat
         float ht = step(0.5, fract((vC.x * 1.0 + vC.y * 1.25) * 58.0)); diffuseColor.rgb *= 1.0 - 0.35 * ht * smoothstep(0.36, 0.44, half1) * smoothstep(0.05, 0.3, h);`)
-        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ float nv = abs(dot(normal, normalize(vViewPosition))), px = nv / max(fwidth(nv), 0.0004); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.004, 0.01), (1.0 - smoothstep(1.0, 2.2, px)) * smoothstep(0.4, 0.25, nv)); }'); };
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ float nv = abs(dot(normal, normalize(vViewPosition))), px = nv / max(fwidth(nv), 0.0004); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.004, 0.01), (1.0 - smoothstep(1.0, 2.2, px)) * smoothstep(0.4, 0.25, nv)); }').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + RIM_LIGHT); };
     mat.customProgramCacheKey = () => 'cloth'; this.mesh = new THREE.Mesh(g, mat); this.mesh.castShadow = true; this.mesh.frustumCulled = false;
   }
   // body = [ax, ay, az, bx, by, bz, radius] * 3: the coat, the animal's back, the skirt over the saddle. air = wind past us in the horse's own space

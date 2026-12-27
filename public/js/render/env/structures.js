@@ -3,7 +3,7 @@ import { lerp, clamp, rng } from '../../shared/track.js';
 import { C, shade, mixc, mat, local } from './geo.js';
 import { uvOf } from './signs.js';
 import { inTown } from './ground.js';
-import { wp } from './scenery.js';
+import { wp, crossing } from './scenery.js';
 import { grime } from './grime.js';
 
 const at = (track, land, s, d, lift = 0, turn = 0) => { const o = track.at(s, {}); return mat(o.x - o.tz * d, land.besideY(s, d) + lift, o.z + o.tx * d, o.yaw + turn); };
@@ -29,11 +29,11 @@ export function fences(M, track, th, land, r, T, hi) {
 }
 
 export function corners(M, Tx, track, th, land) {
-  const paint = C(th.paint), acc = C(th.accent), wood = C(th.wood[2]);
+  const paint = C(th.paint), acc = C(th.accent), wood = C(th.wood[2]), across = crossing(track);
   for (const c of track.corners) {
     const len = track.delta(c.s0, c.s1), n = clamp(Math.round(len / 13), 2, 5);
     for (let q = 0; q < n; q++) {
-      const s = c.s0 + 6 + (len * (q + 0.35)) / n, o = track.at(s, {}); if (o.kind === 3 || o.kind === 2) continue; const W = c.side > 0 ? o.wallL : o.wallR, d = -c.side * (W + (o.kind === 1 ? 2.1 : 3.5)), m = at(track, land, s, d, 0, BACK + c.side * 0.75);
+      const s = c.s0 + 6 + (len * (q + 0.35)) / n, o = track.at(s, {}); if (o.kind === 3 || o.kind === 2) continue; const W = c.side > 0 ? o.wallL : o.wallR, d = -c.side * (W + (o.kind === 1 ? 2.1 : 3.5)), m = at(track, land, s, d, 0, BACK + c.side * 0.75); if (across(m.elements[12], m.elements[13], m.elements[14], 2.6)) continue;
       const w = 4.6, h = 1.7, y = o.kind === 1 ? 3.9 : 2.1; M.box(m, 0, y, -0.05, w, h, 0.14, paint, true); M.box(m, -w * 0.36, -0.6, -0.16, 0.18, y + h + 0.5, 0.16, wood); M.box(m, w * 0.36, -0.6, -0.16, 0.18, y + h + 0.5, 0.16, wood);
       const P = (x, yy) => M.v(m, x, yy, 0.045), dir = c.side; // the board faces the rider, so its +x is the rider's right
       for (let k = 0; k < 3; k++) { const x = (k - 1) * 1.42 - dir * 0.36, a = 0.72 * dir, t = 0.62 * dir, y0 = y + 0.12, ym = y + h / 2, y1 = y + h - 0.12; const f = (A, B, D, E) => (dir > 0 ? M.quad(A, B, D, E, acc) : M.quad(B, A, E, D, acc)); f(P(x, y0), P(x + t, y0), P(x + a + t, ym), P(x + a, ym)); f(P(x + a, ym), P(x + a + t, ym), P(x + t, y1), P(x, y1)); }

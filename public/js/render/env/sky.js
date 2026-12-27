@@ -42,6 +42,9 @@ float sunny = .5 + .5 * dot(normalize(v.xz + 1e-5), normalize(sun.xz + 1e-5)), d
         vec3 k = mix(mix(belly, tc, .2), mix(cl, tb, .45), smoothstep(0., .45, lit)); k = mix(k, lift, smoothstep(.3, .95, lit)); k += sunC * pow(max(cs, 0.), 6.) * (1. - smoothstep(0., .3, f)) * .4; // bright rim against the sun
         k = mix(k, air, mix(.62, .3, near) * (1. - up * .45)); k = mix(k, air, 1. - smoothstep(0., .42, up)); c = mix(c, k, smoothstep(0., .16, f) * .97); }
       c = mix(c, hz, exp(-max(v.y, 0.) * 13.) * .9);
+      #ifndef NIGHT
+        if (size > .01) { c += sunC * exp(-ang * 7.) * .3; c = mix(c, sunC * 2.6, smoothstep(size * .85, size * .45, ang) * .92); } // a low sun burns through whatever is in front of it
+      #endif
       gl_FragColor = vec4(c, 1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>

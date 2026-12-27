@@ -11,6 +11,7 @@ import { Comic, C } from './comic.js';
 import { skid } from './skid.js';
 import { createPeril, createOwn } from './perils.js';
 import { createHorse } from './horse.js';
+import { RIM, FILL } from './light.js';
 import * as props from './props.js';
 import { BullRide } from './bullride.js';
 import { ON, THROW } from './leap.js';
@@ -21,7 +22,7 @@ const obj = (m) => (m.isObject3D ? { group: m, animate: m.userData.animate } : m
 const free = (m) => { if (m.dispose) m.dispose(); (m.group || m).removeFromParent(); };
 const PRE = Math.max(1.9, COUNT - 1.6); // seconds of fly-in before we settle behind the horse
 const CALM = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches; // asked for less motion: the view never tips
-const FAR = 2600, tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), loc = {}, loc2 = {};
+const FAR = 2600, tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), tint = new THREE.Color(), rim = [0, 0, 0], loc = {}, loc2 = {};
 
 export class Stage {
   constructor(canvas, { quality = 'high' } = {}) {
@@ -41,8 +42,8 @@ export class Stage {
     const env = same ? this.env : (this.env = buildEnvironment(T, { quality: this.low ? 'low' : 'high' })); S.add(env.group);
     for (const l of [env.sun, env.hemi]) if (l && !l.parent) env.group.add(l);
     if (env.sun?.target && !env.sun.target.parent) env.group.add(env.sun.target);
-    S.fog = env.fog || null; S.background = env.background || null; this.renderer.toneMappingExposure = env.theme?.exposure ?? 1; this.lens?.air(env.air);
-    if (env.sun) this.sunDir = env.sun.position.clone().sub(env.sun.target.position).normalize(); if (this.sunDir && this.sunDir.y < 0.5) { this.sunDir.y = 0; this.sunDir.setLength(0.866); this.sunDir.y = 0.5; } // light a little steeper than the drawn sun, so shadows stay long but readable
+    S.fog = env.fog || null; S.background = env.background || null; this.renderer.toneMappingExposure = env.theme?.exposure ?? 1; this.lens?.air(env.air); this.lens?.look(env.light); this.lit = env.light; this.dusk = -1; { const l = env.light, c = tint.set(l ? l.rim[0] : '#000'), k = l ? l.rim[1] * 2.1 : 0; rim[0] = c.r * k; rim[1] = c.g * k; rim[2] = c.b * k; const h = tint.set(l?.cool ? l.cool[0] : '#7a70a0'); for (const [i, v] of [h.r, h.g, h.b].entries()) FILL.value[i] = l ? v * 0.3 : 0; this.fx.sunlight(env.sunDir, l && l.shaft ? c.set(l.rim[0]) : null); }
+    if (env.sun) this.sunDir = env.sun.position.clone().sub(env.sun.target.position).normalize(); if (this.sunDir && this.sunDir.y < (env.light?.low ?? 0.5)) { const y = env.light?.low ?? 0.5; this.sunDir.y = 0; this.sunDir.setLength(Math.sqrt(1 - y * y)); this.sunDir.y = y; } // light a little steeper than the drawn sun, so shadows stay long but readable
     if (env.sun) env.sun.position.copy(this.sunDir).multiplyScalar(150).add(env.sun.target.position);
     this.fx.setTheme(env.theme || { dust: '#d9a066', dust2: '#8a5a34' }, env.sun, env.hemi);
     this.crates = T.boxes.map((b, i) => { const m = obj(props.createCrate()); m.group.position.set(b.x, b.y, b.z); S.add(m.group); return { m, b, k: 1, ph: i * 0.9 }; });
@@ -90,7 +91,8 @@ export class Stage {
     this.syncProps(world, dt); for (const e of events) this.event(e, world, poses);
     for (const h of this.horses) if (h.lasso) { const a = h.lasso; fx.rope(a[0], a[1], a[2], a[3], a[4], a[5], this.time, h.ropeT / 0.28); }
     this.haze = (this.haze || 0) + dt * (this.lite ? 0.5 : 1.2); while (this.haze > 1) { this.haze--; const v = this.views[Math.floor(Math.random() * this.views.length)], r = v && world.racers[v.spec.racer ?? v.s?.tgt ?? 0]; if (!r) continue; const q = r.s + 24 + Math.random() * 75, o = T.at(q, loc); if (o.kind === 2) continue; const p = T.place(q, (Math.random() - 0.5) * 2 * (o.hw + 5)); fx.drift(p.x, p.y, p.z, 2.4, -1.4); }
-    this.wind(world, poses, dt); fx.endFrame(); for (const v of this.views) this.camera(v, world, poses, dt);
+    this.wind(world, poses, dt); fx.endFrame(); for (const v of this.views) { this.camera(v, world, poses, dt); this.eyes(v, world, dt); }
+    if (this.env.mood) { let far = 0; for (const r of world.racers) if (r.prog > far) far = r.prog; const k = smooth(clamp((far / (T.length * world.laps) - 0.4) / 0.55, 0, 1)); if (Math.abs(k - this.dusk) > 0.002) this.env.mood(this.dusk = k, this.lens?.mat.uniforms); }
     this.env.update?.(world.phase === 'count' ? this.time : world.time, dt, this.views[0]?.cam, world); this.fresh = false; this.cpu = performance.now() - t0; this.lastDt = dt;
   }
 
@@ -349,6 +351,12 @@ export class Stage {
     if (s.cut !== 3) this.clear(tmp, r.idx, 0.8, this.track.on(r)); else if (T.at(r.s, loc).kind === 2) s.cutT = 0; s.pos.copy(tmp); s.at.lerp(tmp2, k === 1 ? 1 : 1 - Math.exp(-16 * dt)); return s.cut === 3 ? 55 : 60;
   }
 
+  // Eyes take a moment to get used to the dark, and a moment to get used to the light again.
+  eyes(v, world, dt) {
+    const s = v.s, r = s && world.racers[v.spec.racer ?? s.tgt ?? 0]; if (!r) return; const T = this.track.on(r), kind = T.kind[(r.idx | 0) % T.N] ?? 0, dark = kind === 2 ? 1 : kind === 1 ? 0.35 : 0, first = s.dark === undefined || s.init;
+    s.dark = first ? dark : damp(s.dark, dark, 5, dt); s.ev = first ? 1 + dark * 0.4 : damp(s.ev, 1 + dark * 0.4, dark > 0.5 ? 1.6 : 2.2, dt);
+  }
+
   // ---- Drawing ----
   render() {
     const R = this.renderer; if (this.lost || !this.track) return; const t0 = performance.now(); this.pace(t0); this.resize(); R.info.reset();
@@ -363,11 +371,12 @@ export class Stage {
       if (this.fill.parent) this.fill.position.copy(v.cam.position).setY(v.cam.position.y + 1.6);
       om.uAmt.value = s.lines; om.uHit.value = s.hit; om.uAspect.value = w / h; om.uCol.value.copy(s.tint);
       this.fx.overlay.visible = s.lines > 0.02 || s.hit > 0.02;
+      { const l = this.lit, o = s.dark || 0, k = 1 - 0.8 * o; for (let i = 0; i < 3; i++) RIM.value[i] = rim[i] * k; if (this.lens) { const u = this.lens.mat.uniforms; u.ev.value = (l?.ev ?? 1) * (s.ev ?? 1); u.on.value = l && this.views.length < 3 ? 1 : 0; } }
       if (sun?.castShadow) { const c = s.at, f = tmp.subVectors(s.at, s.pos).setY(0).normalize(), tx = Math.round((c.x + f.x * 22) * 4) / 4, tz = Math.round((c.z + f.z * 22) * 4) / 4; sun.target.position.set(tx, c.y, tz); sun.position.copy(this.sunDir).multiplyScalar(150).add(sun.target.position); sun.target.updateMatrixWorld(); sun.updateMatrixWorld(); }
       { const F = this.env.fine, c = v.cam.position, R2 = this.views.length > 4 ? -1e3 : this.views.length > 2 ? 34 : 68; for (let i = 0; i < F.length; i++) { const b = F[i].geometry.boundingSphere, dx = b.center.x - c.x, dz = b.center.z - c.z, k = R2 + b.radius; F[i].visible = k > 0 && dx * dx + dz * dz < k * k; } } // leaves, spines and chips: only near this camera
       if (this.lens && this.views.length <= 4) {
         const pr = R.getPixelRatio(), L = this.lens, u = L.mat.uniforms, rt = L.target(Math.round(w * pr), Math.round(h * pr)); u.amt.value = s.blur || 0; u.asp.value = w / h; u.seed.value = this.time % 7; u.px.value.set(1 / rt.width, 1 / rt.height); u.near.value = v.cam.near; u.far.value = v.cam.far; u.cell.value = Math.max(3.2, rt.height / 190); u.ink.value = Math.max(1, rt.height / 620); u.t.value = this.time; u.cw.value.copy(v.cam.matrixWorld); u.tn.value.set(1 / v.cam.projectionMatrix.elements[0], 1 / v.cam.projectionMatrix.elements[5]);
-        R.setRenderTarget(rt); R.clear(); R.render(this.scene, v.cam); R.setRenderTarget(null); R.setViewport(x, y, w, h); R.setScissor(x, y, w, h); R.render(L.scene, L.cam);
+        R.setRenderTarget(rt); R.clear(); R.render(this.scene, v.cam); if (u.on.value) { u.sunC.value.copy(sun.color); L.light(R, v.cam, u.sd.value); } R.setRenderTarget(null); R.setViewport(x, y, w, h); R.setScissor(x, y, w, h); R.render(L.scene, L.cam);
       } else { R.clear(); R.render(this.scene, v.cam); }
       if (this.comic.live) R.render(this.comic.scene, v.cam);
       if (this.fx.overlay.visible) R.render(this.fx.lens, v.cam);

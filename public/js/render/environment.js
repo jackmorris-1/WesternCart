@@ -20,6 +20,7 @@ import { show } from './env/shows.js';
 import { graffiti } from './env/tags.js';
 import { SPOTS } from './env/spots.js';
 import { airy, washAll, lensAir } from './env/air.js';
+import { lightFor } from './light.js';
 import { giants } from './env/colossus.js';
 import { finery } from './env/detail.js';
 import { buildMoons } from './env/moons.js';
@@ -36,8 +37,14 @@ const BIG = { wonders: { build: wonders, mesas: true, wild: { locals: false, ran
 
 export { THEMES };
 
+// The sun goes down through the last part of the race. Call it with 0..1; the shadows stay where they are, so nothing crawls.
+function dusk(lit, dir, sun, sky) {
+  const c0 = sun.color.clone(), w0 = sky.tw.value.clone(), s0 = sky.sunC.value.clone(), c1 = new THREE.Color(lit.late[0]), low = new THREE.Vector3(dir.x, dir.y * lit.late[1], dir.z).normalize(); let hs = null, of = null;
+  return (k, lens) => { sky.sun.value.lerpVectors(dir, low, k).normalize(); sky.sunC.value.lerpColors(s0, c1, k * 0.7); sky.tw.value.lerpColors(w0, c1, k * 0.7); sun.color.lerpColors(c0, c1, k * 0.55); if (!lens) return; if (of !== lens.hs.value) { of = lens.hs.value; hs = of.clone(); } of.lerpColors(hs, c1, k * 0.6); lens.sd.value.copy(sky.sun.value); };
+}
+
 export function buildEnvironment(track, { quality = 'high' } = {}) {
-  const th = airy(THEMES[track.def.theme] || THEMES.sunset, track.def.id), hi = quality !== 'low', group = new THREE.Group(), trash = [], keep = (o) => { trash.push(o); return o; }, r = rng(track.def.seed * 13 + 1); group.name = 'environment';
+  const th = airy(THEMES[track.def.theme] || THEMES.sunset, track.def.id), lit = lightFor(track), hi = quality !== 'low', group = new THREE.Group(), trash = [], keep = (o) => { trash.push(o); return o; }, r = rng(track.def.seed * 13 + 1); group.name = 'environment'; if (lit) th.sunDir = lit.dir;
   const T = templates(track.def.seed), M = new Mesher(BIG[track.def.id]?.cell || 190), Far = new Mesher(700), Rk = new Mesher(BIG[track.def.id]?.cell || 230), ink = (m, k) => (hi ? inked(m, k, { inkA: new THREE.Color(th.paint), inkB: new THREE.Color(th.accent), wear: th.air?.wear, sun: new THREE.Vector3(...th.sunDir).normalize() }) : m), Sg = new Mesher(Infinity), Gl = new Mesher(Infinity), glow = [], lamps = [], people = [], blades = [], rails = track.hazards.filter((h) => h.type === 'train');
   const big = BIG[track.def.id], live = [], drops = [], pools = [], land = buildLand(track, th, hi, big?.land?.(track)), fine = hi ? finery(track, land, T) : null;
   if (fine) { M.fine = Rk.fine = fine; Rk.kitT = T; }
@@ -48,7 +55,7 @@ export function buildEnvironment(track, { quality = 'high' } = {}) {
   for (const t of track.def.tunnels || []) if (!t.style) built.timberArch(M, Sg, track, th, land, t.from - 0.004, glow, 'MINE NO. 9');
   built.fences(M, track, th, land, r, T, hi); built.corners(M, Sg, track, th, land); built.ramps(M, track, th); built.hurdles(M, track, th); built.gate(M, Sg, track, th, land);
   built.town(M, Sg, Gl, track, th, land, r, people); built.bridge(M, track, th, land); built.railroad(M, Sg, Gl, track, th, land, T, lamps); built.landmarks(M, Sg, track, th, land, r, blades, people, !!big); const extra = big?.build({ M, Gl, Rk, Far, track, th, land, T, hi, r, people, glow, lamps, live, drops, pools }) || {};
-  const colossi = th.air ? giants({ track, th, land, hi, Gl }) : null; extra.live = [...(extra.live || []), ...show({ track, th, land, T, hi, Gl, Far, M }), ...(colossi?.live || [])];
+  const colossi = th.air ? giants({ track, th, land, hi, Gl }) : null; extra.live = [...(extra.live || []), ...show({ track, th: lit ? { ...th, sunDir: [lit.dir[0], Math.max(0.55, lit.dir[1]), lit.dir[2]] } : th, land, T, hi, Gl, Far, M }), ...(colossi?.live || [])];
   if (th.night) built.lanternPosts(M, track, th, land, glow, lamps, r);
   nature.scatter(M, track, th, land, T, hi, rails);
   for (const p of glow) { const m = new THREE.Matrix4().setPosition(...p); Gl.box(m, 0, -0.18, 0, 0.26, 0.36, 0.26, C('#ffd27a'), true); }
@@ -109,12 +116,12 @@ export function buildEnvironment(track, { quality = 'high' } = {}) {
 
   if (th.air) washAll(group, th.air);
   const ufo = wild ? saucer(track) : null; if (ufo) group.add(ufo.group);
-  const sky = add(buildSky(th)), moons = buildMoons(track.def.id, sky), dir = new THREE.Vector3(...th.sunDir).normalize(), sun = new THREE.DirectionalLight(th.light[0], th.light[1]); sun.position.copy(dir).multiplyScalar(160); sun.userData.dir = dir; const hemi = new THREE.HemisphereLight(...th.hemi);
+  const sky = add(buildSky(th)), moons = buildMoons(track.def.id, sky), dir = new THREE.Vector3(...th.sunDir).normalize(), sun = new THREE.DirectionalLight(th.light[0], th.light[1] * (lit?.key || 1)); sun.position.copy(dir).multiplyScalar(160); sun.userData.dir = dir; const hemi = new THREE.HemisphereLight(...th.hemi); if (lit?.cool) { hemi.color.lerp(new THREE.Color(lit.cool[0]), 0.6); hemi.intensity *= lit.cool[1]; }
   if (moons) { if (th.air) washAll(moons, th.air); trash.push(add(moons).material); }
   const fog = new THREE.Fog(fogC, th.fog[1], th.fog[2]);
 
   return {
-    group, sun, hemi, fog, fine: near, air: th.air && lensAir(th.air, dir), sites: colossi?.sites || [], background: fogC.clone(), sunDir: dir, heightAt: land.heightAt,
+    group, sun, hemi, fog, fine: near, air: th.air && lensAir(th.air, dir), light: lit, mood: lit?.late ? dusk(lit, dir, sun, sky.userData.u) : null, sites: colossi?.sites || [], background: fogC.clone(), sunDir: dir, heightAt: land.heightAt,
     theme: { dust: th.dust, dust2: th.dust2, exposure: th.exposure, night: th.night },
     stats: { triangles: Math.round(tris), meshes: () => { let n = 0; group.traverse((o) => { if (o.isMesh || o.isPoints) n++; }); return n; } },
     update(t, dt, cam, world) {
