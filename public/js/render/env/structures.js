@@ -119,7 +119,7 @@ export function bridge(M, track, th, land) {
   const N = track.N, wood = th.wood.map((h) => C(h)), dk = C(th.wood[1], 0.72);
   for (const b of track.def.bridges || []) {
     if (b.style === 'isle') { // a painted rail by each jump; where it stops, the island's edge is open
-      const L = track.length, on = (s) => { const i = Math.floor((s % L) / track.ds) % N; return !track.gap[i] && !track.edge[i]; }, Q = (s, sg, y) => { const o = track.at(s % L, {}), d = sg * (o.hw + 0.8); return [o.x - o.tz * d, o.y + o.bank * d + y, o.z + o.tx * d]; };
+      const L = track.length, on = (s) => { const i = Math.floor((s % L) / track.ds) % N; return !track.gap[i] && !track.edge[i]; }, Q = (s, sg, y) => { const o = track.at(s % L, {}), wall = (sg > 0 ? track.wallR : track.wallL)[o.i], d = sg * clamp(wall + 0.2, o.hw + 0.8, o.hw + 1.25); return [o.x - o.tz * d, o.y + o.bank * d + y, o.z + o.tx * d]; };
       for (let s = b.from * L, k = 0; s < b.to * L; s += 4, k++) { if (!on(s)) continue; const next = on(s + 4) && s + 4 < b.to * L; for (const sg of [-1, 1]) { M.beam(Q(s, sg, -0.4), Q(s, sg, 1.4), 0.3, k % 2 ? C(th.paint) : wood[0]); if (next) for (const h of [0.65, 1.2]) M.beam(Q(s, sg, h), Q(s + 4, sg, h), 0.2, h > 1 ? C(th.accent) : wood[1]); } }
       continue;
     }

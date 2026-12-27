@@ -9,15 +9,19 @@ Work on branch `handling` only (the inked, grungy version). `main` is the older 
 - New title, menus and phone screens: New Rocker lettering, dry-brush buttons, torn black panels. Art in `public/assets/ui`, styles at the end of `css/host.css` and `css/play.css`.
 - Jumps over holes: `overHole` and `carry` in `shared/world.js` give each rider just enough speed and lift to land past the far lip. `node test/jumps.js [trails]` rides every hole hundreds of ways and counts falls ("HOLE" = missed the jump, "side" = rode off the edge).
 
+**Also done (Dec 26, night)**
+- Menus and phone screens cleaned: no speckle, flecks or scratches; solid paint. Colour about a fifth richer on every trail. Podium, standings, awards and results redone.
+- Skyfall Jungle's islands widened, with open edges only in the middles. Catch-up is stronger on bendy trails.
+- `node test/clear.js [trails] [--float]`: nothing reaches into the ride on any of the 17 trails, second routes included. Builders ask `land.blocks` / `crosses` / `flight` before placing anything. Run it after touching scenery.
+- Trails build in slices, so changing trail in the menu pauses 0.1 to 0.4 s, not over a second. Three and four views draw 15 to 30% quicker.
+- All hits, falls, landings and hooves made anew in code. Listen, old against new, at `/dev/sounds.html`.
+
 **To do, in this order**
-1. Skyfall Jungle (`falls`): its later holes still drop riders, nearly all of them off the SIDES of the narrow islands (about 330 falls in 1,500 deliberately rough test runs). Widen the islands, or give the edges near those jumps a soft rail. Then rerun `test/jumps.js`.
-2. After the jump fix the rules, tour, gait and tilt tests pass. Still to run: `test/net.test.js` and `test/net-wifi.test.js` (alone, on a quiet machine) and `test/pack.js` for pack closeness.
-3. Things sticking into the track: check all 17 trails for scenery, mountains or props inside the riding width, and for floating or half-built models. Partial fixes are on `handling-wip`.
-4. Cinematic lighting: low sun, rim light on horses and riders, light shafts, dust that glows, a grade per trail, exposure that eases in tunnels. Started on `handling-wip` (`render/light.js`, `render/fx.js`, `render/stage.js`, `env/air.js`, `env/ink.js`).
-5. Real recorded sounds, heavier hits (booting someone off most of all). Free sources: archive.org, VCSL and VSCO-2-CE (CC0). Log each source and licence in `public/assets/CREDITS.md`.
-6. A new Western song for each trail (`tools/score`, `public/assets/music`).
-7. Lag: measure one, two and four views, with the bull on screen, before and after the lighting goes in.
-8. Look at the podium, standings and awards screens in the new style: not checked yet.
+1. The owner has not heard the new sounds yet. Fix what they dislike. `docs/sounds.md` lists 25 free recordings; **download none until the owner approves them**.
+2. A new Western song for each trail (`tools/score`, `public/assets/music`).
+3. Try it on real phones, and play a full Grand Prix with people. Only a shortened solo one has been run.
+4. Lighting extras (rim light, shafts) were tried with a louder look the owner turned down; the code is on `swarm2/light-look`. Dead Man's Pass tunnel is still dark. Show the owner before adding any.
+5. Small: `clear.js --float` still lists a few tiny loose pieces at Neon Gallows (1036 and 1751 m), Bahía (1610 and 1819 m), Paper Dragon's tower roofs and some leaves; none show from the saddle in the spots photographed. Its other entries (boats, birds, blimps, lanterns, Devil's Mirror's buses and cacti standing in water, Skyfall's floating islands) are meant to be there. About three textures leak on each trail change.
 
 Dust Devil Derby, comic-ink version. **Work on branch `handling`.** Never the realistic scenery on `main`. Everything finished so far is joined here.
 

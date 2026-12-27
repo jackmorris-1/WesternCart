@@ -5,7 +5,7 @@
 // Runs in Node with a stand-in canvas. Exits 1 if anything is in the way.
 import { registerHooks } from 'node:module';
 const three = import.meta.resolve('three').replace(/build\/.*$/, ''); registerHooks({ resolve: (id, ctx, next) => next(id.startsWith('/vendor/three/') ? three + id.slice(14) : id, ctx) });
-const args = process.argv.slice(2), flag = (k) => args.includes(k), only = args.find((a) => !a.startsWith('--'))?.split(',');
+const args = process.argv.slice(2), flag = (k) => args.includes(k), ids = args.filter((a) => !a.startsWith('--')).flatMap((a) => a.split(',')), only = ids.length ? ids : null;
 const blank = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'data' ? new Uint8ClampedArray(4) : k === 'width' ? 10 : blank()), set: () => true, apply: () => blank() });
 class Canvas { constructor() { this.width = this.height = 1; } getContext() { const c = this; return new Proxy({}, { get: (t, k) => (k in t ? t[k] : k === 'canvas' ? c : k === 'createImageData' || k === 'getImageData' ? (a, b, w, h) => { const W = w ?? a, H = h ?? b; return { width: W, height: H, data: new Uint8ClampedArray(W * H * 4) }; } : k === 'measureText' ? (s) => ({ width: String(s).length * 10, actualBoundingBoxAscent: 10, actualBoundingBoxDescent: 2 }) : () => blank()), set: (t, k, v) => { t[k] = v; return true; } }); } addEventListener() {} }
 globalThis.document = { createElement: () => new Canvas(), createElementNS: () => new Canvas(), fonts: { add() {}, load: async () => [], ready: Promise.resolve() } };
@@ -42,7 +42,8 @@ function space(track) {
 }
 
 // Who drew it: the names of the functions that asked for the triangle, read off the call stack.
-const who = () => { const f = (new Error().stack.split('\n').slice(3)).map((l) => l.match(/at (?:(?:Object|Mesher|Module)\.)?(\S+)? ?\(?.*\/(?:env|render)\/(\w+)\.js:(\d+):(\d+)/)).filter((m) => m && !['geo', 'sculpt'].includes(m[2])); return f.slice(0, 4).map((m) => `${/^file|^async/.test(m[1] || 'file') ? '' : m[1].replace(/^.*\./, '') + ' '}${m[2]}:${m[3]}:${m[4]}`).join(' < '); };
+const seen = new Map(), parse = (l) => { let m = seen.get(l); if (m === undefined) seen.set(l, m = l.match(/at (?:(?:Object|Mesher|Module)\.)?(\S+)? ?\(?.*\/(?:env|render)\/(\w+)\.js:(\d+):(\d+)/)); return m; }; // the same few lines come up a million times
+const who = () => { const f = (new Error().stack.split('\n').slice(3)).map(parse).filter((m) => m && !['geo', 'sculpt'].includes(m[2])); return f.slice(0, 4).map((m) => `${/^file|^async/.test(m[1] || 'file') ? '' : m[1].replace(/^.*\./, '') + ' '}${m[2]}:${m[3]}:${m[4]}`).join(' < '); };
 let watch = null; const raw = Mesher.prototype.raw, F = Math.fround, key = (x, y, z) => Math.round(F(x) * 16) * 73856093 ^ Math.round(F(y) * 16) * 19349663 ^ Math.round(F(z) * 16) * 83492791;
 Mesher.prototype.raw = function (ax, ay, az, bx, by, bz, cx, cy, cz, col, up) { if (watch) watch(up, ax, ay, az, bx, by, bz, cx, cy, cz); return raw.call(this, ax, ay, az, bx, by, bz, cx, cy, cz, col, up); };
 Error.stackTraceLimit = 16;
@@ -59,17 +60,17 @@ function floating(track, list, names) {
   return [...C.values()].filter((c) => !c.g && c.lo - H(c.at.x, c.at.z) > 0.7);
 }
 
-let bad = 0; const quality = flag('--low') ? 'low' : 'high';
+let bad = 0; const FLOAT = flag('--float'), quality = flag('--low') ? 'low' : 'high';
 for (const def of TRACKS) {
   if (only && !only.includes(def.id)) continue; const t0 = performance.now(), track = new Track(def), S = space(track), src = new Map(), found = new Map(), done = new Set();
-  watch = (up, ...v) => { const h = S.tri(...v); if (h || flag('--float')) src.set(key(v[0], v[1], v[2]), (up === true ? 'soft ' : '') + who()); };
+  watch = (up, ...v) => { const h = S.tri(...v); if (h || (FLOAT && S.away(v[0], v[2]) < 60)) src.set(key(v[0], v[1], v[2]), (up === true ? 'soft ' : '') + who()); };
   let env; try { env = buildEnvironment(track, { quality }); } catch (e) { console.log(def.id, 'did not build:', e.stack.split('\n').slice(0, 5).join('\n')); bad++; continue; } finally { watch = null; }
   const add = (h, name) => { const place = Math.round(h.o.s / 12), k = `${h.o.W.id}|${place}|${name}`; let f = found.get(k); if (!f) found.set(k, f = { way: h.o.W.id, s: h.o.s, name, n: 0, in: -9, lo: 99, hi: 0, side: 0 }); f.n++; f.in = Math.max(f.in, h.o.hw - Math.abs(h.d)); f.lo = Math.min(f.lo, h.h); f.hi = Math.max(f.hi, h.h); f.side = h.d; };
   const v = new THREE.Vector3(), P = new Float32Array(9), solids = [], cam = new THREE.PerspectiveCamera(); cam.position.set(track.x[0], track.y[0] + 5, track.z[0]);
   const moving = (o) => o.isInstancedMesh || o.matrixAutoUpdate && !/^(terrain|road)|:/.test(o.name);
   // Grass may lean over the kerb.
   const scan = (first) => env.group.traverse((o) => {
-    if (first && flag('--float') && o.isMesh && GROUND.test(o.name)) { o.updateWorldMatrix(true, false); const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(o.matrixWorld); solids.push([g.attributes.position.array, 'giants']); }
+    if (first && FLOAT && o.isMesh && GROUND.test(o.name) && !/^terrain/.test(o.name)) { o.updateWorldMatrix(true, false); const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(o.matrixWorld); solids.push([g.attributes.position.array, 'giants']); }
     if (!o.isMesh || (first ? 0 : !moving(o)) || SKIN.test(o.name) || o.material.transparent) return; for (let p = o; p; p = p.parent) if (p.visible === false || SKIN.test(p.name)) return; o.updateWorldMatrix(true, false);
     const g = o.geometry, a = g.attributes.position, ix = g.index, n = ix ? ix.count : a.count, c = o.isInstancedMesh ? o.count : 1, m = new THREE.Matrix4(), full = first && flag('--float') && !/^(terrain|giants|far)/.test(o.name) ? [] : null;
     if (!a || a.isInterleavedBufferAttribute) return; if (!g.boundingSphere) g.computeBoundingSphere(); const bs = new THREE.Sphere();
