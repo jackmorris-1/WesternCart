@@ -101,7 +101,7 @@ function face(P, look, R, K, q) {
 }
 
 // ---------- cloth: the big piece and the one under it. Cut out with ragged, fringed, scalloped or spiked hems ----------
-const cloths = new Map();
+export const cloths = new Map(); // also filled and emptied by riderForge.js
 export function clothTexture(look, kind, hem) {
   const key = look + kind + hem; if (cloths.has(key)) return cloths.get(key); const s = small() ? 0.5 : 1, W = 512 * s, H = 640 * s, cv = canvas(W, H), g = cv.getContext('2d'), q = palette(look), P = new Pen(g, baseOf(look) * 5 + (kind === 'main' ? 1 : 2)), r = P.r; g.setTransform(W, 0, 0, -W, 0, H); P.off = [0.008, -0.008]; const T = 1.25; // one unit wide, 1.25 tall
   if (kind === 'main') { g.fillStyle = q.c; g.fillRect(0, 0, 1, T); P.dots(0, 0, 1, T, 0.034, q.d, (x, y) => sst(0.95, 0.2, y) * 0.85); BIG[motifOf(look)](P, q, T); P.shape([[0, 0.2], [1, 0.2], [1, 0.235], [0, 0.235]], q.p, 0.008); P.shape([[0, 0.25], [1, 0.25], [1, 0.265], [0, 0.265]], q.k, 0); for (let i = 0; i < 14; i++) P.shape([[i / 14 + 0.036, 0.19], [i / 14 + 0.064, 0.155], [i / 14 + 0.036, 0.12], [i / 14 + 0.008, 0.155]], i % 2 ? q.b : q.p, 0.006); }

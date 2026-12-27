@@ -6,7 +6,7 @@ import { Tour, RACES } from '../shared/tour.js'; import { squareName } from '../
 
 const POINTS = [10, 8, 6, 5, 4, 3, 2, 1], INTRO = 7.2, MAX = 8, LINGER = 1.9, GAP = 10; // seconds: from the last finisher to the results, then on to the next race of a cup
 const idle = () => ({ steer: 0, drift: false, brake: false, held: false, go: false, assist: false, back: false, use: 0, jab: 0 });
-const SAVE = 'ddd-room', KEEP = 60e3; // how long after a refresh the room can be picked up again
+const SAVE = 'ddd-room', KEEP = 60e3, TRYING = 25e3; // how long after a refresh the room can be picked up again
 // Names come from strangers' phones: drop control and direction-flipping characters and anything that looks like markup.
 const tidy = (s) => (typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff<>&"`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14).trim() : '');
 const first = (look) => riderOf(look).name.split(' ')[0];
@@ -57,6 +57,7 @@ export class Session {
   care() {
     const now = performance.now();
     for (const p of this.players) { if (p.kind !== 'phone' || !p.connected) continue; if (p.limbo && !this.hearsDirect(p, 1500)) this.phoneLeft(p.pid, p.seat, true); else if (p.link?.ready && now - p.directAt > 3000 && now - p.relayAt < 1000) this.pair(p); }
+    for (const p of this.players) if (p.trying != null && now - p.tryAt > TRYING) this.tryOn(p, null);
     if ((this.careN = (this.careN || 0) + 1) % 2 === 0) this.save();
   }
   hearsDirect(p, ms = 700) { return !!p.link?.ready && performance.now() - p.directAt < ms; }
@@ -70,12 +71,12 @@ export class Session {
   }
   // Call once at page start. Picks up the room (and the race) this tab was hosting a moment ago. Returns 'lobby', 'race', 'results' or null.
   resume() {
-    const m = this.memory(); if (!m || this.link) return null;
+    const m = this.memory(), safe = (r) => ({ ...r, look: cleanLook(r.look) ?? 0 }); if (!m || this.link) return null;
     try {
       this.party = true; Object.assign(this.settings, m.settings); this.raceNo = m.raceNo || 0; this.totals = new Map(m.totals); this.results = m.results; this.cup = m.cup ? Tour.load(m.cup) : null; this.field = m.field || [];
-      this.players = m.players.map((p) => (p.kind === 'keys' ? { ...p, ready: true, connected: true } : { ...this.blank(), ...p, kind: 'phone', connected: false })); this.phase = m.race ? m.phase : 'lobby';
+      this.players = m.players.map(safe).map((p) => (p.kind === 'keys' ? { ...p, ready: true, connected: true } : { ...this.blank(), ...p, kind: 'phone', connected: false })); this.phase = m.race ? m.phase : 'lobby';
       if (m.race) {
-        const r = m.race; this.build(trackById(r.track), r.riders, { laps: r.laps, level: r.level }); const w = this.world; if (this.cup && m.phase === 'race') this.cup.begin(w, r.riders); w.load(Float32Array.from(r.data)); if (w.phase === 'count') w.count = Math.max(w.count, 3.5);
+        const r = m.race; r.riders = r.riders.map(safe); this.build(trackById(r.track), r.riders, { laps: r.laps, level: r.level }); const w = this.world; if (this.cup && m.phase === 'race') this.cup.begin(w, r.riders); w.load(Float32Array.from(r.data)); if (w.phase === 'count') w.count = Math.max(w.count, 3.5);
         w.nextId = w.ents.reduce((a, e) => Math.max(a, e.id), 0) + 1; w.rank(); for (const q of w.racers) { q.auto = !!q.finT; q.lapSeen = w.lap(q); q.mem.lane = q.d; } if (this.phase === 'race' && w.phase === 'done') w.phase = 'race'; this.poses.fresh = true; this.poses.capture(w);
       } else for (const p of this.players) if (p.kind === 'phone') this.expire(p);
       this.connect(); if (this.live()) this.emit('race', { resumed: true }); if (this.phase === 'results') { this.emit('results', this.results); this.cupWait(); } this.emit('change'); return this.phase;
@@ -122,18 +123,21 @@ export class Session {
   phoneLeft(pid, seat, sure) {
     const p = this.phone(pid); if (!p || (seat && p.seat !== seat) || !p.connected) return;
     if (!sure && this.hearsDirect(p)) { p.limbo = true; return; } // its server link blinked but it is still steering
-    p.limbo = false; p.connected = false; p.direct = false; clearTimeout(p.retry); p.link?.close(); p.link = null; p.ready = false; this.emit('notice', { kind: 'left', player: p });
+    p.limbo = false; p.connected = false; p.direct = false; p.trying = null; this.emit('gone', pid); clearTimeout(p.retry); p.link?.close(); p.link = null; p.ready = false; this.emit('notice', { kind: 'left', player: p });
     if (this.phase === 'lobby') this.expire(p); this.bossCheck(); this.changed();
   }
   expire(p) { clearTimeout(p.gone); p.gone = setTimeout(() => { if (!p.connected && this.phase === 'lobby') { this.drop(p); this.bossCheck(); this.changed(); } }, 20000); }
   bossCheck() { const b = this.players.find((p) => p.kind === 'phone' && p.connected); for (const p of this.players) p.boss = p === b; } // whoever joined first; gets it back if they return
   phoneSays(pid, m) {
     const p = this.phone(pid); if (!p || typeof m !== 'object') return;
-    if (m.k === 'look') { const l = this.freeLook(m.v, p); if (l === cleanLook(m.v) && l !== p.look) { p.look = l; this.changed(); } } else if (m.k === 'name') { const n = tidy(m.v); if (n && n !== p.name) { p.name = n; this.changed(); } } else if (m.k === 'ready') { if (p.ready !== !!m.v) { p.ready = !!m.v; this.changed(); } }
+    if (m.k === 'draw') this.sketch(p, m); else if (m.k === 'edit') this.tryOn(p, m.v); else if (m.k === 'look') { this.tryOn(p, null); const l = this.freeLook(m.v, p); if (l === cleanLook(m.v) && l !== p.look) { p.look = l; this.changed(); } } else if (m.k === 'name') { const n = tidy(m.v); if (n && n !== p.name) { p.name = n; this.changed(); } } else if (m.k === 'ready') { if (p.ready !== !!m.v) { p.ready = !!m.v; this.changed(); } }
     else if (m.k === 'view') { p.view = !!m.v; const r = this.riders.find((x) => x.id === p.id); if (r) r.view = p.view; this.seatAll(); this.emit('views'); this.changed(); }
     else if (m.k === 'square') this.setSquare(p, m.v);
     else if (p.boss && m.k === 'settings' && this.phase !== 'race') this.set(m.v || {}); else if (p.boss && m.k === 'start' && this.phase === 'lobby') this.start(); else if (p.boss && m.k === 'skip' && this.cup?.over) this.emit('skip'); else if (p.boss && (m.k === 'again' || m.k === 'next') && this.phase === 'results') { if (this.cup && !this.cup.over) this.nextRace(); else if (m.k === 'again') this.again(m.v); } else if (p.boss && m.k === 'lobby' && this.phase === 'results') this.toLobby();
   }
+  // A phone needs a picture of a rider somebody made: studio.js draws it. The big pictures are what that player is trying on, so their card in the lobby shows it too.
+  sketch(p, m) { this.emit('draw', { pid: p.pid, look: m.v, big: m.big === true }); if (m.big === true) this.tryOn(p, m.v); }
+  tryOn(p, v) { const l = v == null || this.phase !== 'lobby' ? null : cleanLook(v), now = l === p.look ? null : l; p.tryAt = performance.now(); if ((p.trying ?? null) === now) return; p.trying = now; this.emit('change'); }
   input(pid, b, direct) {
     const p = this.phone(pid); if (!p || !p.connected || b[0] !== P_INPUT || b.length < 15) return; const i = decodeInput(b), now = performance.now();
     p.heard = now; if (direct) p.directAt = now; else p.relayAt = now; p.rtt = i.rtt; if (++p.count % 8 === 0) { const pong = encodePong(i.at); if (!(direct && p.link?.send(pong))) this.binTo(p, pong); }
@@ -145,7 +149,7 @@ export class Session {
   // ---- Players at the laptop ----
   addLocal(slot, quiet) { const id = `k${slot}`; if (this.players.some((p) => p.id === id) || this.players.length >= MAX) return; const look = this.freeLook(slot ? 3 : 0); this.players.push({ id, kind: 'keys', slot, name: riderOf(look).name.split(' ')[0], look, ready: true, connected: true }); if (!quiet) this.changed(); }
   removeLocal(slot) { this.players = this.players.filter((p) => p.id !== `k${slot}`); this.changed(); }
-  setLook(id, look) { const p = this.players.find((x) => x.id === id); if (!p) return; const old = p.look; p.look = this.freeLook(look, p); if (p.kind === 'keys' && p.name === riderOf(old).name.split(' ')[0]) p.name = riderOf(p.look).name.split(' ')[0]; this.changed(); }
+  setLook(id, look, name) { const p = this.players.find((x) => x.id === id); if (!p) return; const old = p.look; p.look = this.freeLook(look, p); if (p.kind === 'keys' && p.name === riderOf(old).name.split(' ')[0]) p.name = first(p.look); if (p.kind === 'keys' && tidy(name)) p.name = tidy(name); this.changed(); }
   setName(id, name) { const p = this.players.find((x) => x.id === id), n = tidy(name); if (p && n) { p.name = n; this.changed(); } }
   set(o) { const s = this.settings; if (TRACKS.some((t) => t.id === o.track)) { if (o.track !== s.track || !this.lapsSet) s.laps = trackById(o.track).laps; this.lapsSet = true; s.track = o.track; } if ([1, 2, 3, 5].includes(o.laps)) s.laps = o.laps; if (o.riders >= 1 && o.riders <= MAX) s.riders = Math.round(o.riders); if ([0, 1, 2].includes(o.level)) s.level = o.level;
     if (o.mode === 'single' || o.mode === 'cup') s.mode = o.mode; if (RACES.includes(o.races)) s.races = o.races; if (Array.isArray(o.picks)) s.picks = [...new Set(o.picks)].filter((id) => TRACKS.some((t) => t.id === id)); this.changed(); }
@@ -170,7 +174,7 @@ export class Session {
     this.field = looks; const bots = looks.map((look) => ({ id: `b${look}`, kind: 'bot', name: riderOf(look).name.split(' ')[0], look }));
     const riders = [...mix(bots), ...mix(humans.map((p) => ({ id: p.id, kind: p.kind, name: p.name, look: p.look, view: p.view, slot: p.slot, pid: p.pid })))]; // people start at the back and fight forward
     const def = trackById(cup ? cup.track : s.track);
-    clearTimeout(this.cupTimer); this.cupAt = 0; this.raceNo++; this.results = null; this.phase = 'race'; this.paused = false; this.seatAll(); for (const p of this.players) p.hud = '';
+    clearTimeout(this.cupTimer); this.cupAt = 0; this.raceNo++; this.results = null; this.phase = 'race'; this.paused = false; this.seatAll(); for (const p of this.players) { p.hud = ''; p.trying = null; }
     this.build(def, riders, { laps: cup ? this.cupLaps || def.laps : s.laps, level: s.level, count: INTRO }); if (cup) cup.begin(this.world, riders);
     this.emit('race', {}); this.emit('change'); for (const p of this.players) if (p.pid && p.connected) this.sendRace(p); return true;
   }

@@ -1,7 +1,7 @@
 // Cloaks, tails, shawls and serapes: real cloth. A small net of points does the physics (air pushing on the face of the cloth, weight, collisions);
 // a finer sheet is laid smoothly through it, with pleats that travel when it snaps. Two layers per rider, each moving on its own.
 import { rowOf } from '../shared/builds.js';
-import * as THREE from 'three';
+import * as THREE from '/vendor/three/build/three.module.js'; // by its full name, so workers can load it too
 import { hit, setVolumes } from './sculpt.js';
 import { coatVolumes, castOf } from './people.js';
 import { clothTexture } from './peoplePaint.js';
