@@ -11,7 +11,7 @@ Work on branch `handling` only (the inked, grungy version). `main` is the older 
 
 **To do, in this order**
 1. Skyfall Jungle (`falls`): its later holes still drop riders, nearly all of them off the SIDES of the narrow islands (about 330 falls in 1,500 deliberately rough test runs). Widen the islands, or give the edges near those jumps a soft rail. Then rerun `test/jumps.js`.
-2. The full tests on the jump fix had not finished when it was pushed: run `node --test test/*.test.js` (`net` and `net-wifi` alone, on a quiet machine) and `test/pack.js` for pack closeness.
+2. After the jump fix the rules, tour, gait and tilt tests pass. Still to run: `test/net.test.js` and `test/net-wifi.test.js` (alone, on a quiet machine) and `test/pack.js` for pack closeness.
 3. Things sticking into the track: check all 17 trails for scenery, mountains or props inside the riding width, and for floating or half-built models. Partial fixes are on `handling-wip`.
 4. Cinematic lighting: low sun, rim light on horses and riders, light shafts, dust that glows, a grade per trail, exposure that eases in tunnels. Started on `handling-wip` (`render/light.js`, `render/fx.js`, `render/stage.js`, `env/air.js`, `env/ink.js`).
 5. Real recorded sounds, heavier hits (booting someone off most of all). Free sources: archive.org, VCSL and VSCO-2-CE (CC0). Log each source and licence in `public/assets/CREDITS.md`.
