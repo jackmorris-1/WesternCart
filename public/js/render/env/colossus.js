@@ -119,6 +119,7 @@ export function giants({ track, th, land, hi, Gl }) {
     scrap: () => { put(3, 430, 230, 10, (m, i) => G.ring(m, 130 - i * 18, n2(i))); put(1, 560, 330, 6, (m) => G.road(m, 620, no)); },
     mirror: () => { put(3, 640, 300, 6, (m, i) => G.dish(m, 220 - i * 25, n2(i))); const S = march(8, 260, 200, 240, (m, i) => G.pylon(m, 200, n2(i))); wires(S, 200, [[0.24, 0.85]], 1.5); },
     dragon: () => { const S = put(3, 520, 270, 20, (m, i) => G.pagoda(m, 520 - i * 90, n2(i))); wires(S, 1, [[0, 230]], 3); ships(3, 210); },
+    motel: () => { const S = march(9, 300, 270, 260, (m, i) => G.pylon(m, 230, n2(i))); wires(S, 230, [[0.37, 0.72]], 1.6); put(1, 620, 380, 10, (m) => G.road(m, 700, no)); },
   })[id]?.();
   return { mesh: M, live, sites };
 }

@@ -26,7 +26,7 @@ export const motel = {
   hazards: [{ type: 'carts', look: 'luggage', from: 31.6, to: 37.2, n: 2 }, { type: 'boulders', look: 'icebox', from: 82, to: 94.4, n: 2 }],
   // Employees only: down the back stairs and through the laundry. No leap, and no doors to fight over.
   ways: [{ name: 'Employees Only', from: 43, to: 80, bot: 0.2, boxes: [0.5], pads: [{ u: 0.78, d: 0 }], points: [[287, -20, 25, 11], [243, -58, 20, 9.5], [196, -46, 15.5, 9.5], [166, -90, 11, 9.5], [144, -146, 7, 9.5], [98, -172, 5, 10.5], [62, -206, 4.4, 12]] }],
-  marks: { shallow: [11.2, 19], lot: [19, 30], hall: [31, 49.8], jump: 50, slide: [51.7, 55], deep: [55.2, 63.6], halls: [64, 79], dunes: [82, 99], home: 104.5, doors: [7, 14.8, 39.2, 69, 97, 107.6] },
+  marks: { shallow: [11.2, 19], lot: [19, 30], hall: [31, 49.8], jump: 50, slide: [51.7, 55], deep: [55.2, 63.6], halls: [64, 79], dunes: [82, 99], home: 104.5, indoors: [10.8, 19.7, 30.8, 49.9, 51.7, 79.2], doors: [7, 14.8, 39.2, 69, 97, 107.6] },
 };
 
 // THE LIT DOOR. Rows of doors stand across the trail with nothing behind them. One in each row is lit and open: ride through it and it throws you

@@ -16,7 +16,7 @@ const { Track } = await import(R + 'shared/track.js'), { TRACKS } = await import
 
 const SIDE = 1, HIGH = 7, JUMP = 12, LOW = 0.4, KERB = 1, SLIP = 0.12; // SLIP: a rail may lean this far in on a bend. LOW: paint, planks and pebbles under this are the road. KERB: the same for the metre beside it, where the painted stones lie.
 // Part of the ride: ramps, logs to jump, and the dangers that are built with the scenery (Scrap Heaven's crusher and magnet).
-const BELONGS = /\b(ramps|hurdles)\b|\[(jaws|magnet)\]/, SKIN = /^(road|pads|pools|water|halos|crossing|sky|moons|birds|sinks|beam|strip|crowd)/;
+const BELONGS = /\b(ramps|hurdles|doors)\b|\[(jaws|magnet)\]/, SKIN = /^(road|pads|pools|water|halos|crossing|sky|moons|birds|sinks|beam|strip|crowd)/;
 
 // The space over every road, as a quick question about a point.
 function space(track) {

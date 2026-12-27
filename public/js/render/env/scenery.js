@@ -85,7 +85,9 @@ export function scatter(M, track, th, land, T, hi, rails) {
   const r = rng(track.def.seed * 77 + 5), N = track.N, sage = th.sage.map((h) => C(h)), grass = th.grass.map((h) => C(h)), rock = th.rock.map((h) => C(h)), stone = C(th.stone), accent = C(th.accent), pick = (a) => a[Math.floor(r() * a.length)], K = (hi ? 1 : 0.5) * (th.sparse ?? 1), P = (s, d) => { const o = track.at(s, {}); return [o.x - o.tz * d, land.besideY(s, d), o.z + o.tx * d]; };
   const nearRail = (x, z, m) => rails.some((h) => { const s = Math.sin(h.yaw), c = Math.cos(h.yaw); return Math.abs((x - h.x) * s + (z - h.z) * c) < m && Math.abs((x - h.x) * -c + (z - h.z) * s) < 108; });
   const put = (tpl, x, y, z, s, col, up, sy = s) => { const m = mat(x, y, z, r() * 6.28, s, sy, s); if (across(x, y, z, 0.9 + s * 0.8)) return; const b = shade(col, 0.62); M.template(tpl, m, (a, bb, c) => { const f = clamp((a[1] + bb[1] + c[1]) / 2.1, 0, 1); return mixc(b, col, f); }, up); const F = M.fine; if (F) { if (T.bush.includes(tpl)) F.bush(m, col); else if (T.grass.includes(tpl)) F.blades(m, col); else if (s > 0.6) F.scree(x, y, z, s, col, T); } };
+  const inside = track.def.marks?.indoors; // from, to, from, to: nothing grows on carpet or tiles
   for (let i = 0; i < N; i++) {
+    if (inside) { let q = 0; while (q < inside.length && i / N >= inside[q]) q++; if (q % 2) continue; }
     const s = i * track.ds, kind = track.kind[i], town = inTown(track, i / N), hw = track.hw[i];
     if (kind === 3) continue;
     for (const sg of [-1, 1]) {
