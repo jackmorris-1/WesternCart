@@ -32,6 +32,7 @@ export const BIG = 2; // r.hopped: 1 = jumped off a kick, BIG = thrown by a ramp
 // What a big jump pays on landing: modest speed that lasts, so the jump is the quick way round but the next corner is still yours.
 export const FLIGHT = { bare: [0.8, 11], trick: [1.6, 14.5], more: 0.2 };
 const REFILL = [16, 8]; // seconds for an empty kick to grow back by itself: just adrift, and properly left behind. Never past one, and never for the pack
+const CROSS = 45; // slowest anybody crosses a hole
 const RIP = 12, BLAST = 17; // leaving a ramp or a cliff you surge forward: you cover the same ground in far less time, so it feels thrown, not floated
 export const FAR = 170; // metres behind the pack that counts as properly left behind
 const G = 30, RAD = 1.15, COAST = 15, CANTER = 27; // how fast a horse runs on without its rider
@@ -323,14 +324,15 @@ export class World {
       q = T.locate(r.x, r.z, r.idx, scratch);
     }
     r.idx = q.near; r.s = q.s; r.d = q.d; r.prog += T.delta(oldS, q.s);
-    if (r.air > 0) for (const h of T.gaps) if (T.delta(oldS, h.s0) >= 0 && T.delta(r.s, h.s0) < 0 && r.y > q.y - 1 && r.speed < 45) { r.speed = 45; r.vy = Math.max(r.vy, 8); } // hopped into a hole by accident: you still get the shove across
+    const over = this.overHole(T, r);
 
     // Height, ramps, landings.
     const road = q.y + q.bank * q.d, g = r.gy = r.trainT > 0 ? Math.max(T.ground(q), road) : T.ground(q); // the train lays its own track over a hole
-    if (g < -50 && r.air <= 0) { r.air = 0.01; r.vy = Math.max(0, r.vy * 0.5); } // nothing underneath any more
-    if (r.air > 0 && r.y < road - 1.7) { r.dropT = 1; r.drift = 0; r.charge = 0; r.boostT = 0; r.trainT = 0; r.trick = 0; r.trickT = 0; r.chain = 0; this.emit('plunge', r); return; }
+    if (g < -50 && r.air <= 0) { r.air = 0.01; r.vy = over ? Math.max(r.vy, 8) : Math.max(0, r.vy * 0.5); if (over) r.hopped = BIG; } // nothing underneath any more
+    const lift = over && r.air > 0 ? this.carry(T, r, over, q, dt) : 1e9;
+    if (r.air > 0 && !over && r.y < road - 1.7) { r.dropT = 1; r.drift = 0; r.charge = 0; r.boostT = 0; r.trainT = 0; r.trick = 0; r.trickT = 0; r.chain = 0; this.emit('plunge', r); return; }
     if (r.air > 0) {
-      const hang = T.hang[r.idx % T.N]; r.vy -= this.pull(r, r.vy > 0) * (r.trick && !hang ? YANK : 1) * dt; if (r.vy < -58) r.vy = -58; r.y += r.vy * dt; r.air += dt;
+      const hang = T.hang[r.idx % T.N]; r.vy -= Math.min(lift, this.pull(r, r.vy > 0) * (r.trick && !hang ? YANK : 1)) * dt; if (r.vy < -58) r.vy = -58; r.y += r.vy * dt; r.air += dt;
       if (r.y <= g && r.vy <= 6) {
         const big = r.air > 0.34, thud = -r.vy, did = r.trick, flew = r.hopped === BIG && big; r.y = g; r.air = 0; r.vy = 0;
         if (r.trick) { const n = r.trick; r.trick = 0; r.trickT = 0; const hop = r.hopped === 1; if (!hop) this.earn(r, EARN.trick * n); if (flew) { this.boost(r, FLIGHT.trick[0] + (n - 1) * FLIGHT.more, FLIGHT.trick[1]); if (!r.down) r.speed = Math.max(r.speed, TOP + FLIGHT.trick[1] - 1); } else this.boost(r, (hop ? 0.1 : 0.6) + n * (hop ? 0.12 : 0.35), 12 + n * 1.5); this.emit('boost', r, { k: 'trick', n }); } else if (flew && !r.down) { this.boost(r, ...FLIGHT.bare); this.emit('boost', r, { k: 'air' }); }
@@ -413,6 +415,15 @@ export class World {
       if (!r.finT && r.prog >= fin) { r.finT = this.time; r.auto = true; r.gatT = r.rideT = 0; r.item = 0; r.trail = 0; r.rollT = 0; this.rank(); this.emit('finish', r, { place: r.place }); }
       const lp = this.lap(r); if (r.lapSeen === undefined) r.lapSeen = 1; if (lp > r.lapSeen && !r.finT) { r.lapSeen = lp; this.emit('lap', r, { lap: lp, last: lp === this.laps }); }
     }
+  }
+
+  // JUMPS OVER A HOLE ALWAYS LAND. The hole you're flying over (or about to), if any.
+  overHole(T, r) { for (const h of T.gaps) if (T.delta(h.s0, r.s) > -0.5 && T.delta(r.s, h.s1) > -0.5) return h; return null; }
+  // Works out what it takes to touch down past the far lip from here: never slower than CROSS, only as much gravity as you can afford, and drawn back in between the rails. A good run flies as it always did.
+  carry(T, r, h, q, dt) {
+    if (r.speed < CROSS) r.speed = Math.min(CROSS, r.speed + 160 * dt); const turn = wrapAngle(q.yaw - r.vyaw), k = 1 - Math.exp(-5 * dt); r.vyaw = wrapAngle(r.vyaw + turn * k); r.yaw = wrapAngle(r.yaw + wrapAngle(q.yaw - r.yaw) * k * 0.6);
+    const far = T.at((h.s1 + 4) % T.length, scratch2), room = Math.max(1, Math.min(q.hw, far.hw) - 2.2), out = Math.abs(q.d) - room; if (out > 0) { const m = -Math.sign(q.d) * Math.min(out, 26 * dt); r.x -= q.tz * m; r.z += q.tx * m; }
+    const t = Math.max(0.05, (T.delta(r.s, h.s1) + 4) / Math.max(18, r.speed * Math.cos(turn))), need = far.y + 0.6 - r.y; let g = 2 * (r.vy * t - need) / (t * t); if (g < 4) { r.vy += Math.min((need + 2 * t * t) / t - r.vy, 150 * dt); g = 4; } return g;
   }
 
   // Rode off the edge or came up short on a jump: a long drop, then back on the trail past the hole with the pace gone.

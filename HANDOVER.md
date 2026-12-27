@@ -1,5 +1,24 @@
 # Handover: start here
 
+## PICK UP HERE (26 December 2026)
+
+Work on branch `handling` only (the inked, grungy version). `main` is the older realistic one: leave it alone. Half-finished work from several helpers is on branch `handling-wip`, which is `handling` plus one commit. Look through that commit and bring over what is good, piece by piece.
+
+**Done and on `handling`**
+- Raging Bull and mountain goat. Drafting (`DRAFT` in `shared/world.js`): tuck in behind a horse for a pull, then a slingshot worth one kick.
+- New title, menus and phone screens: New Rocker lettering, dry-brush buttons, torn black panels. Art in `public/assets/ui`, styles at the end of `css/host.css` and `css/play.css`.
+- Jumps over holes: `overHole` and `carry` in `shared/world.js` give each rider just enough speed and lift to land past the far lip. `node test/jumps.js [trails]` rides every hole hundreds of ways and counts falls ("HOLE" = missed the jump, "side" = rode off the edge).
+
+**To do, in this order**
+1. Skyfall Jungle (`falls`): its later holes still drop riders, nearly all of them off the SIDES of the narrow islands (about 330 falls in 1,500 deliberately rough test runs). Widen the islands, or give the edges near those jumps a soft rail. Then rerun `test/jumps.js`.
+2. The full tests on the jump fix had not finished when it was pushed: run `node --test test/*.test.js` (`net` and `net-wifi` alone, on a quiet machine) and `test/pack.js` for pack closeness.
+3. Things sticking into the track: check all 17 trails for scenery, mountains or props inside the riding width, and for floating or half-built models. Partial fixes are on `handling-wip`.
+4. Cinematic lighting: low sun, rim light on horses and riders, light shafts, dust that glows, a grade per trail, exposure that eases in tunnels. Started on `handling-wip` (`render/light.js`, `render/fx.js`, `render/stage.js`, `env/air.js`, `env/ink.js`).
+5. Real recorded sounds, heavier hits (booting someone off most of all). Free sources: archive.org, VCSL and VSCO-2-CE (CC0). Log each source and licence in `public/assets/CREDITS.md`.
+6. A new Western song for each trail (`tools/score`, `public/assets/music`).
+7. Lag: measure one, two and four views, with the bull on screen, before and after the lighting goes in.
+8. Look at the podium, standings and awards screens in the new style: not checked yet.
+
 Dust Devil Derby, comic-ink version. **Work on branch `handling`.** Never the realistic scenery on `main`. Everything finished so far is joined here.
 
 Run: `npm install`, then `PORT=3001 TLS_PORT=3444 node server/index.js`, open http://localhost:3001. Tests: `node test/sim.test.js`, `node test/net.test.js` (fixed ports, one at a time), `node --test test/*.test.js`. Measuring: `test/air.js` (jumps), `test/pack.js` (pack closeness), `test/lasso.js`. Pictures: `test/shot.js` exports `launch()`; dev pages in `public/dev/`.
