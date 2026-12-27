@@ -4,7 +4,7 @@
 import * as THREE from '/vendor/three/build/three.module.js';
 import { buildRider } from './riderBuild.js';
 import { texture } from './hides.js';
-import { cloths } from './peoplePaint.js';
+import { cloths, dropCloth } from './peoplePaint.js';
 import { RIDERS } from '../shared/riders.js';
 import { isCustom, baseOf } from '../shared/builds.js';
 import { TITAN, WILD } from './mounts.js';
@@ -15,8 +15,8 @@ export const forge = { made, due, cloths, pinned: new Set(), get hands() { retur
 
 function wrap(look, o) {
   const g = new THREE.BufferGeometry(); for (const k in o.at) g.setAttribute(k, new THREE.BufferAttribute(o.at[k], SIZE[k])); g.setIndex(new THREE.BufferAttribute(o.index, 1)); g.setDrawRange(...o.parts[0]);
-  for (const [k, bmp] of o.cloth || []) if (cloths.has(k)) bmp.close(); else cloths.set(k, texture(bmp));
-  const m = { look, g, parts: o.parts, tex: { hide: texture(o.hide), man: texture(o.man) }, cloth: (o.cloth || []).map((c) => c[0]), users: 0, on: false, used: ++clock }; made.set(look, m); return m;
+  for (const [k, bmp] of o.cloth || []) { if (cloths.has(k)) bmp.close(); else cloths.set(k, Object.assign(texture(bmp), { worn: 0 })); cloths.get(k).worn++; } // two riders can share a cloth; a body holds on to its own
+  const m = { look, g, parts: o.parts, tex: { hide: texture(o.hide), man: texture(o.man) }, cloth: (o.cloth || []).map((c) => cloths.get(c[0])), users: 0, on: false, used: ++clock }; made.set(look, m); return m;
 }
 // Here and now. If a made-up rider won't build, their stand-in is the rider they were made from: never an empty saddle.
 const spot = (look) => { let o; try { o = buildRider(look); } catch (e) { if (!isCustom(look)) throw e; console.warn('rider', look, e); o = buildRider(baseOf(look)); } return wrap(look, o); };
@@ -58,7 +58,7 @@ export function claim(look, wear) {
 export function gather(looks, here = true) { const offs = [], ask = () => Promise.all(looks.map((l) => new Promise((r) => { offs.push(claim(l, r)); }))), ready = here ? ask() : elsewhere(ask); return { ready, off: () => offs.forEach((f) => f()) }; }
 function send(m, done) { if (!card || m.on) return done(); uploads.push([m, 'hide'], [m, 'man', () => { m.on = true; done(); }]); if (!pumping) { pumping = true; requestAnimationFrame(pump); } }
 function pump() { const u = uploads.shift(); if (!u) { pumping = false; return; } if (made.get(u[0].look) === u[0]) card.initTexture(u[0].tex[u[1]]); u[2]?.(); requestAnimationFrame(pump); }
-function scrap(m) { m.g.dispose(); for (const t of [m.tex.hide, m.tex.man, ...m.cloth.map((k) => cloths.get(k))]) { t?.dispose(); t?.image?.close?.(); } for (const k of m.cloth) cloths.delete(k); made.delete(m.look); }
+function scrap(m) { m.g.dispose(); for (const t of [m.tex.hide, m.tex.man]) { t?.dispose(); t?.image?.close?.(); } for (const t of m.cloth) dropCloth(t); made.delete(m.look); }
 function trim() {
   const old = [...made.values()].filter((m) => !m.users).sort((a, b) => b.used - a.used); for (const m of old.filter((q) => isCustom(q.look) && !forge.pinned.has(q.look)).slice(SPARE)) scrap(m);
   for (const m of old.filter((q) => q.on && made.has(q.look)).slice(KEEP)) { m.tex.hide.dispose(); m.tex.man.dispose(); m.on = false; }
