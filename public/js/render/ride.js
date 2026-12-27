@@ -4,6 +4,7 @@
 //   - one hand on the reins, the other loose. Into a bend it swings out as a counterweight
 //   - a turn runs through the pair in order: eyes, shoulders, hips, then the horse tips in under them
 // horse.js calls ride() between the gait and the drift; unseat() works out the fall and the vault back on. Looks only: nothing here touches the race.
+import { baseOf } from '../shared/builds.js';
 import * as THREE from 'three';
 const TAU = Math.PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t, sst = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), bump = (a, b, v) => Math.sin(clamp((v - a) / (b - a), 0, 1) * Math.PI);
 
@@ -28,7 +29,7 @@ const SEATS = [{ fold: 1, roll: 1, free: 'thigh' }, { fold: 0.85, roll: 1.3, fre
 const spring = (s, goal, k, c, dt) => { for (let n = Math.max(1, Math.ceil(dt * 90)), h = dt / n; n--;) { s.v += ((goal - s.x) * k - s.v * c) * h; s.x += s.v * h; } return s.x; };
 
 export function createRide({ B, rest, P, set, add, look = 0, kit = 0 }) {
-  const seat = SEATS[kit] || SEATS[0], limbs = riderLimbs(B, rest), reach = createReach(set), spare = look % 2 ? 'L' : 'R', holds = look % 2 ? 'R' : 'L';
+  const seat = SEATS[kit] || SEATS[0], limbs = riderLimbs(B, rest), reach = createReach(set), spare = baseOf(look) % 2 ? 'L' : 'R', holds = baseOf(look) % 2 ? 'R' : 'L';
   const eyes = { x: 0, v: 0 }, body = { x: 0, v: 0 }, horse = { x: 0, v: 0 }, sit = { x: 0, v: 0 }, st = { hip: 0, lean: 0, spareW: 1, dip: 0 };
   const qs = new THREE.Quaternion(), q = new THREE.Quaternion(), qi = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ'), to = new THREE.Vector3(), bend = new THREE.Vector3();
   const rot = (n, out) => { const k = B[n] * 3; return out.setFromEuler(eu.set(P[k], P[k + 1], P[k + 2])); };

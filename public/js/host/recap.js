@@ -1,4 +1,5 @@
 // The end of a Grand Prix: podium, highlight reel, awards, final table. About half a minute, and Skip always works.
+import { riderOf } from '../shared/builds.js';
 import { RIDERS } from '../shared/riders.js';
 import { trackById } from '../shared/tracks.js';
 import { podium, ready, PODIUM_MS } from './podium.js';
@@ -30,7 +31,7 @@ export class Recap {
   }
   async podium() {
     this.part = 'podium'; const { esc, cup } = this, rows = cup.rows, w = rows[0], people = rows.filter((r) => r.kind !== 'bot'), alone = people.length === 1 && people[0] === w; this.setTape(() => {}); await ready([...rows.slice(0, 3), ...cup.reel].map((r) => r.look)); if (!this.live) return;
-    this.show('podium', `<div class="rec poster" style="--c:${RIDERS[w.look].color}"><h2 class="banner">${alone ? 'You win the Grand Prix' : `${esc(short(w.name))} wins the Grand Prix`}</h2>${podium(rows)}<div class="names">${[1, 0, 2].map((k) => rows[k]).filter(Boolean).map((r) => `<p><b>${esc(short(r.name))}</b><span>${r.pts} points</span></p>`).join('')}</div>${this.skipper()}</div>`);
+    this.show('podium', `<div class="rec poster" style="--c:${riderOf(w.look).color}"><h2 class="banner">${alone ? 'You win the Grand Prix' : `${esc(short(w.name))} wins the Grand Prix`}</h2>${podium(rows)}<div class="names">${[1, 0, 2].map((k) => rows[k]).filter(Boolean).map((r) => `<p><b>${esc(short(r.name))}</b><span>${r.pts} points</span></p>`).join('')}</div>${this.skipper()}</div>`);
     await this.rest(PODIUM_MS);
   }
   skipper() { return '<button class="skip" data-go="skip">Skip</button>'; }
@@ -39,16 +40,16 @@ export class Recap {
     this.show('reel', `<div class="rec tape"><div class="cardbox"></div><p class="cap"></p><p class="boomtext" aria-hidden="true"></p>${this.skipper()}</div>`); const box = document.querySelector('.cardbox'), cap = document.querySelector('.cap'), boom = document.querySelector('.boomtext');
     for (let k = 0; k < list.length && !this.gone('reel'); k++) {
       const m = list[k]; if (k && used() + 5 > REEL_MAX) break; const from = performance.now(); this.setTape(() => {}); cap.className = 'cap'; boom.className = 'boomtext';
-      box.innerHTML = `<div class="comic" style="--c:${RIDERS[m.look].color}"><div class="who"><img class="pic" src="${large(m.look)}" alt="" draggable="false"></div><h2>${esc(m.say)}</h2><small>${esc(trackById(m.track).name)}</small></div>`; box.className = 'cardbox on'; await this.rest(140); if (this.gone('reel')) return;
+      box.innerHTML = `<div class="comic" style="--c:${riderOf(m.look).color}"><div class="who"><img class="pic" src="${large(m.look)}" alt="" draggable="false"></div><h2>${esc(m.say)}</h2><small>${esc(trackById(m.track).name)}</small></div>`; box.className = 'cardbox on'; await this.rest(140); if (this.gone('reel')) return;
       try { reel.open(m); } catch (e) { console.warn('clip skipped', e); continue; }
-      await this.rest(Math.max(250, CARD + (k ? 0 : 200) - (performance.now() - from))); if (this.gone('reel')) return; box.className = 'cardbox off'; cap.textContent = m.say; cap.className = 'cap on'; cap.style.setProperty('--c', RIDERS[m.look].color);
+      await this.rest(Math.max(250, CARD + (k ? 0 : 200) - (performance.now() - from))); if (this.gone('reel')) return; box.className = 'cardbox off'; cap.textContent = m.say; cap.className = 'cap on'; cap.style.setProperty('--c', riderOf(m.look).color);
       let end; const over = new Promise((r) => { end = r; }); this.setTape((dt) => { const f = reel.frame(dt); this.hear(f.ghost, f.poses, f.events, m.hero); if (f.burst && m.burst) { boom.textContent = m.burst; boom.className = `boomtext on ${k % 2 ? 'right' : ''}`; } if (f.over) end(); });
       await Promise.race([over, this.rest(9000)]);
     }
   }
   async awards() {
     const list = this.cup.awards || []; this.part = 'awards'; if (!list.length) return; const { esc } = this; this.setTape(() => {});
-    this.show('awards', `<div class="rec wall" data-n="${list.length}"><header><h2 class="banner">Awards</h2>${bootSign(this.cup.rows, 'Most hits', esc)}</header><ul>${list.map((a, i) => `<li style="--c:${RIDERS[a.look].color};--i:${i}" class="${a.bot ? 'bot' : 'you'}"><div class="who">${this.pic(a.look)}</div><div><small>${esc(short(a.name))}</small><b>${esc(a.title)}</b><span>${esc(a.note)}</span></div></li>`).join('')}</ul>${this.skipper()}</div>`);
+    this.show('awards', `<div class="rec wall" data-n="${list.length}"><header><h2 class="banner">Awards</h2>${bootSign(this.cup.rows, 'Most hits', esc)}</header><ul>${list.map((a, i) => `<li style="--c:${riderOf(a.look).color};--i:${i}" class="${a.bot ? 'bot' : 'you'}"><div class="who">${this.pic(a.look)}</div><div><small>${esc(short(a.name))}</small><b>${esc(a.title)}</b><span>${esc(a.note)}</span></div></li>`).join('')}</ul>${this.skipper()}</div>`);
     await this.rest(3200 + list.length * 700);
   }
   table() {

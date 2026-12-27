@@ -1,6 +1,7 @@
 // The weapons. Every one lands on the same frame with the same reach; only the show is different.
 // They are drawn life size and never stretched to meet a far rival: the rider leans further and the slash in the air covers the rest.
 // Models stand on their grip at the origin and run up +Y. +Z is the side that does the hitting.
+import { riderOf, armOf } from '../shared/builds.js';
 import * as THREE from 'three';
 import { merge, box, cyl, ball, tor, cone } from './props.js';
 import { ARMS, RIDERS } from '../shared/riders.js';
@@ -47,7 +48,7 @@ const theta = (m, u) => {
 const thrust = (u) => (u < HIT_AT ? lerp(-0.9, 0, sst(COCKED, HIT_AT, u)) : Math.sin((u - HIT_AT) * 70) * 0.09 * (1 - sst(HIT_AT, HIT_AT + 0.27, u)) - 0.3 * sst(0.45, 0.9, u)); // out like a piston, then it shivers
 const RIB = 14, d0 = new THREE.Vector3(), d1 = new THREE.Vector3(), ex = new THREE.Vector3(), ez = new THREE.Vector3(), mid = new THREE.Vector3(), M = new THREE.Matrix4();
 export function createArm(look) {
-  const kind = ARMS[look].id, m = MOVE[kind], group = new THREE.Group(); group.visible = false; let model = null;
+  const kind = armOf(look).id, m = MOVE[kind], group = new THREE.Group(); group.visible = false; let model = null;
   const to = new THREE.Vector3(1, 0, 0), back = new THREE.Vector3(0, 1, 0); let size = 1, span = 1, over = 0; // aimed afresh until it lands, then left alone while they fly off. over = how far past the weapon's own length they are, 0 to 1: the lean and the slash make it up
   // Never aimed far back: that way lies the camera.
   const point = (hand, x, t) => { mid.set(t?.on ? t.x : x * 2.7, (t?.on ? t.y : 2.15) + m.y, (t?.on ? clamp(t.z - 0.3, -0.8, 3) : 0.2) + (m.z || 0)).sub(hand); const flat = Math.hypot(mid.x, mid.z) || 1, k = Math.max(0.3, flat - m.near) / flat; mid.x *= k; mid.z *= k; const l = mid.length() || 1; to.copy(mid).multiplyScalar(1 / l); back.fromArray(m.from).addScaledVector(to, -back.dot(to)).normalize(); return l; };
@@ -56,7 +57,7 @@ export function createArm(look) {
   const pos = new Float32Array((RIB + 1) * 6), al = new Float32Array((RIB + 1) * 4), g = new THREE.BufferGeometry(), ix = []; for (let i = 0; i < RIB; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
   for (let i = 0; i <= RIB; i++) { al[i * 4] = al[i * 4 + 2] = i / RIB; al[i * 4 + 1] = 1; }
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('al', new THREE.BufferAttribute(al, 2)); g.setIndex(ix);
-  const smear = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { c: { value: new THREE.Color(RIDERS[look].color) }, k: { value: 0 } }, vertexShader: 'attribute vec2 al; varying vec2 a; void main(){ a=al; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }', fragmentShader: `varying vec2 a; uniform vec3 c; uniform float k; float h(float n){ return fract(sin(n*91.7)*4375.5); }
+  const smear = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { c: { value: new THREE.Color(riderOf(look).color) }, k: { value: 0 } }, vertexShader: 'attribute vec2 al; varying vec2 a; void main(){ a=al; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }', fragmentShader: `varying vec2 a; uniform vec3 c; uniform float k; float h(float n){ return fract(sin(n*91.7)*4375.5); }
     void main(){ float b=a.y*11.0, i=floor(b), start=h(i)*0.75, hair=step(start,a.x)*step(abs(fract(b)-0.5),0.2+0.3*a.x)*step(h(i+floor(a.x*17.0)*7.0),0.45+0.6*a.x); if(hair<0.5) discard; gl_FragColor=vec4(h(i*3.0)<0.3?vec3(0.03,0.01,0.03):c,k); }` })); smear.frustumCulled = false; smear.visible = false;
   const holder = new THREE.Group(); group.add(holder); const REST = new THREE.Vector3();
   return {
@@ -73,7 +74,7 @@ export function createArm(look) {
     hide() { group.visible = smear.visible = false; },
     // hand = where it is held, in the same space the group lives in.
     place(u, x, hand, t) {
-      if (!model) { model = BUILD[kind](RIDERS[look].color); if (m.fit) model.geometry.scale(m.fit, m.fit, m.fit); holder.add(model); }
+      if (!model) { model = BUILD[kind](riderOf(look).color); if (m.fit) model.geometry.scale(m.fit, m.fit, m.fit); holder.add(model); }
       if (u < HIT_AT + 0.02) { const far = point(hand, x, t); size = clamp(far / m.len, 0.95, 1.12); span = far; over = clamp((far / size - m.len) / 1.6, 0, 1); holder.position.y = clamp(far / size - m.len, -0.3, 0); } // too near and they choke up on the handle
       group.visible = true; const big = size * sst(-0.05, 0.05, u) * (1 - sst(0.84, 1, u)); group.scale.setScalar(Math.max(0.001, big)); group.position.copy(hand);
       const a = theta(m, u); dir(a, d0); if (m.path === 'swing') ez.copy(dir(a - 0.02, d1)).sub(d0); else ez.set(0, 1, 0); if (m.path === 'poke') group.position.addScaledVector(d0, thrust(u) * size);

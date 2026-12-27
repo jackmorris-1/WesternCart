@@ -1,4 +1,5 @@
 // Builds the body of one mount and its rider: skeleton, sculpted skin, tack, clothes and paintings. No page needed, so it can run in a worker. Animated in horse.js.
+import { riderOf, rowOf, baseOf } from '../shared/builds.js';
 import * as THREE from '/vendor/three/build/three.module.js';
 import { RIDERS } from '../shared/riders.js';
 import { MOUNTS, BEASTS } from './mounts.js';
@@ -30,7 +31,7 @@ const C = (h) => new THREE.Color(h), mul = (c, k) => c.clone().multiplyScalar(k)
 const EXTRA = [{ blaze: 1, socks: [1, 0, 1, 1], long: 1 }, { blaze: 1, socks: [0, 0, 0, 0] }, { blaze: 0, socks: [0, 0, 1, 0], long: 1 }, { blaze: 0, socks: [0, 0, 0, 0], dapple: 1 }, { blaze: 1, socks: [1, 1, 1, 1], long: 1 }, { blaze: 0, socks: [0, 0, 0, 0] }, { blaze: 1, socks: [0, 1, 1, 0], long: 1 }, { blaze: 0, socks: [0, 0, 1, 1], paint: 1 }];
 // Everything heavy about one rider: the mesh and its two paintings, as plain arrays and canvases. Takes over half a second, so it runs in a worker (riderForge.js).
 export function buildRider(look) {
-  const wild = BEASTS[look], R = wild || RIDERS[look], X = EXTRA[look] || { socks: [0, 0, 0, 0] }, SP = MOUNTS[R.mount], isHorse = R.mount === 'horse', b = new Builder(); setVolumes(SP.sculpt ? SP.sculpt(VOL) : VOL);
+  const wild = BEASTS[look], R = wild || riderOf(look), X = rowOf(look, 'extra', EXTRA) || { socks: [0, 0, 0, 0] }, SP = MOUNTS[R.mount], isHorse = R.mount === 'horse', b = new Builder(); setVolumes(SP.sculpt ? SP.sculpt(VOL) : VOL);
   const coat = C(R.coat), mane = C(R.mane), dark = mix(coat, C('#0e0807'), 0.62), white = C('#f3ece0'), hoofC = C('#4a3a30'), leather = C('#8a4a26'), leatherD = C('#5a321c'), col = C(R.color), gold = C('#f0b93a');
   const light = coat.r + coat.g + coat.b > 1.4, points = light ? mix(coat, mane, 0.5) : dark;
   // coat: soft painted shading, darker points on bays, dapples and paint patches where the coat calls for them
@@ -53,7 +54,7 @@ export function buildRider(look) {
     b.loft([{ p: [0.05 * x, 1.79, 1.72], r: [0.014, 0.016] }, { p: [0.058 * x, 1.765, 1.735], r: [0.016, 0.018] }], { segs: 5, c: C('#160d0a'), w: H });
   }
   // Mane: many fine locks falling off the crest, plus a forelock
-  b.rough = 0.8; b.tile = 'hair'; let sd = 7 + look; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  b.rough = 0.8; b.tile = 'hair'; let sd = 7 + baseOf(look); const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
   const crest = (t) => [0, lerp(1.63, 2.25, t), lerp(0.46, 1.08, t) - Math.sin(t * Math.PI) * 0.03];
   if (isHorse) for (let i = 0; i < 34; i++) { const t = (i + 0.4) / 34, a = crest(t), x = i % 3 === 0 ? -1 : 1, len = lerp(0.36, 0.25, t) * (0.8 + rnd() * 0.45), mb = t < 0.45 ? 'mane1' : 'mane2', nb = t < 0.12 ? 'chest' : t < 0.52 ? 'neck1' : 'neck2', c1 = mul(mane, 0.75 + rnd() * 0.6), o = rnd() * 0.05;
     b.loft([{ p: [-0.01 * x, a[1] - 0.05, a[2] + 0.05], r: [0.022, 0.05], w: [[nb, 1]] }, { p: [0.03 * x, a[1] + 0.012, a[2] + 0.0], r: [0.026, 0.05], w: [[nb, 0.9], [mb, 0.1]] }, { p: [(0.085 + o) * x, a[1] - len * 0.3, a[2] - 0.06], r: [0.02, 0.045], w: [[nb, 0.55], [mb, 0.45]] }, { p: [(0.115 + o) * x, a[1] - len * 0.72, a[2] - 0.12], r: [0.014, 0.032], w: [[nb, 0.12], [mb, 0.88]] }, { p: [(0.12 + o) * x, a[1] - len * 1.08, a[2] - 0.17], r: [0.002, 0.003], w: [[mb, 1]] }], { segs: 6, c: c1 }); }

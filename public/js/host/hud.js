@@ -1,5 +1,6 @@
 // Race HUD. One block per split-screen view. Text and classes are only written when the value changes,
 // and everything that moves each frame moves by transform.
+import { riderOf, armOf } from '../shared/builds.js';
 import { STUNTS } from '../shared/stunts.js';
 import { icon, ICONS } from '../shared/icons.js';
 import { ITEMS, BACKWARD } from '../shared/items.js';
@@ -14,7 +15,7 @@ export const suffix = (n) => (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && 
 export const clock = (t) => { t = Math.max(0, t); const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s < 10 ? '0' : ''}${(Math.floor(s * 10) / 10).toFixed(1)}`; };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-export const tint = (look) => `--c:${RIDERS[look]?.color || '#ece0c6'};--on:${textOn(look)}`; // a rider's colour, and what to write in on top of it
+export const tint = (look) => `--c:${riderOf(look)?.color || '#ece0c6'};--on:${textOn(look)}`; // a rider's colour, and what to write in on top of it
 
 // Track outline in a 0..1 box, start line at the bottom of the main straight like you'd see it from the air.
 const maps = new Map();
@@ -47,7 +48,7 @@ const short = (n) => String(n || '').split(' ')[0];
 class Map2 {
   constructor(host, track, riders, you) {
     this.m = trackMap(track); this.el = el(`<div class="map" style="aspect-ratio:${this.m.w}/${this.m.h}">${this.m.svg}</div>`);
-    this.dots = riders.map((r, i) => { const d = el(`<i class="dot${i === you ? ' you' : ''}" style="--c:${RIDERS[r.look]?.color}"></i>`); return d; });
+    this.dots = riders.map((r, i) => { const d = el(`<i class="dot${i === you ? ' you' : ''}" style="--c:${riderOf(r.look)?.color}"></i>`); return d; });
     this.dots.forEach((d, i) => { if (i !== you) this.el.append(d); }); if (this.dots[you]) this.el.append(this.dots[you]);
     host.append(this.el); this.size();
   }
@@ -121,11 +122,11 @@ ${['left', 'mid', 'right'].map((k) => `<div class="v-warn ${k}"><i></i><b></b><s
       case 'apex': return this.say('Tight line!');
       case 'trick': return this.say(STUNTS[e.k]?.name || 'Trick!');
       case 'barrel': return this.say('Barrel!', 'bad');
-      case 'jabhit': return this.say(`${ARMS[this.hud.riders[this.i]?.look]?.did || 'Hit'} ${name(e.j)}!`);
+      case 'jabhit': return this.say(`${armOf(this.hud.riders[this.i]?.look)?.did || 'Hit'} ${name(e.j)}!`);
       case 'plunge': return this.say('Mind the gap!', 'bad');
       case 'mount': return this.say('Back in the saddle!');
       case 'clear': return;
-      case 'stumble': if (e.k === 'kick' && e.by >= 0) return this.say(`${ARMS[this.hud.riders[e.by]?.look]?.did || 'Hit'} by ${name(e.by)}!`, 'bad'); return this.say({ snake: 'Snake bite!', shoe: 'Clanged!', tumble: 'Tumbleweed!', overcook: 'Held it too long!', shot: 'Shot up!', blast: 'Blasted!', kick: 'Booted!', lasso: 'Roped back!', lava: 'Hot hooves!', slam: 'Slammed!' }[e.k] || (e.k !== 'log' && HIT[e.k]) || 'Tripped! Hit logs at a gallop', 'bad');
+      case 'stumble': if (e.k === 'kick' && e.by >= 0) return this.say(`${armOf(this.hud.riders[e.by]?.look)?.did || 'Hit'} by ${name(e.by)}!`, 'bad'); return this.say({ snake: 'Snake bite!', shoe: 'Clanged!', tumble: 'Tumbleweed!', overcook: 'Held it too long!', shot: 'Shot up!', blast: 'Blasted!', kick: 'Booted!', lasso: 'Roped back!', lava: 'Hot hooves!', slam: 'Slammed!' }[e.k] || (e.k !== 'log' && HIT[e.k]) || 'Tripped! Hit logs at a gallop', 'bad');
       case 'twin': return this.say('Your twin took that one!');
       case 'netted': return this.say('Netted!', 'bad');
       case 'splash': if (e.k === 'pool') return this.say('Broken crust!', 'bad'); return;
@@ -146,7 +147,7 @@ ${['left', 'mid', 'right'].map((k) => `<div class="v-warn ${k}"><i></i><b></b><s
     const c = g.c, put = (k, v) => c[k] !== v && ((c[k] = v), true); if (g.until > now + 1) g.until = 0;
     if (!t) { if (now > g.until && put('on', false)) { g.node.classList.remove('on', 'hot'); c.hot = c.what = undefined; } return; } g.until = now + 0.22;
     const rider = t.kind === 'rider', who = rider ? this.hud.riders[t.id] : null, id = rider ? t.id : t.look || t.id;
-    if (put('what', t.kind + id)) { g.pic.innerHTML = rider ? mug(who?.look) : t.kind === 'item' ? icon(t.id) : hazIcon(t.id); g.node.style.setProperty('--tc', rider ? RIDERS[who?.look]?.color || '#ece0c6' : 'var(--red)'); g.node.style.setProperty('--on', rider ? textOn(who?.look) : 'var(--white)'); g.node.classList.toggle('thing', !rider); c.txt = undefined; }
+    if (put('what', t.kind + id)) { g.pic.innerHTML = rider ? mug(who?.look) : t.kind === 'item' ? icon(t.id) : hazIcon(t.id); g.node.style.setProperty('--tc', rider ? riderOf(who?.look)?.color || '#ece0c6' : 'var(--red)'); g.node.style.setProperty('--on', rider ? textOn(who?.look) : 'var(--white)'); g.node.classList.toggle('thing', !rider); c.txt = undefined; }
     const k = this.opt.keys?.jab, key = k ? ` ${t.side < 0 ? k[0] : t.side > 0 ? k[1] : k.join(' or ')}` : '', bang = t.id === 'bolt' || t.id === 'dynamite' || t.id === 'keg';
     const txt = t.hot ? `${rider ? 'Hit back!' : 'Swat it!'}${key}` : bang && t.eta < (t.id === 'bolt' ? 0.45 : 0.9) ? 'Get clear!' : rider ? short(who?.name) : CALLED[id] || CALLED[t.id] || 'Look out!'; if (put('txt', txt)) g.name.textContent = txt;
     const m = Math.round(t.gap), far = t.hot || m < 3 ? '' : `${m > 20 ? Math.round(m / 5) * 5 : m} m`; if (put('far', far)) g.far.textContent = far;

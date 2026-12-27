@@ -1,8 +1,9 @@
 // Cloaks, tails, shawls and serapes: real cloth. A small net of points does the physics (air pushing on the face of the cloth, weight, collisions);
 // a finer sheet is laid smoothly through it, with pleats that travel when it snaps. Two layers per rider, each moving on its own.
+import { rowOf } from '../shared/builds.js';
 import * as THREE from 'three';
 import { hit, setVolumes } from './sculpt.js';
-import { coatVolumes, CAST } from './people.js';
+import { coatVolumes, castOf } from './people.js';
 import { clothTexture } from './peoplePaint.js';
 import { palette } from './motifs.js';
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t;
@@ -22,12 +23,12 @@ const [UI, UW] = W(NU, FU), [VI, VW] = W(NV, FV), mid = new Float32Array(RV * NU
 
 class Sheet {
   constructor(look, name) {
-    const o = (this.o = G[name]), n = NU * NV, N = RU * RV; this.p = new Float32Array(n * 3); this.q = new Float32Array(n * 3); this.t = Math.random() * 9; this.fresh = true; this.low = o.at < 1.9; const K = CAST[look];
+    const o = (this.o = G[name]), n = NU * NV, N = RU * RV; this.p = new Float32Array(n * 3); this.q = new Float32Array(n * 3); this.t = Math.random() * 9; this.fresh = true; this.low = o.at < 1.9; const K = castOf(look);
     setVolumes(coatVolumes(K)); this.pins = Array.from({ length: NU }, (_, k) => { const a = ((k / (NU - 1)) * 2 - 1) * o.arc, p = hit([0, o.at, -0.06], [Math.sin(a), 0, -Math.cos(a)]), s = o.kind ? 0.965 : 1.03; return [p[0] * s, o.at - (this.low ? 0 : Math.abs(a) * 0.03), -0.06 + (p[2] + 0.06) * s]; }); this.pin = new Float32Array(NU * 3); // where it is sewn on, in the rest pose
     this.top = new Float32Array(NU - 1); let wide = 0; for (let k = 0; k < NU - 1; k++) { const a = this.pins[k], b = this.pins[k + 1]; wide += this.top[k] = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); } this.step1 = o.len / (NV - 1); this.across = wide / (NU - 1);
     const g = (this.g = new THREE.BufferGeometry()), uv = new Float32Array(N * 2), pl = new Float32Array(N), ix = []; for (let j = 0; j < RV; j++) for (let i = 0; i < RU; i++) { const k = i + j * RU; uv[k * 2] = 1 - i / (RU - 1); uv[k * 2 + 1] = 1 - j / (RV - 1); pl[k] = (i / (RU - 1)) * o.pleats; if (i < RU - 1 && j < RV - 1 && !(o.split && j > 5 && i === (RU - 1) / 2)) ix.push(k, k + 1, k + RU, k + 1, k + RU + 1, k + RU); }
     const A = (nm, a, s) => { const b = new THREE.BufferAttribute(a, s); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(nm, b); return b; }; this.pos = A('position', new Float32Array(N * 3), 3); this.nor = A('normal', new Float32Array(N * 3), 3); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('pleat', new THREE.BufferAttribute(pl, 1)); g.setIndex(ix);
-    const q = palette(look), mat = (this.mat = new THREE.MeshStandardMaterial({ map: clothTexture(look, o.kind || 'main', o.hem), roughness: 0.95, side: THREE.DoubleSide, transparent: true, forceSinglePass: true })), lin = new THREE.Color(o.kind ? q.d : LINING[look]), rim = new THREE.Color(q.p);
+    const q = palette(look), mat = (this.mat = new THREE.MeshStandardMaterial({ map: clothTexture(look, o.kind || 'main', o.hem), roughness: 0.95, side: THREE.DoubleSide, transparent: true, forceSinglePass: true })), lin = new THREE.Color(o.kind ? q.d : rowOf(look, 'lining', LINING)), rim = new THREE.Color(q.p);
     mat.onBeforeCompile = (sh) => { sh.uniforms.lin = { value: lin }; sh.uniforms.rim = { value: rim };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float pleat; varying float vPl; varying vec2 vC;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPl = pleat; vC = uv;');
       sh.fragmentShader = `#undef OPAQUE\n${sh.fragmentShader}`.replace('#include <common>', '#include <common>\nvarying float vPl; varying vec2 vC; uniform vec3 lin, rim;').replace('#include <map_fragment>', `vec4 art = texture2D(map, vC); if (art.a < 0.5) discard; diffuseColor.rgb = art.rgb;
@@ -67,7 +68,7 @@ class Sheet {
 function norm(P, N) { for (let j = 0; j < RV; j++) for (let i = 0; i < RU; i++) { const k = (j * RU + i) * 3, a = (j * RU + (i ? i - 1 : 0)) * 3, b = (j * RU + (i < RU - 1 ? i + 1 : i)) * 3, c = ((j ? j - 1 : 0) * RU + i) * 3, d = ((j < RV - 1 ? j + 1 : j) * RU + i) * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[d] - P[c], vy = P[d + 1] - P[c + 1], vz = P[d + 2] - P[c + 2]; const x = uz * vy - uy * vz, y = ux * vz - uz * vx, z = uy * vx - ux * vy, L = Math.sqrt(x * x + y * y + z * z) || 1; N[k] = -x / L; N[k + 1] = -y / L; N[k + 2] = -z / L; } }
 
 export class Cloak {
-  constructor(look) { this.sheets = WORN[look].map((n) => new Sheet(look, n)); this.group = new THREE.Group(); for (const s of this.sheets) this.group.add(s.mesh); this.body = new Float32Array(21); this.bulk = CAST[look].bulk; }
+  constructor(look) { this.sheets = rowOf(look, 'worn', WORN).map((n) => new Sheet(look, n)); this.group = new THREE.Group(); for (const s of this.sheets) this.group.add(s.mesh); this.body = new Float32Array(21); this.bulk = castOf(look).bulk; }
   set fresh(v) { for (const s of this.sheets) s.fresh = v; }
   look(opacity, depth) { for (const s of this.sheets) { s.mat.opacity = opacity; s.mat.depthWrite = depth; s.mat.transparent = opacity < 0.999; } }
   dispose() { for (const s of this.sheets) { s.g.dispose(); s.mat.dispose(); } }

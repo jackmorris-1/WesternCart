@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>Made-up riders</title><script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js"}}</script><body style="background:#b88;margin:0;font:16px sans-serif">
+<script type="module">
+// Any looks side by side: ?looks=3,cb-0a2,c1--21 &turn=-0.72 &size=400. Or one part, every option on one base rider: ?part=hat&base=1. window.done when drawn, window.errors lists the ones that failed.
+import { Preview } from '/js/render/preview.js'; import { PARTS, encode, cleanLook, riderOf } from '/js/shared/builds.js';
+const q = new URLSearchParams(location.search), size = +(q.get('size') || 400), turn = +(q.get('turn') || -0.72), part = PARTS.find((x) => x.id === q.get('part')), base = +(q.get('base') || 0), p = Preview.get(); window.errors = [];
+const list = part ? part.options.map((o, n) => [encode({ base, picks: { [part.id]: n } }), `${part.name}: ${o.name}`]) : (q.get('looks') || '0').split(',').map((v) => { const l = cleanLook(/^\d+$/.test(v) ? +v : v); return [l ?? 0, `${v} ${riderOf(l ?? 0).name}`]; });
+for (const [look, name] of list) { const f = document.createElement('figure'); f.style.cssText = 'display:inline-block;margin:4px'; const cap = document.createElement('figcaption'); cap.textContent = name;
+  try { const t = performance.now(); p.show(look); p.blob.visible = false; for (let k = 0; k < 50; k++) p.z.animate({ speed: 0, place: 1 }, 1 / 60); p.z.group.rotation.y = turn; p.z.group.updateMatrixWorld(true); p.draw(size, size, 1); const im = new Image(); im.src = p.canvas.toDataURL('image/webp', 0.86); f.append(im); cap.textContent += ` (${Math.round(performance.now() - t)} ms)`; } catch (e) { errors.push(`${look}: ${e.stack}`); cap.textContent += ' FAILED'; }
+  f.append(cap); document.body.append(f); await new Promise((r) => setTimeout(r)); }
+window.done = true;
+</script>

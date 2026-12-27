@@ -2,6 +2,7 @@
 // horse.js calls pose() while it is still collecting angles, and plant() once the body is placed. plant() puts each hoof on the real ground under the
 // banked body and bends the leg to reach it, so nothing floats or sinks however far over the animal is. Looks only: nothing here touches the race.
 //   d = +1 drifting right. `out` = towards the outside of the bend, `in` = towards the inside.
+import { baseOf } from '../shared/builds.js';
 import * as THREE from 'three';
 import { createReach, riderLimbs, SIZE } from './ride.js';
 const TAU = Math.PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t, sst = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), bump = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return Math.sin(t * Math.PI); };
@@ -31,7 +32,7 @@ const STYLE = ['hat', 'bronc', 'wings', 'hat', 'bronc', 'drag', 'hat', 'wings'];
 const AT = [0, 0.5, 0.25, 0.8]; // where each hoof is in its step: diagonal pairs, never quite together
 
 export function createSlide({ bones, B, rest, P, set, add, LEGS, mount = 'horse', move, look = 0, kit = 0 }) {
-  const K = mount === 'horse' ? HORSES[look % 4] : SLIDE[mount] || BASE, style = STYLE[kit] || 'bronc', MV = move || {};
+  const K = mount === 'horse' ? HORSES[baseOf(look) % 4] : SLIDE[mount] || BASE, style = STYLE[kit] || 'bronc', MV = move || {};
   const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), qp = new THREE.Quaternion(), qf = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ'), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), v = new THREE.Vector3(), pole = new THREE.Vector3(), M = new THREE.Matrix4(), Mt = new THREE.Matrix4(), MF = new THREE.Matrix4(), MH = new THREE.Matrix4(), Mi = new THREE.Matrix4();
   const legs = LEGS.map((L) => ({ L, r: new THREE.Vector3(...rest[L[0]]), v1: [rest[L[1]][1], rest[L[1]][2]], v2: [rest[L[2]][1], rest[L[2]][2]], v3: L[3] === undefined ? null : [rest[L[3]][1], rest[L[3]][2]], at: 0, down: true, x: 0, z: 0, y: 0, tip: 0 }));
   const limbs = riderLimbs(B, rest), reach = createReach(set);

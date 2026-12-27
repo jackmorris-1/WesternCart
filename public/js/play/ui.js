@@ -1,4 +1,5 @@
 // The phone (or second laptop): join, lobby, race controller, results.
+import { riderOf, armOf, cleanLook } from '../shared/builds.js';
 import { layout as screenCells, squareName } from '../shared/squares.js';
 import { Client } from './client.js';
 import { Tilt, pictureRotation, screenAngle, tiltPossible } from './tilt.js';
@@ -6,7 +7,7 @@ import { icon, ICONS } from '../shared/icons.js';
 import { RIDERS, ARMS } from '../shared/riders.js';
 import { ITEMS, ITEM, BACKWARD } from '../shared/items.js';
 import { TRACKS, trackById } from '../shared/tracks.js';
-import { showRider, warmRiders, textOn } from '../shared/portraits.js';
+import { showRider, warmRiders, textOn, small } from '../shared/portraits.js';
 
 const Q = new URLSearchParams(location.search), HASH = new URLSearchParams(location.hash.slice(1));
 const seat = Q.get('seat') || '', KEY = 'ddd' + seat;
@@ -16,9 +17,10 @@ const iOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform ==
 const handheld = Q.has('phone') || iOS || /Android/.test(navigator.userAgent) || (matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0);
 const local = /^(localhost|127\.|\[::1\])/.test(location.hostname);
 
+const startLook = (v) => cleanLook(/^\d+$/.test(v) ? +v % RIDERS.length : v) ?? Math.floor(Math.random() * RIDERS.length); // a number, or the code of a rider somebody made
 const me = {
   code: (/^\/([A-Za-z]{4})$/.exec(location.pathname)?.[1] || Q.get('code') || '').toUpperCase().replace('JOIN', ''),
-  name: Q.get('name') || HASH.get('n') || get('name', ''), look: +(Q.get('look') ?? HASH.get('l') ?? get('look', Math.floor(Math.random() * RIDERS.length))) % RIDERS.length,
+  name: Q.get('name') || HASH.get('n') || get('name', ''), look: startLook(Q.get('look') ?? HASH.get('l') ?? get('look', null)),
   mode: handheld ? HASH.has('t') ? 'tilt' : get('steer', 'thumb') : 'keys', range: get('range', 23), assist: get('help', false), view: get('view', !handheld), sound: get('sound', !handheld), flip: false,
 };
 if (Q.has('phone')) { me.mode = Q.get('phone') || 'tilt'; me.view = Q.get('view') === '1'; }
@@ -33,9 +35,9 @@ function h(tag, attrs = {}, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) e.append(c); return e;
 }
 const art = (id) => h('i', { svg: icon(id), 'aria-hidden': 'true' });
-const face = (look) => h('i', { class: 'mug', style: `background-image:url(/assets/riders/${look}.webp)`, 'aria-hidden': 'true' }); // head and shoulders, for lists and small buttons
-const tint = (look) => `--rc:${RIDERS[look]?.color || '#ece0c6'};--on:${textOn(look)}`; // a rider's colour, and what to write in on top of it
-const paint = (look) => { const s = document.documentElement.style; s.setProperty('--c', RIDERS[look].color); s.setProperty('--on', textOn(look)); };
+const face = (look) => h('i', { class: 'mug', style: `background-image:url(${small(look)})`, 'aria-hidden': 'true' }); // head and shoulders, for lists and small buttons
+const tint = (look) => `--rc:${riderOf(look)?.color || '#ece0c6'};--on:${textOn(look)}`; // a rider's colour, and what to write in on top of it
+const paint = (look) => { const s = document.documentElement.style; s.setProperty('--c', riderOf(look).color); s.setProperty('--on', textOn(look)); };
 const suffix = (n) => (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
 const placeEl = (n) => h('div', { class: 'place', 'aria-label': `${n}${suffix(n)}` }, String(n), h('sup', {}, suffix(n)));
 const trackName = (t) => (typeof t === 'string' ? trackById(t) : t || TRACKS[0]);
@@ -71,7 +73,7 @@ function riderPicker(taken, pick) {
 
 function riderScreen() {
   paint(me.look); let input, title; const hero = h('div', { class: 'hero' });
-  const show = () => { showRider(hero, me.look); title.textContent = RIDERS[me.look].name; input.placeholder = RIDERS[me.look].name.split(' ')[0]; };
+  const show = () => { showRider(hero, me.look); title.textContent = riderOf(me.look).name; input.placeholder = riderOf(me.look).name.split(' ')[0]; };
   const page = h('form', { class: 'page two pickpage', onsubmit: (e) => { e.preventDefault(); me.name = input.value.trim(); put('name', me.name); input.blur(); toSteering(); } }, logo(),
     h('div', { class: 'col' }, hero, title = h('h1', { style: 'text-align:center' })),
     h('div', { class: 'col' }, riderPicker(new Set(), show),
@@ -107,7 +109,7 @@ function fullscreen() { if (iOS || !handheld || window.top !== window) return; d
 // ---------- Connection ----------
 function join() {
   if (client) client.close?.(); lobby = race = null; put('name', me.name); put('look', me.look);
-  client = new Client({ code: me.code, name: me.name || RIDERS[me.look].name.split(' ')[0], look: me.look, view: me.view, seat }); window.client = client;
+  client = new Client({ code: me.code, name: me.name || riderOf(me.look).name.split(' ')[0], look: me.look, view: me.view, seat }); window.client = client;
   client.input.assist = me.assist; wake(); waiting('Finding the room');
   client.on('status', status); client.on('lobby', onLobby); client.on('race', onRace); client.on('hud', onHud); client.on('fx', onFx); client.on('results', onResults);
 }
@@ -128,7 +130,7 @@ function status(s) {
 
 // ---------- Lobby ----------
 function onLobby(m) {
-  lobby = m; if (m.you) { if (Number.isInteger(m.you.look)) me.look = m.you.look; paint(me.look); }
+  lobby = m; if (m.you) { if (cleanLook(m.you.look) !== null) me.look = m.you.look; paint(me.look); }
   if (m.phase === 'race' && race) return; if (m.phase === 'results' && (screen_ === 'results' || race)) { if (screen_ === 'results') drawAgain(); return; }
   if (m.phase === 'race' || m.phase === 'results') return waiting(m.phase === 'race' ? 'They’re mid-race. You’re in the next one.' : 'Counting up the results');
   race = null; lobbyScreen();
@@ -158,7 +160,7 @@ function squarePicker() {
 let picking = false;
 function lobbyScreen() {
   const you = lobby.you || {}, taken = new Set(lobby.players.filter((p) => p.pid !== you.pid).map((p) => p.look)), others = lobby.players.filter((p) => p.pid !== you.pid), waitingOn = others.filter((p) => !p.ready).length;
-  const page = picking ? (() => { const hero = h('div', { class: 'hero' }), name = h('h1', { style: 'text-align:center' }), show = () => { name.textContent = RIDERS[me.look].name; showRider(hero, me.look); }; show(); return h('div', { class: 'page two pickpage' }, h('div', { class: 'col' }, hero, name), h('div', { class: 'col' }, riderPicker(taken, (v) => { show(); client.send({ k: 'look', v }); }), h('button', { class: 'go', onclick: () => { picking = false; lobbyScreen(); } }, 'Ride this one'))); })()
+  const page = picking ? (() => { const hero = h('div', { class: 'hero' }), name = h('h1', { style: 'text-align:center' }), show = () => { name.textContent = riderOf(me.look).name; showRider(hero, me.look); }; show(); return h('div', { class: 'page two pickpage' }, h('div', { class: 'col' }, hero, name), h('div', { class: 'col' }, riderPicker(taken, (v) => { show(); client.send({ k: 'look', v }); }), h('button', { class: 'go', onclick: () => { picking = false; lobbyScreen(); } }, 'Ride this one'))); })()
     : h('div', { class: `page two lobbypage${lobby.players.length > 2 ? ' crowd' : ''}` }, h('div', { class: 'col' }, h('h1', {}, `You’re in, ${you.name || me.name}`), trackPicker(), me.mode === 'tilt' ? h('div', { class: 'col', style: 'gap:6px' }, h('p', {}, 'Turn your phone sideways and tip it to try the steering.'), h('div', { class: 'try' }, h('u', {}))) : h('p', { class: me.tiltWhy ? 'note' : null }, me.tiltWhy || (me.mode === 'keys' ? 'Hold W to gallop. A and D steer. Hold Space in bends to drift, tap it to kick your horse or do tricks in the air. Q and R hit rivals. E throws your item ahead, F throws it behind.' : 'Turn your phone sideways. Left thumb: hold to gallop, slide to steer. Right thumb: tap to kick, hold to drift, swipe sideways to hit a rival, up to throw your item ahead, down to throw it behind.')),
       h('div', { class: 'opts', style: 'width:auto' }, h('button', { class: 'alt', onclick: () => { picking = true; lobbyScreen(); } }, 'Change rider'), h('button', { class: 'alt', onclick: () => controls(app) }, 'Controls'))),
       h('div', { class: 'col fill' }, squarePicker(), posse(lobby.players, (p) => (p.ready ? 'Ready' : 'Not ready')), h('div', { class: 'grow' }),
@@ -284,7 +286,7 @@ function learn(k) { if (!learned[k]) { learned[k] = 1; put('learned', learned); 
 const HAZ = { ball: 'Wrecking ball', boulder: 'Boulder', bull: 'Bull', cart: 'Mine cart', cow: 'Cow', log: 'Log', snowball: 'Snowball', strike: 'Lightning', train: 'Train', tree: 'Tree', vent: 'Steam', worm: 'Sandworm' }, buzzed = new Map();
 const arrow = (way) => h('i', { class: 'way', svg: `<svg viewBox="0 0 40 40"><path d="${way < 0 ? 'M22 3 4 20 22 37V26H37V14H22Z' : 'M18 3 36 20 18 37V26H3V14H18Z'}" fill="#fff" stroke="#1a0e0a" stroke-width="4" stroke-linejoin="round"/></svg>` });
 function threat(kind, id) {
-  if (kind === 'rider') { const r = race?.riders?.[id]; return r && { name: r.name, color: RIDERS[r.look]?.color, on: textOn(r.look), pic: RIDERS[r.look] ? face(r.look) : null }; }
+  if (kind === 'rider') { const r = race?.riders?.[id]; return r && { name: r.name, color: riderOf(r.look)?.color, on: textOn(r.look), pic: riderOf(r.look) ? face(r.look) : null }; }
   const it = kind === 'item' ? ITEMS[ITEM[id]] : null, pic = [id, `${id}s`].find((k) => ICONS.includes(k)); return { name: it?.name || HAZ[id] || 'Look out', color: '#ffe32e', pic: pic ? art(pic) : h('b', { class: 'bang' }, '!') };
 }
 function drawWarn() {
@@ -308,10 +310,10 @@ function drawHud(was = {}) {
   const face = it || (hud.rolling ? ITEMS[1 + (rollI = (rollI + 3) % (ITEMS.length - 1))] : null); $('.held i').innerHTML = icon(face?.id || 'crate'); $('.held b').textContent = hud.rolling ? 'Wait for it' : it ? it.name : 'No item'; $('.held small').textContent = hud.rolling ? '' : it ? canBack() ? me.mode === 'keys' ? 'E ahead, F behind' : '' : me.mode === 'keys' ? 'Press E' : '' : 'Ride through a crate';
   if (it && it !== ITEMS[was.item || 0]) { item.classList.remove('got'); void item.offsetWidth; item.classList.add('got'); buzz([12, 40, 24]); }
 }
-const did = (i) => ARMS[race?.riders?.[i]?.look]?.did || 'Hit';
+const did = (i) => armOf(race?.riders?.[i]?.look)?.did || 'Hit';
 const HITS = { snake: 'Snakebit!', tumble: 'Tumbled!', shoe: 'Horseshoed!', boom: 'Kaboom!', devil: 'Twisted!', ram: 'Flattened!', train: 'Train!', cow: 'Moo!', cart: 'Mine cart!', goat: 'The goat!', bull: 'Bull!', ball: 'Wrecked!', wall: 'Splat!', kick: 'Knocked off!', slam: 'Slammed!', tree: 'Timber!', rocket: 'Rocketed!', keg: 'Kaboom!', snowball: 'Snowballed!', boulder: 'Bowled over!', flood: 'Washed out!', axe: 'Chopped!', chariot: 'Run over!', moai: 'Head butted!', chomp: 'Chomped!', ballbug: 'Bug bowled!', rock: 'Rocked!', stalactite: 'Skewered!', bolt: 'Zapped!', worm: 'Wormed!' };
 function onFx(e) {
-  if (snd && race?.riders) snd.looks = race.riders.map((r) => ARMS[r.look]?.id);
+  if (snd && race?.riders) snd.looks = race.riders.map((r) => armOf(r.look)?.id);
   if (!deck || deck.finish) return; if (e.i === race?.you) { if (e.type === 'boost' && e.k === 'slide') learn('slide'); if (e.type === 'use') { learn('item'); if (deck.taught) learn('back'); } if (e.type === 'boost' && e.k === 'trick') learn('trick'); } if (deck.sound && !deck.stage) snd?.event(e, 1);
   if (e.type === 'hit') { shout(HITS[e.k] || 'Oof!', null, 0.8); deck.el.classList.remove('hit'); void deck.el.offsetWidth; deck.el.classList.add('hit'); buzz([80, 40, 120]); }
   else if (e.type === 'parry') { if (e.i === race?.you) { learn('parry'); shout('Parried!', null, 0.8); buzz([25, 15, 120]); } }
@@ -338,7 +340,7 @@ function drawMapBase(d) {
 }
 function drawMap(d, poses) {
   if (!d.mapBase) return drawMapBase(d); const g = (d.mg ||= d.el.querySelector('.map').getContext('2d')); g.clearRect(0, 0, 200, 200); g.drawImage(d.mapBase, 0, 0);
-  const dot = (i) => { const [x, y] = d.map(poses[i].x, poses[i].z), you = i === race.you; g.beginPath(); g.arc(x, y, you ? 11 : 7, 0, 7); g.fillStyle = RIDERS[race.riders[i].look]?.color || '#fff'; g.fill(); g.lineWidth = you ? 5 : 3; g.strokeStyle = '#1a0e0a'; g.stroke(); };
+  const dot = (i) => { const [x, y] = d.map(poses[i].x, poses[i].z), you = i === race.you; g.beginPath(); g.arc(x, y, you ? 11 : 7, 0, 7); g.fillStyle = riderOf(race.riders[i].look)?.color || '#fff'; g.fill(); g.lineWidth = you ? 5 : 3; g.strokeStyle = '#1a0e0a'; g.stroke(); };
   poses.forEach((_, i) => { if (i !== race.you) dot(i); }); dot(race.you);
 }
 

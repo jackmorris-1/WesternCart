@@ -1,4 +1,5 @@
 // Runs on the big screen: owns the room, the players, and the authoritative race.
+import { riderOf, cleanLook, isCustom, baseOf } from '../shared/builds.js';
 import { World, DT } from '../shared/world.js'; import { TRACKS, trackById } from '../shared/tracks.js'; import { RIDERS } from '../shared/riders.js'; import { Poses } from '../shared/poses.js';
 import { P_INPUT, decodeInput, encodePong, encodeSnap } from '../shared/protocol.js'; import { Link, Direct } from '../net/link.js';
 import { Tour, RACES } from '../shared/tour.js'; import { squareName } from '../shared/squares.js'; import { DRIFT_LV } from '../shared/world.js'; import { threats } from '../shared/threats.js';
@@ -8,7 +9,7 @@ const idle = () => ({ steer: 0, drift: false, brake: false, held: false, go: fal
 const SAVE = 'ddd-room', KEEP = 60e3; // how long after a refresh the room can be picked up again
 // Names come from strangers' phones: drop control and direction-flipping characters and anything that looks like markup.
 const tidy = (s) => (typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff<>&"`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14).trim() : '');
-const first = (look) => RIDERS[look].name.split(' ')[0];
+const first = (look) => riderOf(look).name.split(' ')[0];
 // Riders and items about to reach this phone's rider, small enough to send ten times a second. Gaps go in 3 m steps so it isn't new every time.
 const closing = (w, i) => threats(w, i).map((t) => [t.side, t.kind, t.id, Math.round(t.gap / 3) * 3, t.hot ? 1 : 0, t.from === 'behind' ? 1 : 0]);
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -96,7 +97,7 @@ export class Session {
   phone(pid) { return this.players.find((p) => p.pid === pid); }
   rider(p) { return this.live() ? this.world?.racers[this.riders.findIndex((r) => r.id === p.id)] : undefined; }
   to(pid, m) { this.link?.send({ to: pid, m }); }
-  freeLook(want, except) { const used = new Set([...this.players.filter((p) => p !== except).map((p) => p.look), ...(this.cup && !this.cup.over && this.phase !== 'lobby' ? this.field : [])]); if (Number.isInteger(want) && want >= 0 && want < RIDERS.length && !used.has(want)) return want; for (let i = 0; i < RIDERS.length; i++) if (!used.has(i)) return i; return 0; }
+  freeLook(want, except) { want = cleanLook(want); if (isCustom(want)) return want; /* one somebody made: always theirs */ const used = new Set([...this.players.filter((p) => p !== except).map((p) => p.look), ...(this.cup && !this.cup.over && this.phase !== 'lobby' ? this.field : [])]); if (Number.isInteger(want) && want >= 0 && want < RIDERS.length && !used.has(want)) return want; for (let i = 0; i < RIDERS.length; i++) if (!used.has(i)) return i; return 0; }
   blank() { return { ready: false, rtt: 0, in: idle(), seq: 0, ack: 0, heard: 0, directAt: 0, relayAt: 0, count: 0, hud: '', tries: 0, pairs: 0 }; }
   drop(p) { clearTimeout(p.gone); clearTimeout(p.retry); p.connected = false; p.link?.close(); p.link = null; this.players = this.players.filter((x) => x !== p); }
 
@@ -128,7 +129,7 @@ export class Session {
   bossCheck() { const b = this.players.find((p) => p.kind === 'phone' && p.connected); for (const p of this.players) p.boss = p === b; } // whoever joined first; gets it back if they return
   phoneSays(pid, m) {
     const p = this.phone(pid); if (!p || typeof m !== 'object') return;
-    if (m.k === 'look') { const l = this.freeLook(m.v, p); if (l === m.v && l !== p.look) { p.look = l; this.changed(); } } else if (m.k === 'name') { const n = tidy(m.v); if (n && n !== p.name) { p.name = n; this.changed(); } } else if (m.k === 'ready') { if (p.ready !== !!m.v) { p.ready = !!m.v; this.changed(); } }
+    if (m.k === 'look') { const l = this.freeLook(m.v, p); if (l === cleanLook(m.v) && l !== p.look) { p.look = l; this.changed(); } } else if (m.k === 'name') { const n = tidy(m.v); if (n && n !== p.name) { p.name = n; this.changed(); } } else if (m.k === 'ready') { if (p.ready !== !!m.v) { p.ready = !!m.v; this.changed(); } }
     else if (m.k === 'view') { p.view = !!m.v; const r = this.riders.find((x) => x.id === p.id); if (r) r.view = p.view; this.seatAll(); this.emit('views'); this.changed(); }
     else if (m.k === 'square') this.setSquare(p, m.v);
     else if (p.boss && m.k === 'settings' && this.phase !== 'race') this.set(m.v || {}); else if (p.boss && m.k === 'start' && this.phase === 'lobby') this.start(); else if (p.boss && m.k === 'skip' && this.cup?.over) this.emit('skip'); else if (p.boss && (m.k === 'again' || m.k === 'next') && this.phase === 'results') { if (this.cup && !this.cup.over) this.nextRace(); else if (m.k === 'again') this.again(m.v); } else if (p.boss && m.k === 'lobby' && this.phase === 'results') this.toLobby();
@@ -142,9 +143,9 @@ export class Session {
   binTo(p, u8) { const b = new Uint8Array(u8.length + 1); b[0] = p.pid; b.set(u8, 1); this.link?.sendBinBig(b); }
 
   // ---- Players at the laptop ----
-  addLocal(slot, quiet) { const id = `k${slot}`; if (this.players.some((p) => p.id === id) || this.players.length >= MAX) return; const look = this.freeLook(slot ? 3 : 0); this.players.push({ id, kind: 'keys', slot, name: RIDERS[look].name.split(' ')[0], look, ready: true, connected: true }); if (!quiet) this.changed(); }
+  addLocal(slot, quiet) { const id = `k${slot}`; if (this.players.some((p) => p.id === id) || this.players.length >= MAX) return; const look = this.freeLook(slot ? 3 : 0); this.players.push({ id, kind: 'keys', slot, name: riderOf(look).name.split(' ')[0], look, ready: true, connected: true }); if (!quiet) this.changed(); }
   removeLocal(slot) { this.players = this.players.filter((p) => p.id !== `k${slot}`); this.changed(); }
-  setLook(id, look) { const p = this.players.find((x) => x.id === id); if (!p) return; const old = p.look; p.look = this.freeLook(look, p); if (p.kind === 'keys' && p.name === RIDERS[old].name.split(' ')[0]) p.name = RIDERS[p.look].name.split(' ')[0]; this.changed(); }
+  setLook(id, look) { const p = this.players.find((x) => x.id === id); if (!p) return; const old = p.look; p.look = this.freeLook(look, p); if (p.kind === 'keys' && p.name === riderOf(old).name.split(' ')[0]) p.name = riderOf(p.look).name.split(' ')[0]; this.changed(); }
   setName(id, name) { const p = this.players.find((x) => x.id === id), n = tidy(name); if (p && n) { p.name = n; this.changed(); } }
   set(o) { const s = this.settings; if (TRACKS.some((t) => t.id === o.track)) { if (o.track !== s.track || !this.lapsSet) s.laps = trackById(o.track).laps; this.lapsSet = true; s.track = o.track; } if ([1, 2, 3, 5].includes(o.laps)) s.laps = o.laps; if (o.riders >= 1 && o.riders <= MAX) s.riders = Math.round(o.riders); if ([0, 1, 2].includes(o.level)) s.level = o.level;
     if (o.mode === 'single' || o.mode === 'cup') s.mode = o.mode; if (RACES.includes(o.races)) s.races = o.races; if (Array.isArray(o.picks)) s.picks = [...new Set(o.picks)].filter((id) => TRACKS.some((t) => t.id === id)); this.changed(); }
@@ -160,13 +161,13 @@ export class Session {
   }
   // Line everyone up. In a cup the bots stay the same all the way through, and anyone whose phone dropped keeps their horse and points.
   launch() {
-    const cup = this.cup, going = !!cup?.riders.size, s = this.settings, humans = this.players.filter((p) => p.connected || (cup && cup.riders.has(p.id))), used = new Set(humans.map((p) => p.look)), total = Math.max(s.riders, humans.length);
+    const cup = this.cup, going = !!cup?.riders.size, s = this.settings, humans = this.players.filter((p) => p.connected || (cup && cup.riders.has(p.id))), used = new Set(humans.flatMap((p) => [p.look, baseOf(p.look)])), total = Math.max(s.riders, humans.length);
     if (!humans.some((p) => p.connected) && this.party) return false;
     let looks = going ? this.field.filter((l) => !used.has(l)) : []; const spare = RIDERS.map((_, i) => i).filter((i) => !used.has(i) && !looks.includes(i));
     const mix = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     if (!going) looks = mix(spare).slice(0, Math.max(0, total - humans.length)); // a different field every time
     else { const pts = (l) => cup.riders.get(`b${l}`)?.pts || 0; looks = looks.sort((a, b) => pts(b) - pts(a)).slice(0, Math.max(0, total - humans.length)); } // somebody new mid-cup takes the lowest bot's horse
-    this.field = looks; const bots = looks.map((look) => ({ id: `b${look}`, kind: 'bot', name: RIDERS[look].name.split(' ')[0], look }));
+    this.field = looks; const bots = looks.map((look) => ({ id: `b${look}`, kind: 'bot', name: riderOf(look).name.split(' ')[0], look }));
     const riders = [...mix(bots), ...mix(humans.map((p) => ({ id: p.id, kind: p.kind, name: p.name, look: p.look, view: p.view, slot: p.slot, pid: p.pid })))]; // people start at the back and fight forward
     const def = trackById(cup ? cup.track : s.track);
     clearTimeout(this.cupTimer); this.cupAt = 0; this.raceNo++; this.results = null; this.phase = 'race'; this.paused = false; this.seatAll(); for (const p of this.players) p.hud = '';

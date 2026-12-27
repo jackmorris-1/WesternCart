@@ -137,7 +137,7 @@ export class Rooms {
       p = { nonce: id(6) };
     }
     r.players.set(pid, p); const old = p.conn; p.conn = c; c.room = r; c.pid = pid;
-    p.hello = { name: typeof m.name === 'string' ? m.name.slice(0, 40) : '', look: Number.isInteger(m.look) ? m.look : undefined, view: m.view === true, keep: m.keep === true };
+    p.hello = { name: typeof m.name === 'string' ? m.name.slice(0, 40) : '', look: Number.isInteger(m.look) || (typeof m.look === 'string' && /^c[\w-]{1,126}$/.test(m.look)) ? m.look : undefined, view: m.view === true, keep: m.keep === true };
     if (old && old !== c) { old.onclose = null; old.send({ t: 'replaced' }); old.close(); }
     c.onclose = () => { if (p.conn === c) { p.conn = null; p.left = Date.now(); r.host?.send({ t: 'leave', pid, seat: p.nonce }); } };
     c.send({ t: 'joined', pid, token: seatToken(r.key, pid, p.nonce), code: r.code, host: !!r.host }); r.host?.send({ t: 'join', pid, seat: p.nonce, hello: p.hello });
