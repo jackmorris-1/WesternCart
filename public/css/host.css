@@ -344,3 +344,5 @@ kbd { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75
 .cap { background: var(--white); border: 0; box-shadow: none; clip-path: var(--tear); padding: .6em 1em .65em; } .boomtext { color: var(--white); -webkit-text-stroke-width: calc(var(--u)*1); filter: none; }
 .bootsign { background: var(--white); border: 0; clip-path: polygon(0 6%, 30% 0, 64% 5%, 100% 0, 98.6% 48%, 100% 96%, 60% 100%, 28% 95%, 1% 100%); }
 .cupboard li .mug, .gain li .mug { opacity: 1; scale: 1; transition: none; } .comic::before { width: 78%; } .comic h2, .poster .banner { text-shadow: 0 0 .25em var(--ink), 0 0 .6em var(--ink); }
+/* However much there is to say, the lobby never grows past the edge of the window */
+.lobby { grid-template-columns: 30% minmax(0, 1fr); } .crew, .opts, .opts > div { min-width: 0; } .racehead .chip { overflow: hidden; text-overflow: ellipsis; min-width: 0; } .lobby .row { gap: calc(var(--u)*1.8); } .lobby .start { font-size: calc(var(--u)*2.3); padding-inline: calc(var(--u)*2); }

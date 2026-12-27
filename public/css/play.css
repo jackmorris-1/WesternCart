@@ -298,3 +298,4 @@ p { text-wrap: pretty; }
 .award { color: var(--ink); }
 #deck.lineup .mid > *, #deck.lineup .act .sides { visibility: hidden; }
 .finish.cup:not(:has(.posse)) { grid-template-columns: minmax(0, 26em); justify-content: center; } .finish .posse div { padding-top: 0; padding-bottom: 0; } .finish.cup .posse .pl { padding-left: 8px; }
+.bigscreen > * { grid-template-columns: minmax(0, 1fr); } .crowd .posse div { padding-left: 0; border-width: 0; } .bigscreen button.you b { padding: 0 3px; }
