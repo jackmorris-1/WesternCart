@@ -296,3 +296,38 @@ kbd { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75
 .join > *, .hero > *, .card > * { z-index: 1; } .card > * { position: relative; } .hero::after, .join::after, .card::after { z-index: 0; }
 #wipe { background: var(--ink); } #wipe p { color: var(--white); isolation: isolate; } #wipe p::before { content: ''; position: absolute; inset: -.35em -1.4em; z-index: -1; background: var(--red); -webkit-mask: url(/assets/ui/brush1.webp) 0 0 / 100% 100%; mask: url(/assets/ui/brush1.webp) 0 0 / 100% 100%; } #wipe .rays, #wipe .rays::before { background: var(--grit) 0 0 / calc(var(--u)*34); opacity: .25; }
 #toasts p { border-radius: 0; rotate: -1deg; }
+
+/* ---------- Last coat: faces instead of badges, square corners, and every colour with writing you can read on it (--on) ---------- */
+.mug { --z: 4.364; display: block; flex: none; width: 1.8em; aspect-ratio: 1; background: color-mix(in oklab, var(--c, var(--tc)) 42%, var(--ink)) 48.6% 31.7% / calc(var(--z)*100%) no-repeat; }
+/* Lobby */
+.or { line-height: 1.35; } .face .pic { transform: scale(1.75); transform-origin: 74% 22%; } .rider .acts > * { border-radius: 0; } .spot { border-radius: 0; }
+.lobby .row :is(.seg, .step) { height: calc(var(--u)*3.9); align-items: stretch; } .lobby .row .seg button { padding-block: 0; } .lobby .row .step b { align-self: center; } .lobby .row .step button { height: auto; }
+.btn:disabled small { color: var(--mute); }
+/* Tall windows: the paint and the rider stay together */
+.hero::before { top: auto; bottom: calc(var(--u)*13); height: min(58%, calc(var(--u)*38)); } .podium::before { top: auto; bottom: calc(var(--u)*13); height: min(58%, calc(var(--u)*38)); } .poster::before { height: min(58%, calc(var(--u)*40)); top: auto; bottom: calc(var(--u)*15); }
+@media (max-aspect-ratio: 5/4) { .hero::before { bottom: 34%; } .solo .live { bottom: 27%; } }
+/* The controls card: the phone as it really looks, and cards that read over any trail */
+[data-screen=howto] #scrim { opacity: .88; } [data-screen=howto] #corner { display: none; }
+.pm { --pc: #2fa49c; border-radius: calc(var(--u)*1.8); border-color: #080504; background: #080504; color: var(--ink); } .pl { background: #35514d; color: var(--white); border-radius: calc(var(--u)*.8) 0 0 calc(var(--u)*.8); } .pr { border-radius: 0 calc(var(--u)*.8) calc(var(--u)*.8) 0; } .pl::before, .pr::before { content: ''; position: absolute; inset: 0; background: var(--grit) 0 0 / calc(var(--u)*24); opacity: .3; }
+.prail { background: rgb(236 224 198/.2); } .pnub { color: var(--white); } .pg { border-radius: 0; } .pg.mid { top: 21cqh; } .pg.mid i { border-radius: 0; } .pth.r { top: 50cqh; } .pg.left, .pg.right { top: 47cqh; }
+.quick li { background: #080504; } .quick li svg { background: #4a2a1e; } .quick.phone li { border-color: var(--ink3); } .quick li p u { display: inline-flex; align-items: center; gap: .4em; flex-basis: auto; height: auto; text-decoration: none; white-space: nowrap; } .quick .qbar, .quick footer > span { border-radius: 0; }
+@keyframes qs1 { 0%, 23% { opacity: 1; border-color: var(--white); translate: 0 calc(var(--u)*-.6); } 26%, 100% { opacity: .86; border-color: var(--ink3); translate: 0 0; } }
+@keyframes qs2 { 0%, 23% { opacity: .86; border-color: var(--ink3); translate: 0 0; } 26%, 47% { opacity: 1; border-color: var(--white); translate: 0 calc(var(--u)*-.6); } 50%, 100% { opacity: .86; border-color: var(--ink3); translate: 0 0; } }
+@keyframes qs3 { 0%, 47% { opacity: .86; border-color: var(--ink3); translate: 0 0; } 50%, 75% { opacity: 1; border-color: var(--white); translate: 0 calc(var(--u)*-.6); } 78%, 100% { opacity: .86; border-color: var(--ink3); translate: 0 0; } }
+@keyframes qs4 { 0%, 75% { opacity: .86; border-color: var(--ink3); translate: 0 0; } 78%, 100% { opacity: 1; border-color: var(--white); translate: 0 calc(var(--u)*-.6); } }
+/* Race */
+.slot, .v-tag, .use p, .v-wrong, .v-ahead, .bar u, .gauge, kbd, .board b { border-radius: 0; } .slot { transform: rotate(-1.5deg); } .slot.full, .slot.rolling { background: color-mix(in oklab, var(--c) 78%, var(--ink)); border-color: var(--ink); box-shadow: 0 0 0 calc(var(--q)*.25) var(--white); }
+.v-tag { color: var(--on); padding: 0 .6em 0 0; gap: .4em; overflow: hidden; } .v-tag .mug { width: 1.7em; } .v-warn .mug { width: 1.9em; margin: -.2em 0; } .v-warn:not(.hot) { color: var(--on); } .v-warn.mid .mug { width: 1.5em; margin: 0; }
+.board b { color: var(--on); } .board .mug { width: auto; height: 94%; margin-left: -.6em; }
+[data-n="3"] .spare { container-type: size; padding: 4cqh 4cqw; } [data-n="3"] .spare .board { width: 100%; font-size: min(5cqh, 3.6cqw); } [data-n="3"] .spare .board ol { --rh: min(11cqh, 7.6cqw); } [data-n="3"] .spare .solo-map { height: min(60cqh, 38cqw); }
+.v-count { color: var(--white); text-shadow: 0 .03em 0 var(--red), 0 .06em 0 var(--red2), 0 .085em 0 var(--ink) !important; } .v-call { color: var(--white); }
+/* One race over */
+.podium h2 { text-shadow: none; } .steps { margin: auto 0 0; gap: calc(var(--u)*.5); padding: 0 calc(var(--u)*1.5); } .steps div, .s1.s1 { width: calc(var(--u)*13) !important; min-width: 0; } .steps .pic, .s1 .pic.pic { width: 100% !important; margin: 0 0 calc(var(--u)*-.5) !important; height: calc(var(--u)*13) !important; transform: scale(1.62); transform-origin: 46% 100%; } .s1 .pic.pic { height: calc(var(--u)*14) !important; transform: scale(2.05); }
+.steps b, .s1 b.s1, .s1 b { background: #2b211a !important; border-top: calc(var(--u)*.9) solid var(--c); position: relative; }
+.sheet tr td.td:first-child, .sheet td:first-child, .sheet td:last-child { border-radius: 0; } .sheet td:first-child, .finaltable td:first-child, .cupboard li > b { color: var(--on); } .sheet td { padding-block: 0; height: calc(var(--u)*4.1); } .sheet td:nth-child(2) { padding: 0; width: calc(var(--u)*4.1); } .sheet td .mug { width: calc(var(--u)*4.1); } .sheet th, .finaltable th { color: var(--white); }
+[data-screen=results] #scrim { opacity: .76; }
+/* Between races, and the final table */
+.cupboard li .mug { width: auto; height: 100%; margin-left: calc(var(--u)*-1.2); } .cupboard .track.track { height: calc(var(--u)*17); } .cupboard .track .tn b { font-size: calc(var(--u)*2.2); color: var(--white); padding: 0; }
+.finaltable td:nth-child(2) { width: 1px; } .finaltable td .mug { height: calc(var(--u)*min(4.2, 33/var(--n))); width: auto; }
+.track img.gone { visibility: hidden; }
+.v-warn .mug { background-color: color-mix(in oklab, var(--tc) 42%, var(--ink)); } .solo .looks .pic { transform: scale(1.55); transform-origin: 38% 74%; } .lobby .code b { font-size: calc(var(--u)*3.9); }

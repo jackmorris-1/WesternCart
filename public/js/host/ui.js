@@ -5,13 +5,12 @@ import { Session } from './session.js';
 import { Stage } from '../render/stage.js';
 import { forgeRiders } from '../render/riderForge.js';
 import { Sound } from '../audio/sound.js';
-import { Hud, trackMap, clock, suffix, esc } from './hud.js';
+import { Hud, clock, suffix, esc, tint } from './hud.js';
 import { icon } from '../shared/icons.js';
 import { TRACKS, trackById } from '../shared/tracks.js';
-import { Track } from '../shared/track.js';
 import { RIDERS, ARMS } from '../shared/riders.js';
 import { MOUNTS } from '../render/mounts.js';
-import { showRider, warmRiders } from '../shared/portraits.js';
+import { showRider, warmRiders, mug } from '../shared/portraits.js';
 import { World, DT, DRIFT_LV } from '../shared/world.js';
 import { Poses } from '../shared/poses.js';
 import { RACES, raceCount } from '../shared/tour.js';
@@ -27,7 +26,6 @@ const session = new Session({ attract: false }), stage = new Stage($('#stage'), 
 forgeRiders(stage.renderer); // workers build all the riders while the menus are up, so nothing has to wait for one
 const pick = { look: store.get('look', 0), track: store.get('trail', TRACKS[0].id), level: store.get('level', 1), mode: store.get('mode', 'single'), races: store.get('races', 3), picks: [] };
 const LEVELS = [['Easy', 'They amble'], ['Medium', 'They race'], ['Hard', 'They bite']];
-const tracks = new Map(), trackOf = (id) => { if (!tracks.has(id)) tracks.set(id, new Track(trackById(id))); return tracks.get(id); };
 
 const locals = () => session.players.filter((p) => p.kind === 'keys').sort((a, b) => a.slot - b.slot);
 let screen = 'boot', party = false, attract = null, racing = false, hold = false, paused = false, busy = false, views = [], endTimer = 0, tape = null, recap = null, entering = false; // tape: draws the big screen itself while a replay or a poster is up
@@ -113,7 +111,16 @@ function move(dir) { // arrow keys go to the nearest thing in that direction
 const pic = (look) => `<img class="pic" src="/assets/riders/${look}.webp" alt="" draggable="false">`;
 const kbd = (k) => `<kbd>${esc(k)}</kbd>`;
 // Each trail's picture is a moment from a real race on it: assets/trails/<id>.webp, 640 x 400. The colours underneath show until it arrives, or if there isn't one yet.
-const trackCards = () => `<div class="tracks" role="radiogroup" aria-label="Trail">${TRACKS.map((t) => `<button role="radio" class="track t-${t.theme}"${t.card ? ` style="--bg: linear-gradient(${t.card})"` : ''} data-track="${t.id}"><img src="/assets/trails/${t.id}.webp" alt="" draggable="false" onerror="this.remove()"><span class="tn"><b>${esc(t.name)}</b></span></button>`).join('')}</div>`;
+// They are fetched and unpacked while the title is up, the chosen trail first, and the same pictures move from screen to screen, so the picker opens complete.
+const trailPics = new Map();
+function trailPic(id, tries = 3) {
+  let im = trailPics.get(id); if (im) return im; trailPics.set(id, im = new Image()); im.alt = ''; im.draggable = false; im.decoding = 'async'; let left = tries;
+  im.onerror = () => { im.classList.add('gone'); if (--left) setTimeout(() => { im.src = `/assets/trails/${id}.webp?again=${left}`; }, 700 * (tries - left)); }; im.onload = () => im.classList.remove('gone'); // a dropped request gets another go; until then the card shows its colours
+  im.src = `/assets/trails/${id}.webp`; return im;
+}
+async function warmTrails() { for (const t of [...TRACKS].sort((a, b) => (b.id === pick.track) - (a.id === pick.track))) await Promise.race([trailPic(t.id).decode().catch(() => {}), wait(1500)]); }
+const hang = () => $$('[data-pic]', ui).forEach((b) => b.prepend(trailPic(b.dataset.pic)));
+const trackCards = () => `<div class="tracks" role="radiogroup" aria-label="Trail">${TRACKS.map((t) => `<button role="radio" class="track t-${t.theme}"${t.card ? ` style="--bg: linear-gradient(${t.card})"` : ''} data-track="${t.id}" data-pic="${t.id}"><span class="tn"><b>${esc(t.name)}</b></span></button>`).join('')}</div>`;
 // One race or a Grand Prix, how many, and in what order. Tap trails to choose the order; whatever you leave out gets shuffled in.
 const raceHead = () => `<div class="racehead"><div class="seg" role="radiogroup" aria-label="Kind of race"><button role="radio" data-mode="single">Single race</button><button role="radio" data-mode="cup">Grand Prix</button></div><div class="cupopts"><div class="seg" role="radiogroup" aria-label="Number of races">${RACES.map((n) => `<button role="radio" data-races="${n}">${n ? `${n} races` : `All ${TRACKS.length}`}</button>`).join('')}</div><button class="chip" data-shuffle></button></div></div>`;
 const levelPick = () => `<div class="seg" role="radiogroup" aria-label="Rivals">${LEVELS.map(([n], i) => `<button role="radio" data-level="${i}">${n}</button>`).join('')}</div>`;
@@ -124,12 +131,12 @@ function setPlan(o) { Object.assign(pick, o); pick.picks = pick.picks.slice(0, r
 function tapTrail(id) { const p = pick.picks, n = raceCount(pick.races); setPlan({ picks: p.includes(id) ? p.filter((x) => x !== id) : [...p.slice(0, n - 1), id] }); playTrail(id); preview(id); }
 function setTrack(id) { if (pick.mode === 'cup') return tapTrail(id); pick.track = id; playTrail(id); store.set('trail', id); if (party) session.set({ track: id }); preview(id); refresh(); }
 function setLevel(l) { pick.level = l; store.set('level', l); if (party) session.set({ level: l }); refresh(); }
-function show(name, html, focus = '[data-main]') { screen = name; body.dataset.screen = name; ui.innerHTML = html; refresh(); if (focus) $(focus, ui)?.focus({ preventScroll: true }); if (!calm.matches) $$('[data-in]', ui).forEach((n, i) => n.animate([{ opacity: 0, transform: n.dataset.in === 'left' ? 'translateX(-7%)' : 'translateY(5%)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: i * 45, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' })); }
+function show(name, html, focus = '[data-main]') { screen = name; body.dataset.screen = name; ui.innerHTML = html; hang(); refresh(); if (focus) $(focus, ui)?.focus({ preventScroll: true }); if (!calm.matches) $$('[data-in]', ui).forEach((n, i) => n.animate([{ opacity: 0, transform: n.dataset.in === 'left' ? 'translateX(-7%)' : 'translateY(5%)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: i * 45, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'backwards' })); }
 
 // ---------------------------------------------------------------- screens
 function title() {
   party = false; racing = false; hold = paused = false; hud.clear(); views = []; play('menu'); if (session.phase !== 'title') session.quit(); if (attract) attract.stale = attract.stale || !attract.world; showAttract(pick.track);
-  show('title', `<div class="title"><h1 data-in="left"><img src="/assets/ui/logo.webp" width="1200" height="885" alt="Dust Devil Derby"></h1><nav data-in>
+  setTimeout(warmTrails, 150); show('title', `<div class="title"><h1 data-in="left"><img src="/assets/ui/logo.webp" width="1200" height="885" alt="Dust Devil Derby"></h1><nav data-in>
 <button class="btn red big" data-main data-go="solo">Ride solo</button><button class="btn gold big" data-go="party">Host a party</button><a class="btn line" href="/join">Join on this device</a></nav></div>`);
 }
 function solo() {
@@ -139,7 +146,7 @@ ${raceHead()}${trackCards()}<div class="row"><h3>Rivals</h3>${levelPick()}<butto
 }
 function lobby() {
   party = true; screen = 'lobby'; show('lobby', `<div class="lobby"><section class="join" data-in="left"><button class="back" data-back>${icon('back')} Leave</button>
-<h2>Scan to ride</h2><div class="qr" role="img" aria-label="QR code to join"></div><p class="or">or open <b class="url"></b> and enter</p><div class="code"></div><p class="wifi">${icon('wifi')}<span></span></p></section>
+<h2>Scan to ride</h2><div class="qr" role="img" aria-label="QR code to join"></div><p class="or">or open <b class="url"></b><br>and type</p><div class="code"></div><p class="wifi">${icon('wifi')}<span></span></p></section>
 <section class="crew" data-in><div class="riders"></div><div class="opts"><div>${raceHead()}${trackCards()}</div>
 <div class="row"><div><h3>Rivals</h3>${levelPick()}</div><div><h3>Horses in the race</h3><div class="step"><button data-step="-1" aria-label="Fewer horses">−</button><b></b><button data-step="1" aria-label="More horses">+</button></div></div>
 <button class="btn red big start" data-main data-go="start"><span>Start race</span><small></small></button></div></div></section></div>`); drawCode();
@@ -162,15 +169,15 @@ function drawRiders() {
     seen.add(w.key); let c = cards.get(w.key); if (!c) { c = document.createElement('div'); cards.set(w.key, c); if (w.p) { c.dataset.fresh = 1; } }
     let html, cls;
     if (w.p) { const p = w.p, r = RIDERS[p.look] || RIDERS[0]; cls = `rider${p.connected === false ? ' away' : ''}${p.ready ? ' ready' : ''}`; c.style.setProperty('--c', r.color);
-      const sub = p.kind === 'keys' ? `${icon('keyboard')}${keysN > 1 && p === locals()[1] ? 'Arrow keys' : keysN > 1 ? 'WASD keys' : 'Keyboard'}` : p.connected === false ? 'Phone dropped, hang on' : `${bars(p)}${p.rtt ? `${Math.round(p.rtt)} ms` : 'Connecting'}${p.view ? ', on their phone' : ''}`;
-      html = `<div class="face">${pic(p.look)}</div>${spot(p)}<div class="who"><b>${esc(p.name)}</b><span>${sub}</span></div>${p.kind === 'keys' ? `<div class="acts"><button data-next="${esc(p.id)}">Change rider</button>${onScreen > 1 ? `<button data-swap="${esc(p.id)}">Move square</button>` : ''}<button data-drop="${n}" data-id="${esc(p.id)}">Remove</button></div>` : `<div class="acts">${p.ready ? '<em>Ready</em>' : p.connected === false ? '<i></i>' : '<span>Getting ready</span>'}<button data-kick="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">Remove</button></div>`}`; }
+      const sub = p.kind === 'keys' ? `${icon('keyboard')}${keysN > 1 && p === locals()[1] ? 'Arrow keys' : keysN > 1 ? 'WASD keys' : 'Keyboard'}` : p.connected === false ? 'Phone dropped, hang on' : `${bars(p)}${!p.rtt ? 'Connecting' : p.ready ? 'Ready' : 'Getting ready'}`;
+      html = `<div class="face">${pic(p.look)}</div>${spot(p)}<div class="who"><b>${esc(p.name)}</b><span>${sub}</span></div>${p.kind === 'keys' ? `<div class="acts"><button data-next="${esc(p.id)}">Change rider</button>${onScreen > 1 ? `<button data-swap="${esc(p.id)}">Move square</button>` : ''}<button data-drop="${n}" data-id="${esc(p.id)}">Remove</button></div>` : `<div class="acts"><button data-kick="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">Remove</button></div>`}`; }
     else if (w.add) { cls = 'rider add'; html = `<button data-add>${icon('keyboard')}<b>Ride on this keyboard</b></button>`; }
     else { cls = `rider empty${w.bot ? '' : ' off'}`; html = `<span>${w.bot ? 'Bot' : 'Empty'}</span>`; }
     if (c.className !== cls) c.className = cls; if (c._h !== html) { c._h = html; const f = c.contains(document.activeElement); c.innerHTML = html; if (f) $('button', c)?.focus(); } if (box.children[n] !== c) box.insertBefore(c, box.children[n] || null);
     if (c.dataset.fresh) { delete c.dataset.fresh; if (screen === 'lobby') { if (!calm.matches) c.animate([{ transform: 'scale(.7) rotate(-5deg)', opacity: 0 }, { transform: 'scale(1.05) rotate(1deg)', opacity: 1, offset: 0.55 }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.16,1,.3,1)' }); } }
   });
   for (const [k, c] of cards) if (!seen.has(k)) { c.remove(); cards.delete(k); }
-  const phones = ps.filter((p) => p.kind === 'phone' && p.connected !== false), slow = phones.filter((p) => !p.ready).length, s = $('.start', ui); s.disabled = !ps.length; $('span', s).textContent = ps.length ? pick.mode === 'cup' ? 'Start Grand Prix' : 'Start race' : 'Waiting for riders'; $('small', s).textContent = slow ? `${slow} still getting ready` : ''; $('small', s).hidden = !slow;
+  const phones = ps.filter((p) => p.kind === 'phone' && p.connected !== false), slow = phones.filter((p) => !p.ready).length, s = $('.start', ui); s.disabled = !ps.length; $('span', s).textContent = ps.length ? pick.mode === 'cup' ? 'Start Grand Prix' : 'Start race' : 'Waiting for riders'; $('small', s).textContent = !ps.length ? 'Scan the code to join' : slow ? `${slow} still getting ready` : ''; $('small', s).hidden = ps.length > 0 && !slow;
   $('.step b', ui).textContent = total; $('[data-step="-1"]', ui).disabled = total <= Math.max(2, ps.length); $('[data-step="1"]', ui).disabled = total >= 8;
 }
 function refresh() {
@@ -214,10 +221,10 @@ async function enterRace(resumed) {
 function stopRecap() { recap?.stop(); recap = null; tape = null; }
 // ---------------------------------------------------------------- Grand Prix
 function standings() {
-  const cup = session.cup, rows = cup.rows.slice(0, 9), t = trackById(cup.next), m = trackMap(trackOf(t.id));
+  const cup = session.cup, rows = cup.rows.slice(0, 9), t = trackById(cup.next);
   hud.clear(); views = [{ director: true, x: 0, y: 0, w: 1, h: 1 }]; stage.setViews(views); play('results');
-  show('standings', `<div class="cupboard"><section><h2 class="banner" data-in="left">Race ${cup.done} of ${cup.order.length}</h2>${bootSign(rows, 'Most hits so far', esc)}<ol style="--n:${rows.length}">${rows.map((r) => `<li class="${r.kind !== 'bot' ? 'you' : ''}" data-id="${esc(r.id)}" style="--c:${RIDERS[r.look].color};--k:${r.was - 1}"><b>${r.was}</b>${pic(r.look)}<span>${esc(r.name)}</span><i>+${r.gained}</i><em>${r.pts - r.gained}</em></li>`).join('')}</ol></section>
-<aside data-in><h3>Next up</h3><div class="track t-${t.theme}"><span class="tm" style="aspect-ratio:${m.w}/${m.h}">${m.svg}</span><span class="tn"><b>${esc(t.name)}</b></span></div><div class="fuse"></div><button class="btn red big" data-main data-go="next">Next race</button><button class="btn line" data-go="setup">End the Grand Prix</button></aside></div>`);
+  show('standings', `<div class="cupboard"><section><h2 class="banner" data-in="left">Race ${cup.done} of ${cup.order.length}</h2>${bootSign(rows, 'Most hits so far', esc)}<ol style="--n:${rows.length}">${rows.map((r) => `<li class="${r.kind !== 'bot' ? 'you' : ''}" data-id="${esc(r.id)}" style="${tint(r.look)};--k:${r.was - 1}"><b>${r.was}</b>${mug(r.look)}<span>${esc(r.name)}</span><i>+${r.gained}</i><em>${r.pts - r.gained}</em></li>`).join('')}</ol></section>
+<aside data-in><h3>Next up</h3><div class="track t-${t.theme}" data-pic="${t.id}"><span class="tn"><b>${esc(t.name)}</b></span></div><div class="fuse"></div><button class="btn red big" data-main data-go="next">Next race</button><button class="btn line" data-go="setup">End the Grand Prix</button></aside></div>`);
   fuse(); const li = (r) => $(`[data-id="${CSS.escape(r.id)}"]`, ui), here = $('.cupboard', ui), still = () => here.isConnected; // points land first, then the places change
   setTimeout(() => { if (!still()) return; sound.ui('tap'); const t0 = performance.now(), run = (now) => { if (!still()) return; const u = calm.matches ? 1 : Math.min(1, (now - t0) / 700); for (const r of rows) li(r).querySelector('em').textContent = Math.round(r.pts - r.gained * (1 - u)); if (u < 1) requestAnimationFrame(run); }; here.classList.add('gain'); requestAnimationFrame(run); }, 700);
   setTimeout(() => { if (!still()) return; for (const r of rows) { const e = li(r); e.style.setProperty('--k', r.place - 1); e.firstChild.textContent = r.place; if (r.place < r.was) e.classList.add('rose'); else if (r.place > r.was) e.classList.add('fell'); } }, 1700);
@@ -226,15 +233,15 @@ function standings() {
 function fuse() { const f = $('.fuse', ui); if (!f) return; const left = (session.cupAt - performance.now()) / 1000; f.innerHTML = session.cupAt ? `<u style="animation-duration:${Math.max(1, left).toFixed(2)}s"></u>` : ''; $('.cupboard aside h3', ui).textContent = session.cupAt ? 'Next up' : 'Waiting for a phone to come back'; }
 session.on('cupwait', () => { if (screen === 'standings') fuse(); });
 function finale() {
-  hud.clear(); views = []; play('results'); stopRecap(); recap = new Recap(session.cup, { show, esc, pic, stage, sound, setTape: (f) => { tape = f; }, onPodium: () => session.reveal(), hear: (g, poses, events, i) => { views = [{ racer: i, x: 0, y: 0, w: 1, h: 1 }]; hear(g, poses, events); } }); return recap.run();
+  hud.clear(); views = []; play('results'); stopRecap(); recap = new Recap(session.cup, { show, esc, pic, mug, tint, stage, sound, setTape: (f) => { tape = f; }, onPodium: () => session.reveal(), hear: (g, poses, events, i) => { views = [{ racer: i, x: 0, y: 0, w: 1, h: 1 }]; hear(g, poses, events); } }); return recap.run();
 }
 function results() {
   if (session.cup) return session.cup.over ? finale() : standings();
   const rows = session.results || [], top = rows.slice(0, 3), order = [top[1], top[0], top[2]].filter(Boolean), nextT = TRACKS[(TRACKS.findIndex((t) => t.id === session.trackDef.id) + 1) % TRACKS.length], many = rows.some((r) => r.total !== r.points);
   hud.clear(); views = [{ director: true, x: 0, y: 0, w: 1, h: 1 }]; stage.setViews(views); play('results'); const me = rows.find((r) => r.kind === 'keys'), humans = session.riders.filter((r) => r.kind !== 'bot').length;
   const head = humans === 1 && me ? (me.place === 1 ? 'You win!' : `${me.place}${suffix(me.place)} place`) : `${rows[0]?.name.split(' ')[0]} wins!`;
-  show('results', `<div class="results"><section class="podium" data-in="left" style="--c:${RIDERS[rows[0]?.look ?? 0].color}"><h2>${esc(head)}</h2><div class="steps">${order.map((r) => `<div class="s${r.place}">${pic(r.look)}<b>${r.place}</b></div>`).join('')}</div></section>
-<section class="sheet" data-in><table><thead><tr><th></th><th></th><th>Rider</th><th>Time</th><th>Points</th>${many ? '<th>Total</th>' : ''}</tr></thead><tbody>${rows.map((r) => `<tr class="${r.kind !== 'bot' ? 'you' : ''}" style="--c:${RIDERS[r.look].color}"><td><b>${r.place}</b></td><td>${pic(r.look)}</td><td>${esc(r.name)}</td><td>${r.time ? clock(r.time) : ''}</td><td>+${r.points}</td>${many ? `<td><b>${r.total}</b></td>` : ''}</tr>`).join('')}</tbody></table>
+  show('results', `<div class="results"><section class="podium" data-in="left" style="--c:${RIDERS[rows[0]?.look ?? 0].color}"><h2>${esc(head)}</h2><div class="steps">${order.map((r) => `<div class="s${r.place}" style="${tint(r.look)}">${pic(r.look)}<b>${r.place}</b></div>`).join('')}</div></section>
+<section class="sheet" data-in><table><thead><tr><th></th><th></th><th>Rider</th><th>Time</th><th>Points</th>${many ? '<th>Total</th>' : ''}</tr></thead><tbody>${rows.map((r) => `<tr class="${r.kind !== 'bot' ? 'you' : ''}" style="${tint(r.look)}"><td><b>${r.place}</b></td><td>${mug(r.look)}</td><td>${esc(r.name)}</td><td>${r.time ? clock(r.time) : ''}</td><td>+${r.points}</td>${many ? `<td><b>${r.total}</b></td>` : ''}</tr>`).join('')}</tbody></table>
 <div class="row"><button class="btn red big" data-main data-next-track="${nextT.id}"><span>Next: ${esc(nextT.name)}</span></button><button class="btn gold" data-go="again">Ride again</button><button class="btn line" data-back data-go="setup">${party ? 'Lobby' : 'Change setup'}</button></div></section></div>`);
 }
 

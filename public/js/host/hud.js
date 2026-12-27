@@ -5,6 +5,7 @@ import { icon, ICONS } from '../shared/icons.js';
 import { ITEMS, BACKWARD } from '../shared/items.js';
 import { threats } from '../shared/threats.js';
 import { RIDERS, ARMS } from '../shared/riders.js';
+import { mug, textOn } from '../shared/portraits.js';
 import { DRIFT_LV, OVERCOOK } from '../shared/world.js';
 import { wrapAngle } from '../shared/track.js';
 
@@ -13,18 +14,7 @@ export const suffix = (n) => (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && 
 export const clock = (t) => { t = Math.max(0, t); const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s < 10 ? '0' : ''}${(Math.floor(s * 10) / 10).toFixed(1)}`; };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
-// Head-and-shoulders poster portrait, drawn from the rider's colours.
-const GLOW = ['#ff4a2a', '#ffd23a', '#3affc0', '#4ab8ff', '#c86aff', '#ff3a2a', '#ff6ac8', '#b8ff3a'];
-const EYES = ['<path d="M30 50H70V58H30z"/>', '<path d="M32 46l14 9-3 5-13-6zM68 46l-14 9 3 5 13-6zM38 68l4 8 4-8zM46 68l4 8 4-8zM54 68l4 8 4-8z"/>', '<circle cx="50" cy="55" r="11"/>', '<path d="M37 44h7v26h-7zM56 44h7v26h-7z"/>', '<path d="M30 47l4-4 13 13-4 4zM43 43l4 4-13 13-4-4zM53 47l4-4 13 13-4 4zM66 43l4 4-13 13-4-4z"/>', '<path d="M32 47l14 3-2 11-12-2zM68 47l-14 3 2 11 12-2z"/>', '<path d="M30 44l20 13 20-13v9L50 67 30 53z"/>', '<path d="M36 43l5 5-5 5-5-5zM64 43l5 5-5 5-5-5zM50 52l5 5-5 5-5-5zM41 64l5 5-5 5-5-5zM59 64l5 5-5 5-5-5z"/>'];
-const TOPS = { hat: (r) => `<path d="M2 33c14 7 30 9 48 9s34-2 48-9c-9 14-28 17-48 17S11 47 2 33z" fill="#160a12"/><path d="M29 38c1-19 5-29 21-29s20 10 21 29c-14 3-28 3-42 0z" fill="#160a12"/><path d="M29 33c14 3 28 3 42 0l.4 6c-14 3-28.400 3-42.800 0z" fill="${r.color}"/>` };
-const HORNS = { 1: '<path d="M27 28C12 26 6 14 12 2c3 11 10 14 21 16zM73 28C88 26 94 14 88 2c-3 11-10 14-21 16z" fill="#f0dfb8"/>', 2: '<path d="M48 18L50-1l2 19z" fill="#3affc0"/>', 4: '<path d="M27 26L22-1l19 17zM73 26L78-1 59 16z" fill="#160a12"/>', 5: '<path d="M30 21l1-16 10 10zM45 14l5-15 5 15zM70 21L69 5 59 15z" fill="#f0dfb8"/>', 7: '<path d="M46 16L50-1l4 17zM33 22l-3-14 12 8zM67 22l3-14-12 8z" fill="#b8ff3a"/>' };
-export function portrait(look) { // hood, mask, cloak: the same figure you ride as
-  const i = RIDERS[look] ? look : 0, r = RIDERS[i], ink = '#160a12', kit = r.kit;
-  return `<svg viewBox="0 0 100 100" class="portrait" aria-hidden="true">${HORNS[kit] || ''}
-<path d="M4 104c2-20 14-29 26-33h40c12 4 24 13 26 33z" fill="${r.color}"/><path d="M4 104c2-20 14-29 26-33l8 33zM96 104c-2-20-14-29-26-33l-8 33z" fill="${ink}" opacity=".3"/><path d="M27 73l8 9 7-7 8 11 8-11 7 7 8-9-8-6H35z" fill="${ink}"/>
-<path d="M50 12c21 0 30 17 29 38-1 16-11 30-29 34-18-4-28-18-29-34-1-21 8-38 29-38z" fill="${r.color}"/><path d="M50 12c21 0 30 17 29 38-1 16-11 30-29 34z" fill="${ink}" opacity=".22"/>
-<path d="M50 26c15 0 22 11 22 25 0 13-8 24-22 28-14-4-22-15-22-28 0-14 7-25 22-25z" fill="${kit === 5 ? '#e8e2d4' : '#120a14'}"/><g fill="${GLOW[kit]}">${EYES[kit]}</g>${[0, 3, 6].includes(kit) ? TOPS.hat(r) : ''}</svg>`;
-}
+export const tint = (look) => `--c:${RIDERS[look]?.color || '#ece0c6'};--on:${textOn(look)}`; // a rider's colour, and what to write in on top of it
 
 // Track outline in a 0..1 box, start line at the bottom of the main straight like you'd see it from the air.
 const maps = new Map();
@@ -68,7 +58,7 @@ class Map2 {
 class Board { // running order, rows slide to their new spot
   constructor(host, riders, title) {
     this.el = el(`<div class="board"><h3>${esc(title)}</h3><ol></ol></div>`); const ol = this.el.lastChild; ol.style.setProperty('--n', riders.length);
-    this.rows = riders.map((r) => { const li = el(`<li style="--c:${RIDERS[r.look]?.color}"><b></b>${portrait(r.look)}<span>${esc(r.name)}</span><em></em></li>`); ol.append(li); return { li, n: li.children[0], t: li.children[3], place: 0, txt: '' }; });
+    this.rows = riders.map((r) => { const li = el(`<li style="${tint(r.look)}"><b></b>${mug(r.look)}<span>${esc(r.name)}</span><em></em></li>`); ol.append(li); return { li, n: li.children[0], t: li.children[3], place: 0, txt: '' }; });
     host.append(this.el);
   }
   update(world) { world.racers.forEach((r, i) => { const w = this.rows[i]; if (!w) return; if (w.place !== r.place) { w.place = r.place; w.n.textContent = r.place; w.li.style.transform = `translateY(${(r.place - 1) * 100}%)`; } const t = r.finT ? clock(r.finT) : `Lap ${world.lap(r)}`; if (t !== w.txt) { w.txt = t; w.t.textContent = t; } }); }
@@ -78,10 +68,10 @@ class View {
   constructor(hud, v, opt) {
     this.hud = hud; this.i = v.racer; this.c = {}; this.wrongT = 0; this.opt = opt;
     const rider = hud.riders[this.i], keys = opt.keys;
-    this.el = el(`<section class="view" style="left:${v.x * 100}%;top:${v.y * 100}%;width:${v.w * 100}%;height:${v.h * 100}%;--c:${RIDERS[rider.look]?.color}">
+    this.el = el(`<section class="view" style="left:${v.x * 100}%;top:${v.y * 100}%;width:${v.w * 100}%;height:${v.h * 100}%;${tint(rider.look)}">
 <div class="v-item"><div class="slot"><div class="reel"></div><div class="got"></div><b class="qty"></b></div><div class="use">${[['up', 'item', 'ahead'], ['dn', 'back', 'behind']].map(([way, k, word]) => `<p class="${way}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${way === 'up' ? 'M12 21V5M5 11l7-7 7 7' : 'M12 3v16M5 13l7 7 7-7'}"/></svg>${keys ? `<kbd>${esc(keys[k])}</kbd>${word}` : `Swipe ${way === 'up' ? 'up' : 'down'}`}</p>`).join('')}</div></div>
 <div class="v-info"><div class="lap"><span>Lap</span> <b>1</b><i>/${hud.world.laps}</i></div><div class="time">0:00.0</div></div>
-${opt.tag ? `<div class="v-tag">${portrait(rider.look)}<b>${esc(rider.name)}</b></div>` : ''}
+${opt.tag ? `<div class="v-tag">${mug(rider.look)}<b>${esc(rider.name)}</b></div>` : ''}
 <div class="v-place"><b></b><sup></sup></div>
 <div class="v-map"></div>
 <div class="v-count"></div><div class="v-banner"><b></b><span></span></div><div class="v-call"></div>
@@ -156,7 +146,7 @@ ${['left', 'mid', 'right'].map((k) => `<div class="v-warn ${k}"><i></i><b></b><s
     const c = g.c, put = (k, v) => c[k] !== v && ((c[k] = v), true); if (g.until > now + 1) g.until = 0;
     if (!t) { if (now > g.until && put('on', false)) { g.node.classList.remove('on', 'hot'); c.hot = c.what = undefined; } return; } g.until = now + 0.22;
     const rider = t.kind === 'rider', who = rider ? this.hud.riders[t.id] : null, id = rider ? t.id : t.look || t.id;
-    if (put('what', t.kind + id)) { g.pic.innerHTML = rider ? portrait(who?.look) : t.kind === 'item' ? icon(t.id) : hazIcon(t.id); g.node.style.setProperty('--tc', rider ? RIDERS[who?.look]?.color || '#fffaf2' : 'var(--red)'); g.node.classList.toggle('thing', !rider); c.txt = undefined; }
+    if (put('what', t.kind + id)) { g.pic.innerHTML = rider ? mug(who?.look) : t.kind === 'item' ? icon(t.id) : hazIcon(t.id); g.node.style.setProperty('--tc', rider ? RIDERS[who?.look]?.color || '#ece0c6' : 'var(--red)'); g.node.style.setProperty('--on', rider ? textOn(who?.look) : 'var(--white)'); g.node.classList.toggle('thing', !rider); c.txt = undefined; }
     const k = this.opt.keys?.jab, key = k ? ` ${t.side < 0 ? k[0] : t.side > 0 ? k[1] : k.join(' or ')}` : '', bang = t.id === 'bolt' || t.id === 'dynamite' || t.id === 'keg';
     const txt = t.hot ? `${rider ? 'Hit back!' : 'Swat it!'}${key}` : bang && t.eta < (t.id === 'bolt' ? 0.45 : 0.9) ? 'Get clear!' : rider ? short(who?.name) : CALLED[id] || CALLED[t.id] || 'Look out!'; if (put('txt', txt)) g.name.textContent = txt;
     const m = Math.round(t.gap), far = t.hot || m < 3 ? '' : `${m > 20 ? Math.round(m / 5) * 5 : m} m`; if (put('far', far)) g.far.textContent = far;
@@ -200,7 +190,7 @@ ${['left', 'mid', 'right'].map((k) => `<div class="v-warn ${k}"><i></i><b></b><s
     const rev = counting && w.count < 3.1; if (this.is('rev', rev)) this.rev.classList.toggle('on', rev);
     if (rev) {
       const at = r.hold > 0 ? r.hold + w.count : 0, st = !r.hold ? 'wait' : at < 1.15 ? 'good' : at > 2.2 ? 'bad' : 'early';
-      if (this.is('revst', st)) { this.rev.dataset.st = st; this.revTx.textContent = { wait: `Hold ${this.opt.keys ? this.opt.keys.spur : 'Slide'} as 1 shows`, good: 'Perfect, keep holding!', early: 'A touch early', bad: 'Too early! Let go' }[st]; }
+      if (this.is('revst', st)) { this.rev.dataset.st = st; this.revTx.textContent = { wait: `Hold ${this.opt.keys ? this.opt.keys.spur : 'right thumb'} on 1`, good: 'Perfect, keep holding!', early: 'A touch early', bad: 'Too early! Let go' }[st]; }
       const f = Math.round(Math.min(1, r.hold / 2.4) * 60) / 60; if (this.is('revf', f)) this.revI.style.transform = `scaleX(${f})`;
     }
     // Wrong way

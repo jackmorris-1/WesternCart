@@ -6,7 +6,7 @@ import { icon, ICONS } from '../shared/icons.js';
 import { RIDERS, ARMS } from '../shared/riders.js';
 import { ITEMS, ITEM, BACKWARD } from '../shared/items.js';
 import { TRACKS, trackById } from '../shared/tracks.js';
-import { showRider, warmRiders } from '../shared/portraits.js';
+import { showRider, warmRiders, textOn } from '../shared/portraits.js';
 
 const Q = new URLSearchParams(location.search), HASH = new URLSearchParams(location.hash.slice(1));
 const seat = Q.get('seat') || '', KEY = 'ddd' + seat;
@@ -33,8 +33,9 @@ function h(tag, attrs = {}, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) e.append(c); return e;
 }
 const art = (id) => h('i', { svg: icon(id), 'aria-hidden': 'true' });
-const horse = (look) => h('img', { class: 'pic', src: `/assets/riders/${look}.webp`, alt: '', draggable: 'false' });
-const paint = (look) => { document.documentElement.style.setProperty('--c', RIDERS[look].color); };
+const face = (look) => h('i', { class: 'mug', style: `background-image:url(/assets/riders/${look}.webp)`, 'aria-hidden': 'true' }); // head and shoulders, for lists and small buttons
+const tint = (look) => `--rc:${RIDERS[look]?.color || '#ece0c6'};--on:${textOn(look)}`; // a rider's colour, and what to write in on top of it
+const paint = (look) => { const s = document.documentElement.style; s.setProperty('--c', RIDERS[look].color); s.setProperty('--on', textOn(look)); };
 const suffix = (n) => (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
 const placeEl = (n) => h('div', { class: 'place', 'aria-label': `${n}${suffix(n)}` }, String(n), h('sup', {}, suffix(n)));
 const trackName = (t) => (typeof t === 'string' ? trackById(t) : t || TRACKS[0]);
@@ -64,7 +65,7 @@ function riderPicker(taken, pick) {
   const grid = h('div', { class: 'riders', role: 'group', 'aria-label': 'Riders' });
   // Built once. Tapping only moves the highlight, so nothing is redrawn or decoded again.
   const mark = () => RIDERS.forEach((_, i) => { const b = grid.children[i]; b.setAttribute('aria-pressed', String(i === me.look)); b.disabled = taken.has(i) && i !== me.look; });
-  grid.append(...RIDERS.map((r, i) => h('button', { type: 'button', style: `--rc:${r.color}`, 'aria-pressed': String(i === me.look), 'aria-label': r.name, disabled: taken.has(i) && i !== me.look, onclick: () => { if (i === me.look) return; me.look = i; put('look', i); paint(i); buzz(8); mark(); pick?.(i); } }, horse(i))));
+  grid.append(...RIDERS.map((r, i) => h('button', { type: 'button', style: `--rc:${r.color}`, 'aria-pressed': String(i === me.look), 'aria-label': r.name, disabled: taken.has(i) && i !== me.look, onclick: () => { if (i === me.look) return; me.look = i; put('look', i); paint(i); buzz(8); mark(); pick?.(i); } }, face(i))));
   setTimeout(() => warmRiders(me.look), 300); return h('div', { class: 'pickbox' }, grid, h('button', { type: 'button', class: 'dice', onclick: () => { const free = RIDERS.map((_, i) => i).filter((i) => i !== me.look && !taken.has(i)); if (free.length) grid.children[free[Math.floor(Math.random() * free.length)]].click(); } }, 'Surprise me'));
 }
 
@@ -144,14 +145,14 @@ function trailBox() {
   const t = trackName(lobby.track), i = TRACKS.findIndex((x) => x.id === t.id), step = (d) => () => { buzz(8); client.send({ k: 'settings', v: { track: TRACKS[(i + d + TRACKS.length) % TRACKS.length].id } }); };
   return h('div', { class: 'trail' }, lobby.you?.boss ? h('button', { 'aria-label': 'Previous trail', onclick: step(-1), svg: icon('back') }) : null, h('div', {}, h('b', {}, t.name), t.blurb), lobby.you?.boss ? h('button', { 'aria-label': 'Next trail', onclick: step(1), svg: icon('back') }) : null);
 }
-const posse = (players, tail) => h('div', { class: 'posse' }, players.map((p) => h('div', { style: `--rc:${RIDERS[p.look]?.color}`, class: p.you ? 'you' : null }, horse(p.look), h('span', {}, p.name), h('em', {}, ...[tail(p)].flat()))));
+const posse = (players, tail) => h('div', { class: 'posse' }, players.map((p) => h('div', { style: tint(p.look), class: p.you ? 'you' : null }, face(p.look), h('span', {}, p.name), h('em', {}, ...[tail(p)].flat()))));
 // Pick your square on the big screen. Tap one, or step left and right. Whoever was there takes yours.
 function squarePicker() {
   const q = lobby?.squares, you = lobby?.you; if (!q || !you) return null; const n = q.who.length, k = q.who.findIndex((w) => w.pid === you.pid); if (n < 2 || k < 0) return null;
   const go = (v) => { if (v === k) return; buzz(12); client.send({ k: 'square', v }); }, { cells } = screenCells(n, q.wide);
   return h('div', { class: 'squares' }, h('p', {}, 'Your square on the big screen: ', h('b', {}, squareName(k, n, q.wide))),
     h('div', { class: 'pickrow' }, h('button', { type: 'button', class: 'step', 'aria-label': 'Previous square', svg: icon('back'), onclick: () => go((k + n - 1) % n) }),
-      h('div', { class: 'bigscreen', style: `aspect-ratio:${q.wide ? '16/9' : '9/12'}`, role: 'group', 'aria-label': 'Squares' }, cells.map(([x, y, w, hh], i) => { const p = q.who[i]; return h('button', { type: 'button', class: i === k ? 'you' : null, 'aria-pressed': String(i === k), 'aria-label': `${squareName(i, n, q.wide)}, ${i === k ? 'you' : p.name}`, style: `--rc:${RIDERS[p.look]?.color};left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${hh * 100}%`, onclick: () => go(i) }, h('b', {}, p.name), i === k ? h('small', {}, 'You') : null); })),
+      h('div', { class: 'bigscreen', style: `aspect-ratio:${q.wide ? '16/9' : '9/12'}`, role: 'group', 'aria-label': 'Squares' }, cells.map(([x, y, w, hh], i) => { const p = q.who[i]; return h('button', { type: 'button', class: i === k ? 'you' : null, 'aria-pressed': String(i === k), 'aria-label': `${squareName(i, n, q.wide)}, ${i === k ? 'you' : p.name}`, style: `${tint(p.look)};left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${hh * 100}%`, onclick: () => go(i) }, h('b', {}, p.name), i === k ? h('small', {}, 'You') : null); })),
       h('button', { type: 'button', class: 'step next', 'aria-label': 'Next square', svg: icon('back'), onclick: () => go((k + 1) % n) })));
 }
 let picking = false;
@@ -259,7 +260,7 @@ function shout(text, sub, dur = 0.9) { const s = deck?.el.querySelector('.shout'
 
 function onRace(m) { race = m; hud = {}; paint(m.riders?.[m.you]?.look ?? me.look); wake(); openDeck(); if (m.square && m.square.n > 1 && !me.view) { const { k, n, wide, name } = m.square; deck.el.append(h('div', { class: 'where' }, h('div', { class: 'bigscreen', style: `aspect-ratio:${wide ? '16/9' : '9/12'}` }, screenCells(n, wide).cells.map(([x, y, w, hh], i) => h('i', { class: i === k ? 'you' : null, style: `left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${hh * 100}%` }))), h('p', {}, 'You’re ', h('b', {}, name.toLowerCase())))); } }
 function onHud(m) { const was = hud; hud = m; if (!deck || deck.finish) return;
-  if (m.phase === 'count') { const n = Math.ceil(m.count); if (n !== deck.n && n <= 3 && n > 0) { deck.n = n; shout(String(n), n > 1 ? 'Hold right on 1 for a flying start' : 'Hold right now!', 1); buzz(20); } } else if (was.phase === 'count' && m.phase === 'race') { shout('Ride!', null, 0.8); buzz(60); }
+  if (m.phase === 'count') { const n = Math.ceil(m.count); if (n !== deck.n && n <= 3 && n > 0) { deck.n = n; shout(String(n), `Hold ${me.mode === 'keys' ? 'Space' : 'right thumb'} ${n > 1 ? 'on 1' : 'now!'}`, 1); buzz(20); } } else if (was.phase === 'count' && m.phase === 'race') { shout('Ride!', null, 0.8); buzz(60); }
   if (m.fin && !was.fin) { releaseAll(); shout(`${m.place}${suffix(m.place)}`, 'Across the line. Waiting for the rest', 60); }
   deck.el.classList.toggle('counting', m.phase === 'count' && m.count <= 3); deck.el.classList.toggle('lineup', m.phase === 'count' && m.count > 3); drawHud(was); }
 // First-race coaching: one plain instruction at a time, gone once you've done it.
@@ -283,7 +284,7 @@ function learn(k) { if (!learned[k]) { learned[k] = 1; put('learned', learned); 
 const HAZ = { ball: 'Wrecking ball', boulder: 'Boulder', bull: 'Bull', cart: 'Mine cart', cow: 'Cow', log: 'Log', snowball: 'Snowball', strike: 'Lightning', train: 'Train', tree: 'Tree', vent: 'Steam', worm: 'Sandworm' }, buzzed = new Map();
 const arrow = (way) => h('i', { class: 'way', svg: `<svg viewBox="0 0 40 40"><path d="${way < 0 ? 'M22 3 4 20 22 37V26H37V14H22Z' : 'M18 3 36 20 18 37V26H3V14H18Z'}" fill="#fff" stroke="#1a0e0a" stroke-width="4" stroke-linejoin="round"/></svg>` });
 function threat(kind, id) {
-  if (kind === 'rider') { const r = race?.riders?.[id]; return r && { name: r.name, color: RIDERS[r.look]?.color, pic: RIDERS[r.look] ? horse(r.look) : null }; }
+  if (kind === 'rider') { const r = race?.riders?.[id]; return r && { name: r.name, color: RIDERS[r.look]?.color, on: textOn(r.look), pic: RIDERS[r.look] ? face(r.look) : null }; }
   const it = kind === 'item' ? ITEMS[ITEM[id]] : null, pic = [id, `${id}s`].find((k) => ICONS.includes(k)); return { name: it?.name || HAZ[id] || 'Look out', color: '#ffe32e', pic: pic ? art(pic) : h('b', { class: 'bang' }, '!') };
 }
 function drawWarn() {
@@ -292,7 +293,7 @@ function drawWarn() {
   for (const [side, cls] of [[-1, 'left'], [0, 'low'], [1, 'right']]) {
     const el = deck.el.querySelector(`.warn.${cls}`), t = seen[side], info = t && threat(t[1], t[2]); if (!el) continue; const key = info ? `${t[1]}|${t[2]}|${t[4] ? 1 : 0}` : '';
     if (el.dataset.k !== key) { el.dataset.k = key; el.classList.toggle('on', !!info); el.classList.toggle('hot', !!info && !!t[4]); // the old tag stays put while it fades
-      if (info) { el.style.setProperty('--rc', info.color || '#ffe32e'); el.replaceChildren(h('div', { class: 'tag' }, t[4] && side < 1 ? arrow(-1) : null, info.pic, side || t[1] !== 'item' ? h('span', {}, side ? info.name : info.name.split(' ')[0]) : null, t[4] && side > -1 ? arrow(1) : null)); } }
+      if (info) { el.style.setProperty('--rc', info.color || '#ffe32e'); el.style.setProperty('--on', info.on || '#120d0a'); el.replaceChildren(h('div', { class: 'tag' }, t[4] && side < 1 ? arrow(-1) : null, info.pic, side || t[1] !== 'item' ? h('span', {}, side ? info.name : info.name.split(' ')[0]) : null, t[4] && side > -1 ? arrow(1) : null)); } }
     if (info) el.style.setProperty('--near', (1.2 - Math.min(1, Math.max(0, (t[3] - 1) / 14)) * 0.45).toFixed(2));
   }
   for (const t of on) if (Array.isArray(t) && t[4]) { const k = `${t[1]}|${t[2]}`; if (!(now - buzzed.get(k) < 1500)) buzz([14, 22, 14, 22, 14]); buzzed.set(k, now); } // once per threat, however many updates it lasts
@@ -348,7 +349,7 @@ const drawAgain = () => { if (deck?.cup) { if (deck.boss !== !!lobby?.you?.boss)
 function onCup(m) { // between races: where you stand. At the end: nothing until the podium has been on the big screen, then your prize.
   const c = m.cup, race1 = m.rows.find((r) => r.you), boss = lobby?.you?.boss, mine = c.me; openResults(); race = null; deck.cup = m; deck.boss = !!boss; const box = (...k) => deck.el.append(h('div', { class: `finish cup${c.told ? ' end' : ''}` }, ...k));
   if (c.over && !c.told) return box(h('div', { class: 'me' }, race1 ? placeEl(race1.place) : null, h('h1', {}, 'That’s the Grand Prix. Look up!')), h('div', { class: 'me' }, boss ? sendBtn('Skip to the awards', 'skip') : null));
-  const list = h('div', { class: 'posse' }, c.rows.slice(0, 8).map((r) => h('div', { style: `--rc:${RIDERS[r.look]?.color}`, class: r.you ? 'you' : null }, h('b', { class: 'pl' }, String(r.place)), horse(r.look), h('span', {}, r.name), h('em', {}, h('span', { class: 't' }, c.over ? '' : `+${r.gained}`), h('span', { class: 'n' }, String(r.pts))))));
+  const list = h('div', { class: 'posse' }, c.rows.slice(0, 8).map((r) => h('div', { style: tint(r.look), class: r.you ? 'you' : null }, h('b', { class: 'pl' }, String(r.place)), face(r.look), h('span', {}, r.name), h('em', {}, h('span', { class: 't' }, c.over ? '' : `+${r.gained}`), h('span', { class: 'n' }, String(r.pts))))));
   box(h('div', { class: 'me' }, mine ? placeEl(mine.place) : h('h1', {}, 'Grand Prix'), mine ? h('p', { class: 'pts' }, h('b', {}, `${mine.pts} points`), c.over ? '' : `Race ${c.no} of ${c.of}`) : null, c.award ? h('div', { class: 'award' }, h('b', {}, c.award.title), h('span', {}, c.award.note)) : null,
     c.over ? (boss ? h('div', { class: 'pair' }, sendBtn('Run it back', 'again'), sendBtn('Lobby', 'lobby')) : null) : boss ? sendBtn('Next race', 'next') : h('p', { class: 'nxt' }, `Next: ${c.next}`)), list);
   if (c.told ? mine?.place === 1 : race1?.place === 1) buzz([60, 40, 60, 40, 160]); else if (c.told) buzz(60);
