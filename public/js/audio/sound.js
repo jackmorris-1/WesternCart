@@ -289,7 +289,7 @@ export class Sound {
       case 'land': this.touchdown(i, g, e.v || 22); break;
       case 'trick': if (g > 0.4) { [79, 83, 86, 91].forEach((m, k) => this.note('nylon', m, 0.2 * g, k * 0.045, 0.12)); } P('gust', 0.6, 1.3); break;
       case 'bump': { const k = clamp((e.v || 15) / 22, 0.25, 1); H('bump', k); H('thump', 0.6 * k, 1.15); H('crack', 0.3 * k, 0.8); P('leather', 0.5 * k); break; }
-      case 'clash': { const k = clamp((e.v || 6) / 11, 0.25, 1); H('clash', k); H('thump', 0.5 * k, 1.25); P('leather', 0.6 * k, 1.1, 0.015); P('jingle', 1.4 * k); break; } // horse against horse
+      case 'clash': { const k = clamp((e.v || 6) / 11, 0.25, 1); H('clash', k); if (k > 0.5) H('thump', 0.38 * k, 1.25); P('leather', 0.6 * k, 1.1, 0.015); P('jingle', 1.4 * k); break; } // horse against horse
       case 'box': P('crate'); if (g >= 0.6 && !this.held[i]) { this.held[i] = -1; for (let k = 0, t = 0.05; k < 13; k++, t += 0.055 + k * 0.007) this.play('tick', g * 0.8, 0.8 + (k % 4) * 0.12, t); } break;
       case 'item': this.held[i] = ITEMS[e.item]?.n || 1; if (g >= 0.5) [71, 76, 80, 83].forEach((m, k) => this.note('twang', m, 0.15 * g, k * 0.06, 0.16)); break;
       case 'use': { const id = ITEMS[e.item]?.id, bk = e.face < 0 && id !== 'snake' && id !== 'shotgun'; if (this.held[i] > 0) this.held[i]--;
