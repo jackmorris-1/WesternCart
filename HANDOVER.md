@@ -1,8 +1,15 @@
 # Handover: start here
 
-## PICK UP HERE (26 December 2026)
+## PICK UP HERE (27 December 2026)
 
 Work on branch `handling` only (the inked, grungy version). `main` is the older realistic one: leave it alone. Half-finished work from several helpers is on branch `handling-wip`, which is `handling` plus one commit. Look through that commit and bring over what is good, piece by piece.
+
+**Newest: rider maker and two dream trails (Dec 27)**
+- Make your own rider: 100 things to change (outfit, cloaks, bags, auras, animal, weapon), Edit and Create on phone and laptop, up to 24 saved riders with names (kept in that browser). A made-up rider is a short code (`shared/builds.js`); never index a table by `look`, use `baseOf`, `riderOf`, `armOf` and so on.
+- Lists are in `shared/parts/`. **Only add options at the end of a list**, or saved riders change. After adding or changing a piece run `node tools/parts.js <port> <part>` to redraw its tile. See pieces at `/dev/parts.html?parts=hat` and `/dev/builds.html`.
+- Phones never load three.js: they ask the laptop for a picture of the rider.
+- New trails Motel Nowhere (`motel`: ride through the lit door, the pool fills and drains) and Lullaby Fair (`fair`: the Eye's light puts riders to sleep, cloud bridges come and go).
+- Not checked: real phones, Safari, a full Grand Prix with people, split screen on the new trails, and nobody has listened to their music and sounds. Shaggy coats partly hide thin necklaces and belts.
 
 **Done and on `handling`**
 - Raging Bull and mountain goat. Drafting (`DRAFT` in `shared/world.js`): tuck in behind a horse for a pull, then a slingshot worth one kick.
