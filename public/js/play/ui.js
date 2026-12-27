@@ -67,18 +67,23 @@ function codeScreen(problem) {
 
 // ---------- Pictures of made-up riders: the laptop draws them ----------
 const drawnBig = new Set(); let asking = 0; const canDraw = () => client?.seated && !client.hostAway;
-const askBig = (look) => { clearTimeout(asking); asking = setTimeout(() => { if (canDraw()) client.send({ k: 'draw', v: look, big: true }); }, 120); }; // when you've stopped tapping. The newest wins.
-const askAgain = () => { pictures.ask = (look) => { if (canDraw()) client.send({ k: 'draw', v: look, big: false }); }; for (const b of document.querySelectorAll('.drawing')) askBig(b.dataset.want); }; // setting `ask` asks for everything still missing
+const near = new Map(), nearKey = (look, shot) => `${look}|${shot}`; // close-ups of the part being worked on
+const askBig = (look, shot) => { clearTimeout(asking); asking = setTimeout(() => { if (canDraw()) client.send({ k: 'draw', v: look, big: true, ...(shot && { shot }) }); }, 120); }; // when you've stopped tapping. The newest wins.
+const askAgain = () => { pictures.ask = (look) => { if (canDraw()) client.send({ k: 'draw', v: look, big: false }); }; for (const b of document.querySelectorAll('.drawing')) askBig(b.dataset.want, b.dataset.shot); }; // setting `ask` asks for everything still missing
 // Your rider, large. A made-up one keeps the picture that's there until the new one lands. If the laptop is busy or gone, you see the rider it was made from.
-function stand(box, look) {
+function stand(box, look, shot = null) {
+  if (shot) { box.dataset.want = look; box.dataset.shot = shot; clearTimeout(box.late); box.classList.remove('late'); const u = near.get(nearKey(look, shot)); box.classList.toggle('drawing', !u); if (u) return land(box, look, u); if (!box.querySelector('.pic')) showRider(box, baseOf(look)); askBig(look, shot); box.late = setTimeout(() => { if (box.classList.contains('drawing')) box.classList.add('late'); }, 1800); return; }
+  if (box.dataset.shot) { delete box.dataset.shot; delete box.dataset.look; }
   if (box.dataset.want === String(look) && box.firstChild) return;
   box.dataset.want = look; clearTimeout(box.late); box.classList.remove('late'); const made = isCustom(look) && !drawnBig.has(look); box.classList.toggle('drawing', made);
   if (!isCustom(look)) return showRider(box, look); if (!made) return land(box, look); if (!box.querySelector('.pic')) showRider(box, baseOf(look)); askBig(look);
   box.late = setTimeout(() => { if (!box.classList.contains('drawing')) return; const now = box.dataset.look; if (baseOf(/^\d+$/.test(now) ? +now : now) !== baseOf(look)) showRider(box, baseOf(look)); box.classList.add('late'); }, 1800);
 }
-function land(box, look) { const im = new Image(); im.className = 'pic'; im.alt = ''; im.draggable = false; im.src = large(look); im.decode().then(() => { if (box.dataset.want !== String(look)) return; clearTimeout(box.late); box.classList.remove('drawing', 'late'); box.dataset.look = look; box.replaceChildren(im); }, () => {}); }
-function onPic(m) { const look = cleanLook(m.look); if (!isCustom(look) || typeof m.u !== 'string' || !m.u.startsWith('data:image/')) return; if (m.size === 'large') { drawnBig.add(look); if (drawnBig.size > 60) drawnBig.delete(drawnBig.values().next().value); } gotPicture(look, { [m.size === 'large' ? 'large' : 'small']: m.u }); }
-addEventListener('picture', ({ detail: look }) => { for (const i of document.querySelectorAll('.mug[data-look]')) if (i.dataset.look === look) i.style.backgroundImage = `url(${small(look)})`; if (drawnBig.has(look)) for (const b of document.querySelectorAll('.drawing')) if (b.dataset.want === look) land(b, look); });
+function land(box, look, u = large(look)) { const shot = box.dataset.shot; const im = new Image(); im.className = 'pic'; im.alt = ''; im.draggable = false; im.src = u; im.decode().then(() => { if (box.dataset.want !== String(look) || box.dataset.shot !== shot) return; clearTimeout(box.late); box.classList.remove('drawing', 'late'); box.dataset.look = look; box.replaceChildren(im); }, () => {}); }
+function onPic(m) { const look = cleanLook(m.look);
+  if (m.shot && look !== null && typeof m.u === 'string' && m.u.startsWith('data:image/')) { const k = nearKey(look, m.shot); near.set(k, m.u); if (near.size > 40) near.delete(near.keys().next().value); for (const b of document.querySelectorAll('.drawing')) if (b.dataset.shot && nearKey(b.dataset.want, b.dataset.shot) === k) land(b, look, m.u); return; }
+  if (!isCustom(look) || typeof m.u !== 'string' || !m.u.startsWith('data:image/')) return; if (m.size === 'large') { drawnBig.add(look); if (drawnBig.size > 60) drawnBig.delete(drawnBig.values().next().value); } gotPicture(look, { [m.size === 'large' ? 'large' : 'small']: m.u }); }
+addEventListener('picture', ({ detail: look }) => { for (const i of document.querySelectorAll('.mug[data-look]')) if (i.dataset.look === look) i.style.backgroundImage = `url(${small(look)})`; if (drawnBig.has(look)) for (const b of document.querySelectorAll('.drawing')) if (b.dataset.want === look && !b.dataset.shot) land(b, look); });
 
 // ---------- Your rider: ride as they are, pick another, or go and build one ----------
 const savedNow = () => presets.list().find((p) => p.id === me.saved && p.look === me.look), riderName = (look, saved) => saved?.name || (isCustom(look) ? 'Your own rider' : riderOf(look).name);

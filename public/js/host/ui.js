@@ -37,7 +37,7 @@ let screen = 'boot', party = false, attract = null, racing = false, hold = false
 // ---------------------------------------------------------------- pictures of riders people have made
 // Drawn here, for this screen and for every phone. Never while a race is moving: a picture can wait.
 const studio = new Studio({ send: (pid, m) => session.to(pid, m), got: gotPicture, quiet: () => document.hidden || !racing || paused || hold || (screen !== 'race' && screen !== 'reel') });
-pictures.ask = (look, big) => studio.want(look, big); session.on('draw', ({ pid, look, big }) => studio.ask(pid, look, big)); session.on('gone', (pid) => studio.gone(pid));
+pictures.ask = (look, big) => studio.want(look, big); session.on('draw', ({ pid, look, big, shot }) => studio.ask(pid, look, big, shot)); session.on('gone', (pid) => studio.gone(pid));
 addEventListener('picture', () => { if (screen === 'lobby') drawRiders(); });
 
 // ---------------------------------------------------------------- picture behind the menus

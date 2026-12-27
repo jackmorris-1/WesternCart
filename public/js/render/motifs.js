@@ -1,6 +1,6 @@
 // The sixteen patterns, one per rider: Spanish history gone punk. Each motif is drawn about the origin, roughly one unit across, y up, with the brush pen.
 // q = { c main colour, d darker, l lighter, p pop colour, b bone, k ink }
-import { riderOf, motifOf, baseOf } from '../shared/builds.js';
+import { riderOf, motifOf } from '../shared/builds.js';
 import { INK, BONE, lerp, mixc, shade, sst } from './brush.js';
 import { RIDERS } from '../shared/riders.js';
 const TAU = Math.PI * 2, cos = Math.cos, sin = Math.sin, ring = (n, f) => Array.from({ length: n }, (_, i) => f((i / n) * TAU, i)), polar = (a, r) => [cos(a) * r, sin(a) * r];

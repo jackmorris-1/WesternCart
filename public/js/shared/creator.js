@@ -92,7 +92,7 @@ export function openCreator(box, { look = 0, name = '', id = null, unsaved = fal
 
   function tiles(part) {
     const el = scroller(h('div', { class: 'cr-tiles', role: 'group', 'aria-label': part.name })), all = part.options.map((o, i) => h('button', { type: 'button', class: `cr-tile${o.c ? ' dyed' : ''}`, 'aria-pressed': 'false', style: o.c ? `--dye:${o.c}` : null, onclick: () => { set(withPick(look, part.id, i)); marks(); } }, h('span', {}, o.name)));
-    el.append(...all); if (part.kind === 'pick' && part.options.length > 1) hasPics(part).then((yes) => { if (yes) part.options.forEach((o, i) => { const im = new Image(); im.alt = ''; im.loading = 'lazy'; im.decoding = 'async'; im.draggable = false; im.onload = () => all[i].classList.add('seen'); im.onerror = () => im.remove(); im.src = little(part, o); all[i].prepend(im); }); });
+    el.append(...all); if (part.kind === 'pick' && part.options.length > 1) hasPics(part).then((yes) => { if (yes) part.options.forEach((o, i) => { const im = new Image(); im.alt = ''; im.decoding = 'async'; im.draggable = false; im.onload = () => all[i].classList.add('seen'); im.onerror = () => im.remove(); im.src = little(part, o); all[i].prepend(im); }); });
     return { el, mark: () => { const on = n(part); all.forEach((b, i) => b.setAttribute('aria-pressed', String(i === on))); }, ready: () => centre(el, all[n(part)]) };
   }
   // The colour chart. Tap, or keep your finger down and slide: the colour under it shows above your finger, and the rider follows.

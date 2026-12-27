@@ -136,7 +136,7 @@ export class Session {
     else if (p.boss && m.k === 'settings' && this.phase !== 'race') this.set(m.v || {}); else if (p.boss && m.k === 'start' && this.phase === 'lobby') this.start(); else if (p.boss && m.k === 'skip' && this.cup?.over) this.emit('skip'); else if (p.boss && (m.k === 'again' || m.k === 'next') && this.phase === 'results') { if (this.cup && !this.cup.over) this.nextRace(); else if (m.k === 'again') this.again(m.v); } else if (p.boss && m.k === 'lobby' && this.phase === 'results') this.toLobby();
   }
   // A phone needs a picture of a rider somebody made: studio.js draws it. The big pictures are what that player is trying on, so their card in the lobby shows it too.
-  sketch(p, m) { this.emit('draw', { pid: p.pid, look: m.v, big: m.big === true }); if (m.big === true) this.tryOn(p, m.v); }
+  sketch(p, m) { this.emit('draw', { pid: p.pid, look: m.v, big: m.big === true, ...(typeof m.shot === 'string' && { shot: m.shot }) }); if (m.big === true) this.tryOn(p, m.v); }
   tryOn(p, v) { const l = v == null || this.phase !== 'lobby' ? null : cleanLook(v), now = l === p.look ? null : l; p.tryAt = performance.now(); if ((p.trying ?? null) === now) return; p.trying = now; this.emit('change'); }
   input(pid, b, direct) {
     const p = this.phone(pid); if (!p || !p.connected || b[0] !== P_INPUT || b.length < 15) return; const i = decodeInput(b), now = performance.now();

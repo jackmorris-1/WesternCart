@@ -2,7 +2,7 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { Studio, MOST } from '../public/js/host/studio.js'; import { Session } from '../public/js/host/session.js'; import { PARTS, withPick, cleanLook } from '../public/js/shared/builds.js';
 import { Tour } from '../public/js/shared/tour.js'; import { Rooms } from '../server/rooms.js';
 
-const made = (n, base = 0) => withPick(withPick(base, PARTS[0].id, 1 + (n % 50)), 'arm', 1 + (Math.floor(n / 50) % 8)), tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+const made = (n, base = 0) => withPick(withPick(base, 'colour', 1 + (n % 50)), 'arm', 1 + (Math.floor(n / 50) % 8)), tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 // A camera whose pictures weigh `heavy` letters at full quality, and less as size and quality come down.
 const rig = ({ heavy = 1000, slow = 0, ...o } = {}) => { const shots = [], sent = [], got = []; const enc = async (k, q) => 'data:image/webp;base64,' + 'A'.repeat(Math.round(heavy * k * k * q)); return { shots, sent, got, studio: new Studio({ shoot: async (look, big) => { shots.push([look, big]); await tick(slow); return { small: enc, large: big ? enc : undefined }; }, send: (pid, m) => sent.push([pid, m]), got: (look, u) => got.push([look, u]), ...o }) }; };
 
@@ -10,6 +10,10 @@ test('a phone asks for a picture and gets it: small, and large when it says big'
   const r = rig(); r.studio.ask(2, made(1), false); await tick(5); assert.deepEqual(r.sent.map(([p, m]) => [p, m.k, m.look, m.size]), [[2, 'pic', made(1), 'small']]); assert.match(r.sent[0][1].u, /^data:image\/webp;base64,/);
   r.studio.ask(2, made(1), true); await tick(5); assert.deepEqual(r.sent.slice(1).map(([, m]) => m.size), ['small', 'large']);
   r.studio.ask(3, made(1), true); assert.equal(r.shots.length, 2, 'the second phone gets the same drawing'); assert.equal(r.sent.length, 5);
+});
+test('a close-up of the part being worked on is one large picture that says which part, for stock riders too', async () => {
+  const r = rig(); r.studio.ask(1, made(1), true, 'weapon'); r.studio.ask(1, 3, true, 'head'); await tick(5); assert.deepEqual(r.sent.map(([, m]) => [m.look, m.size, m.shot]).sort(), [[3, 'large', 'head'], [made(1), 'large', 'weapon']].sort()); assert.equal(r.got.length, 0, 'not mixed up with the pictures of the whole rider');
+  r.studio.ask(2, made(1), true, 'weapon'); assert.equal(r.shots.length, 2, 'drawn once'); for (const v of ['<b>', 'constructor', 7, {}]) r.studio.ask(3, 4, true, v); await tick(5); assert.equal(r.shots.length, 2);
 });
 test('however heavy the picture, the message fits through the server', async () => { for (const heavy of [100, 40000, 90000, 160000]) { const r = rig({ heavy }); r.studio.ask(1, made(2), true); await tick(5); assert.equal(r.sent.length, 2); for (const [, m] of r.sent) assert.ok(JSON.stringify(m).length < MOST, `${heavy}`); } });
 test('nonsense and stock riders are never drawn', async () => { const r = rig(); for (const v of [null, 3, '3', {}, [], 'c1-<img>', 'c1-' + 'a'.repeat(300), NaN]) r.studio.ask(1, v, true); await tick(5); assert.equal(r.shots.length, 0); assert.equal(r.sent.length, 0); });
