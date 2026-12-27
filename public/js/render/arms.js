@@ -1,28 +1,11 @@
 // The weapons. Every one lands on the same frame with the same reach; only the show is different.
 // They are drawn life size and never stretched to meet a far rival: the rider leans further and the slash in the air covers the rest.
-// Models stand on their grip at the origin and run up +Y. +Z is the side that does the hitting.
+// The models, and everything a player can change on one, are in armory.js. They stand on their grip at the origin and run up +Y; +Z is the side that does the hitting.
 import { riderOf, armOf } from '../shared/builds.js';
 import * as THREE from 'three';
-import { merge, box, cyl, ball, tor, cone } from './props.js';
-import { ARMS, RIDERS } from '../shared/riders.js';
-const PI = Math.PI, STEEL = '#aeb6bf', KEEN = '#eef2f4', IRON = '#4b4d57', DARK = '#17131a', WOOD = '#5f3a22', BRASS = '#a8823c';
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), sst = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, lerp = (a, b, t) => a + (b - a) * t;
-function plate(pts, d) { const s = new THREE.Shape(); pts.forEach(([x, y], i) => s[i ? 'lineTo' : 'moveTo'](x, y)); const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }); g.translate(0, 0, -d / 2); return g; }
-const EDGE = [0, -PI / 2, 0]; // turns a flat cut-out so its +x becomes +Z, the hitting side
-const nails = (r, y0, y1, n) => Array.from({ length: n }, (_, i) => { const a = i * 2.4, y = lerp(y0, y1, i / (n - 1)); return [cone(0.014, 0.13, 4), IRON, [Math.cos(a) * r, y, Math.sin(a) * r], [Math.sin(a) * PI / 2, 0, -Math.cos(a) * PI / 2]]; });
-const wrap = (c, r, y0, y1, n) => Array.from({ length: n }, (_, i) => [cyl(r, r, (y1 - y0) / n * 0.55, 7), c, [0, lerp(y0, y1, (i + 0.5) / n), 0], [0.18, 0, 0]]); // cloth or cord round a grip
-const BUILD = {
-  sabre: (c) => merge([[cyl(0.032, 0.036, 0.3, 7), DARK, [0, 0, 0]], ...wrap(c, 0.041, -0.12, 0.12, 4), [box(0.11, 0.03, 0.2), BRASS, [0, 0.17, 0.02]], [tor(0.15, 0.018, PI, 10), BRASS, [0, 0.01, 0.04], [0, PI / 2, -PI / 2]], [plate([[-0.035, 0.18], [0.045, 0.18], [0.085, 0.6], [0.06, 1.0], [-0.08, 1.42], [-0.03, 1.0], [-0.005, 0.6]], 0.028), STEEL, [0, 0, 0], EDGE], [plate([[0.025, 0.2], [0.045, 0.2], [0.09, 0.6], [0.066, 1.0], [-0.08, 1.42], [0.03, 1.0], [0.055, 0.6]], 0.034), KEEN, [0, 0, 0], EDGE]]),
-  hammer: (c) => merge([[cyl(0.032, 0.042, 1.25, 7), WOOD, [0, 0.45, 0]], ...wrap(c, 0.05, -0.15, 0.22, 5), [cyl(0.055, 0.055, 0.07, 7), IRON, [0, -0.18, 0]], [box(0.17, 0.19, 0.3), IRON, [0, 1.05, 0.04]], [cyl(0.115, 0.095, 0.12, 8), STEEL, [0, 1.05, 0.23], [PI / 2, 0, 0]], [cone(0.075, 0.3, 4), STEEL, [0, 1.05, -0.24], [-PI / 2, 0, 0]], [cone(0.04, 0.16, 4), STEEL, [0, 1.21, 0]], [box(0.18, 0.05, 0.12), c, [0, 1.05, 0.03]]]),
-  sword: (c) => merge([[cyl(0.032, 0.036, 0.38, 7), DARK, [0, -0.04, 0]], ...wrap(c, 0.042, -0.2, 0.12, 6), [ball(0.05, 0), BRASS, [0, -0.25, 0]], [box(0.06, 0.05, 0.36), BRASS, [0, 0.17, 0]], [plate([[-0.055, 0.19], [0.055, 0.19], [0.05, 1.3], [0, 1.6], [-0.05, 1.3]], 0.03), STEEL, [0, 0, 0], EDGE], [plate([[0.03, 0.2], [0.056, 0.2], [0.052, 1.3], [0, 1.6], [0.03, 1.28]], 0.036), KEEN, [0, 0, 0], EDGE], [plate([[-0.012, 0.25], [0.012, 0.25], [0.01, 1.1], [-0.01, 1.1]], 0.038), IRON, [0, 0, 0], EDGE]]),
-  gun: (c) => merge([...[-0.045, 0.045].flatMap((x) => [[cyl(0.044, 0.048, 0.7, 8), IRON, [x, 0.62, 0.05]], [cyl(0.05, 0.05, 0.04, 8), STEEL, [x, 0.96, 0.05]], [cyl(0.032, 0.032, 0.012, 8), '#08060a', [x, 0.985, 0.05]]]), [box(0.13, 0.3, 0.13), WOOD, [0, 0.48, 0.11]], [box(0.15, 0.24, 0.17), STEEL, [0, 0.19, 0.03]], [box(0.09, 0.14, 0.3), WOOD, [0, 0.0, -0.09], [-0.7, 0, 0]], ...wrap(c, 0.105, 0.34, 0.44, 1), [tor(0.06, 0.013, PI * 2, 8), BRASS, [0, 0.1, 0.13], [0, PI / 2, 0]]]),
-  bat: (c) => merge([[cyl(0.075, 0.036, 1.05, 9), WOOD, [0, 0.55, 0]], [ball(0.075, 1), WOOD, [0, 1.07, 0], [0, 0, 0], [1, 0.5, 1]], [cyl(0.05, 0.05, 0.04, 8), WOOD, [0, 0, 0]], ...wrap(c, 0.047, 0.04, 0.34, 6), [cyl(0.079, 0.074, 0.05, 9), IRON, [0, 0.72, 0]], ...nails(0.1, 0.76, 1.04, 12)]),
-  scythe: (c) => merge([[cyl(0.028, 0.036, 1.9, 6), '#3a3034', [0, 0.6, 0]], ...wrap(c, 0.045, -0.12, 0.14, 4), [cyl(0.05, 0.05, 0.16, 6), IRON, [0, 1.5, 0]], [plate([[-0.08, 1.53], [0.22, 1.62], [0.55, 1.54], [0.82, 1.28], [0.93, 1.0], [0.72, 1.24], [0.42, 1.42], [0, 1.44]], 0.026), STEEL, [0, 0, 0], EDGE], [plate([[0.05, 1.435], [0.42, 1.42], [0.72, 1.24], [0.93, 1.0], [0.75, 1.29], [0.42, 1.47], [0.05, 1.48]], 0.032), KEEN, [0, 0, 0], EDGE]]),
-  axe: (c) => merge([[cyl(0.028, 0.036, 1.0, 7), WOOD, [0, 0.36, 0]], ...wrap(c, 0.044, -0.1, 0.18, 5), [box(0.085, 0.15, 0.16), IRON, [0, 0.8, 0]], [plate([[0.04, 0.73], [0.04, 0.87], [0.16, 0.9], [0.31, 1.0], [0.35, 0.83], [0.32, 0.6], [0.16, 0.7]], 0.045), IRON, [0, 0, 0], EDGE], [plate([[0.26, 0.965], [0.31, 1.0], [0.35, 0.83], [0.32, 0.6], [0.26, 0.64], [0.29, 0.82]], 0.052), KEEN, [0, 0, 0], EDGE], [cone(0.045, 0.16, 4), STEEL, [0, 0.8, -0.14], [-PI / 2, 0, 0]]]),
-  spear: (c) => merge([[cyl(0.026, 0.03, 2.1, 7), WOOD, [0, 0.45, 0]], ...wrap(c, 0.04, -0.14, 0.2, 5), [cyl(0.042, 0.036, 0.16, 7), IRON, [0, 1.46, 0]], [plate([[-0.035, 1.5], [0.035, 1.5], [0.095, 1.66], [0, 2.02], [-0.095, 1.66]], 0.032), STEEL, [0, 0, 0], EDGE], [plate([[0.02, 1.52], [0.095, 1.66], [0, 2.02], [0.05, 1.68]], 0.038), KEEN, [0, 0, 0], EDGE], ...[-1, 1].map((k) => [cone(0.04, 0.34, 4), c, [k * 0.035, 1.26, -0.04], [PI, 0, k * 0.16]])]),
-  knife: (c) => merge([[cyl(0.03, 0.036, 0.26, 7), DARK, [0, 0, 0]], ...wrap(c, 0.041, -0.1, 0.1, 4), [box(0.06, 0.035, 0.2), BRASS, [0, 0.14, 0]], [plate([[-0.04, 0.15], [0.07, 0.15], [0.085, 0.55], [0.04, 0.72], [-0.045, 0.86], [-0.02, 0.62], [-0.045, 0.55]], 0.032), STEEL, [0, 0, 0], EDGE], [plate([[0.045, 0.16], [0.07, 0.15], [0.085, 0.55], [0.04, 0.72], [-0.045, 0.86], [0.05, 0.55]], 0.038), KEEN, [0, 0, 0], EDGE]]),
-  pick: (c) => merge([[cyl(0.028, 0.034, 1.0, 7), IRON, [0, 0.38, 0]], ...wrap(c, 0.044, -0.1, 0.3, 7), [box(0.07, 0.13, 0.12), IRON, [0, 0.88, 0]], [plate([[0.02, 0.83], [0.02, 0.94], [0.2, 0.93], [0.36, 0.84], [0.47, 0.66], [0.33, 0.76], [0.18, 0.83]], 0.034), STEEL, [0, 0, 0], EDGE], [plate([[-0.03, 0.85], [-0.03, 0.92], [-0.2, 0.95], [-0.22, 0.83]], 0.05), STEEL, [0, 0, 0], EDGE], [cone(0.03, 0.12, 4), STEEL, [0, -0.18, 0], [PI, 0, 0]]]),
-};
+import { armModel } from './armory.js';
+import { swingOf } from '../shared/riders.js';
+const PI = Math.PI, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), sst = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, lerp = (a, b, t) => a + (b - a) * t;
 // Every swing is worked out backwards from the rider it is going to hit: `to` is the line from the hand to them, `from` is where the weapon is wound up (off that line, in the horse's own space: +y up, +z forward).
 // wind = how far back it is cocked, past = how far it carries on afterwards (radians). at = the bit that touches: up the handle, and out to the hitting side. y, near = where on the victim: height above their ribs, and how far short of their middle.
 const MOVE = {
@@ -47,8 +30,21 @@ const theta = (m, u) => {
 };
 const thrust = (u) => (u < HIT_AT ? lerp(-0.9, 0, sst(COCKED, HIT_AT, u)) : Math.sin((u - HIT_AT) * 70) * 0.09 * (1 - sst(HIT_AT, HIT_AT + 0.27, u)) - 0.3 * sst(0.45, 0.9, u)); // out like a piston, then it shivers
 const RIB = 14, d0 = new THREE.Vector3(), d1 = new THREE.Vector3(), ex = new THREE.Vector3(), ez = new THREE.Vector3(), mid = new THREE.Vector3(), M = new THREE.Matrix4();
+// The stroke left in the air. a.x runs from its tail (0) to the weapon (1), a.y from the outside in. s = which one: 0 is the dry brush everybody starts with.
+const SLASH = ['own', 'clean', 'flame', 'lines', 'sparks', 'ghost'];
+export const slashPaint = (look) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { c: { value: new THREE.Color(armOf(look).slashC || riderOf(look).color) }, k: { value: 0 }, s: { value: Math.max(0, SLASH.indexOf(armOf(look).slash)) } }, vertexShader: 'attribute vec2 al; varying vec2 a; void main(){ a=al; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }', fragmentShader: `varying vec2 a; uniform vec3 c; uniform float k,s; float h(float n){ return fract(sin(n*91.7)*4375.5); }
+    void main(){ vec3 q=c; float o=k;
+      if(s<0.5){ float b=a.y*11.0, i=floor(b), start=h(i)*0.75, hair=step(start,a.x)*step(abs(fract(b)-0.5),0.2+0.3*a.x)*step(h(i+floor(a.x*17.0)*7.0),0.45+0.6*a.x); if(hair<0.5) discard; q=h(i*3.0)<0.3?vec3(0.03,0.01,0.03):c; }
+      else if(s<1.5){ if(a.y>a.x*1.05) discard; q=a.y<0.13?mix(c,vec3(1.0),0.75):c; o*=a.y<0.13?1.0:0.35+0.5*a.x; }
+      else if(s<2.5){ float w=0.5+0.5*sin(a.y*19.0+a.x*4.0), t=0.62*w+0.18*sin(a.y*43.0); if(a.x<t*0.9) discard; q=a.x>t+0.42?mix(c,vec3(1.0,0.95,0.7),0.8):a.x>t+0.14?c:c*0.45; }
+      else if(s<3.5){ float b=a.y*4.0, i=floor(b); if(abs(fract(b)-0.5)>0.04+0.13*a.x||a.x<0.2*h(i+3.0)) discard; q=mod(i,2.0)<0.5?mix(c,vec3(1.0),0.55):c; }
+      else if(s<4.5){ vec2 g=vec2(a.x*11.0,a.y*4.0), i=floor(g), f=abs(fract(g)-0.5); float n=h(i.x+i.y*13.0); if(n>0.18+0.6*a.x||f.x+f.y>0.12+0.36*n*(0.4+a.x)) discard; q=n<0.2?vec3(1.0):c; }
+      else { float b=a.x*4.0; if(fract(b)<0.42) discard; o*=0.25+0.7*a.x; }
+      gl_FragColor=vec4(q,o); }` });
+// Where a hanging charm points: down, but flung outward and left behind while the weapon is moving.
+const hang = new THREE.Vector3(), DOWN = new THREE.Vector3(0, -1, 0), turn = new THREE.Quaternion();
 export function createArm(look) {
-  const kind = armOf(look).id, m = MOVE[kind], group = new THREE.Group(); group.visible = false; let model = null;
+  const kind = armOf(look).id, m = MOVE[swingOf(kind)] || MOVE.sabre, group = new THREE.Group(); group.visible = false; let model = null;
   const to = new THREE.Vector3(1, 0, 0), back = new THREE.Vector3(0, 1, 0); let size = 1, span = 1, over = 0; // aimed afresh until it lands, then left alone while they fly off. over = how far past the weapon's own length they are, 0 to 1: the lean and the slash make it up
   // Never aimed far back: that way lies the camera.
   const point = (hand, x, t) => { mid.set(t?.on ? t.x : x * 2.7, (t?.on ? t.y : 2.15) + m.y, (t?.on ? clamp(t.z - 0.3, -0.8, 3) : 0.2) + (m.z || 0)).sub(hand); const flat = Math.hypot(mid.x, mid.z) || 1, k = Math.max(0.3, flat - m.near) / flat; mid.x *= k; mid.z *= k; const l = mid.length() || 1; to.copy(mid).multiplyScalar(1 / l); back.fromArray(m.from).addScaledVector(to, -back.dot(to)).normalize(); return l; };
@@ -57,8 +53,7 @@ export function createArm(look) {
   const pos = new Float32Array((RIB + 1) * 6), al = new Float32Array((RIB + 1) * 4), g = new THREE.BufferGeometry(), ix = []; for (let i = 0; i < RIB; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
   for (let i = 0; i <= RIB; i++) { al[i * 4] = al[i * 4 + 2] = i / RIB; al[i * 4 + 1] = 1; }
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('al', new THREE.BufferAttribute(al, 2)); g.setIndex(ix);
-  const smear = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { c: { value: new THREE.Color(riderOf(look).color) }, k: { value: 0 } }, vertexShader: 'attribute vec2 al; varying vec2 a; void main(){ a=al; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }', fragmentShader: `varying vec2 a; uniform vec3 c; uniform float k; float h(float n){ return fract(sin(n*91.7)*4375.5); }
-    void main(){ float b=a.y*11.0, i=floor(b), start=h(i)*0.75, hair=step(start,a.x)*step(abs(fract(b)-0.5),0.2+0.3*a.x)*step(h(i+floor(a.x*17.0)*7.0),0.45+0.6*a.x); if(hair<0.5) discard; gl_FragColor=vec4(h(i*3.0)<0.3?vec3(0.03,0.01,0.03):c,k); }` })); smear.frustumCulled = false; smear.visible = false;
+  const smear = new THREE.Mesh(g, slashPaint(look)); smear.frustumCulled = false; smear.visible = false;
   const holder = new THREE.Group(); group.add(holder); const REST = new THREE.Vector3();
   return {
     kind, group, smear,
@@ -74,15 +69,16 @@ export function createArm(look) {
     hide() { group.visible = smear.visible = false; },
     // hand = where it is held, in the same space the group lives in.
     place(u, x, hand, t) {
-      if (!model) { model = BUILD[kind](riderOf(look).color); if (m.fit) model.geometry.scale(m.fit, m.fit, m.fit); holder.add(model); }
+      if (!model) { model = armModel(look); if (m.fit) model.group.scale.setScalar(m.fit); holder.add(model.group); }
       if (u < HIT_AT + 0.02) { const far = point(hand, x, t); size = clamp(far / m.len, 0.95, 1.12); span = far; over = clamp((far / size - m.len) / 1.6, 0, 1); holder.position.y = clamp(far / size - m.len, -0.3, 0); } // too near and they choke up on the handle
       group.visible = true; const big = size * sst(-0.05, 0.05, u) * (1 - sst(0.84, 1, u)); group.scale.setScalar(Math.max(0.001, big)); group.position.copy(hand);
       const a = theta(m, u); dir(a, d0); if (m.path === 'swing') ez.copy(dir(a - 0.02, d1)).sub(d0); else ez.set(0, 1, 0); if (m.path === 'poke') group.position.addScaledVector(d0, thrust(u) * size);
       ez.addScaledVector(d0, -ez.dot(d0)).normalize(); ex.crossVectors(d0, ez); M.makeBasis(ex, d0, ez); group.quaternion.setFromRotationMatrix(M);
+      if (model.charm) { const fling = m.path === 'aim' ? 0 : sst(COCKED, HIT_AT * 0.8, u) * (1 - sst(HIT_AT, HIT_AT + 0.25, u)); hang.copy(DOWN).applyQuaternion(turn.copy(group.quaternion).invert()); hang.y += fling * 1.6; hang.z -= fling * 1.1 - Math.sin(u * 34) * 0.35 * sst(HIT_AT, HIT_AT + 0.1, u) * (1 - u); model.charm.quaternion.setFromUnitVectors(DOWN, hang.normalize()); }
       const k = sst(COCKED, HIT_AT * 0.75, u) * (1 - sst(HIT_AT + 0.05, HIT_AT + 0.2, u)); smear.visible = k > 0.01 && m.path === 'swing'; if (!smear.visible) return; smear.material.uniforms.k.value = k * 0.85;
       const from = Math.max(COCKED, u - 0.12), own = (m.len + 0.12 + holder.position.y) * big, L = Math.max(own, Math.min(span, own * 1.7) * big); for (let i = 0; i <= RIB; i++) { dir(theta(m, lerp(from, u, i / RIB)), d1); const q = i * 6, n = L * lerp(0.97, Math.min(0.72, own / L), i / RIB); pos[q] = hand.x + d1.x * L; pos[q + 1] = hand.y + d1.y * L; pos[q + 2] = hand.z + d1.z * L; pos[q + 3] = hand.x + d1.x * n; pos[q + 4] = hand.y + d1.y * n; pos[q + 5] = hand.z + d1.z * n; }
       g.attributes.position.needsUpdate = true;
     },
-    dispose() { model?.geometry.dispose(); g.dispose(); smear.material.dispose(); group.removeFromParent(); smear.removeFromParent(); },
+    dispose() { model?.dispose(); g.dispose(); smear.material.dispose(); group.removeFromParent(); smear.removeFromParent(); },
   };
 }
