@@ -1,7 +1,7 @@
 // The character creator, for phones and for the laptop's solo screen. Plain page elements, no three.js: whoever opens it says how the rider is drawn.
 //   const c = openCreator(box, { look, name, id, onChange(look), onDone({ look, name, id }), onClose(), show(box, look), buzz(ms) })
 // box = an empty positioned element it fills (needs /css/creator.css). name and id = the saved rider being changed, if it is one. show = put this look's picture (or live model) in `box`; called again on every change,
-// and it must be quick to return. onDone's id and name are null when it wasn't saved. Gives back { look, name, id, close() }: close() takes it off the page without calling anything.
+// and it must be quick to return. unsaved = this was half built already, so leaving asks first even if nothing more is changed. onDone's id and name are null when it wasn't saved. Gives back { look, name, id, close() }: close() takes it off the page without calling anything.
 //   openSaved(box, { rider, onDone(id), buzz }) is the small panel to rename, copy or delete a saved rider. id = the saved rider to show next, or null after a delete.
 // Three screens: the hub (Rider, Animal, Weapon), one screen per step, and naming it. Steps and pieces come from the parts lists, so a new part shows up here by itself.
 import { GROUPS, decode, encode, withPick, randomLook, riderOf, armOf, isCustom, baseOf, presets } from './builds.js';
@@ -26,8 +26,8 @@ function scroller(el) { const see = () => { const x = el.scrollWidth - el.client
 const centre = (list, el) => { if (!el) return; const a = list.getBoundingClientRect(), b = el.getBoundingClientRect(); list.scrollLeft += b.left - a.left - (a.width - b.width) / 2; list.scrollTop += b.top - a.top - (a.height - b.height) / 2; };
 export { scroller, centre };
 
-export function openCreator(box, { look = 0, name = '', id = null, onChange, onDone, onClose, show, buzz = (ms) => { try { navigator.vibrate?.(ms); } catch {} } }) {
-  const first = look, past = []; let at = 'hub', step = null, piece = null, tint = null, from = 'hub', shown = null; // tint = the colour part on show, or null for the shapes
+export function openCreator(box, { look = 0, name = '', id = null, unsaved = false, onChange, onDone, onClose, show, buzz = (ms) => { try { navigator.vibrate?.(ms); } catch {} } }) {
+  const first = unsaved ? null : look, past = []; let at = 'hub', step = null, piece = null, tint = null, from = 'hub', shown = null; // tint = the colour part on show, or null for the shapes
   const root = h('div', { class: 'cr', role: 'dialog', 'aria-label': 'Build a rider' }), head = h('div', { class: 'cr-head' }), tools = h('div', { class: 'cr-tools' }), done = h('div', { class: 'cr-done' }), view = h('div', { class: 'cr-show' }), nav = h('div', { class: 'cr-nav' }), work = h('div', { class: 'cr-work' });
   root.append(h('div', { class: 'cr-in' }, head, tools, done, view, nav, work)); box.replaceChildren(root);
   root.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); up(); } }); // the page behind has keys of its own
@@ -52,7 +52,7 @@ export function openCreator(box, { look = 0, name = '', id = null, onChange, onD
 
   // ---------- the hub ----------
   function hub() {
-    frame('hub', { title: id ? name : 'Your rider', sub: id ? 'Change anything you like' : 'Change as much or as little as you like', back: leave, backLabel: 'Close', end: finish() }); step = null;
+    frame('hub', { title: id ? name : 'Your rider', sub: id ? 'Change what you like' : 'Change what you like', back: leave, backLabel: 'Close', end: finish() }); step = null;
     const undo = btn('cr-tool', 'Undo', back1), clear = btn('cr-tool', 'Start over', () => set(baseOf(look))), base = h('span', {}); tools.append(undo, clear, btn('cr-tool', 'Surprise me', () => set(randomLook())));
     const turn = (d) => () => { const { base: b, picks } = decode(look); set(encode({ base: (b + d + RIDERS.length) % RIDERS.length, picks })); };
     nav.append(h('button', { type: 'button', class: 'cr-turn', 'aria-label': 'Start from the rider before', onclick: turn(-1) }, arrow('left')), base, h('button', { type: 'button', class: 'cr-turn', 'aria-label': 'Start from the next rider', onclick: turn(1) }, arrow('right')));
