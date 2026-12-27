@@ -14,25 +14,25 @@ globalThis.FontFace = class { async load() { return this; } }; globalThis.Path2D
 const R = new URL('../public/js/', import.meta.url).href, THREE = await import('three');
 const { Track } = await import(R + 'shared/track.js'), { TRACKS } = await import(R + 'shared/tracks.js'), { Mesher } = await import(R + 'render/env/geo.js'), { buildEnvironment } = await import(R + 'render/environment.js');
 
-const SIDE = 1, HIGH = 7, JUMP = 12, LOW = 0.35, KERB = 0.75; // LOW: paint, planks and pebbles under this are the road. KERB: the same for the metre beside it.
-// Part of the ride: ramps, logs to jump, the deck itself.
-const BELONGS = /\b(ramps|hurdles)\b/, SKIN = /^(road|pads|pools|water|halos|crossing|sky|moons|birds|sinks|beam|strip|crowd)/;
+const SIDE = 1, HIGH = 7, JUMP = 12, LOW = 0.4, KERB = 1; // LOW: paint, planks and pebbles under this are the road. KERB: the same for the metre beside it, where the painted stones lie.
+// Part of the ride: ramps, logs to jump, and the dangers that are built with the scenery (Scrap Heaven's crusher and magnet).
+const BELONGS = /\b(ramps|hurdles)\b|\[(jaws|magnet)\]/, SKIN = /^(road|pads|pools|water|halos|crossing|sky|moons|birds|sinks|beam|strip|crowd)/;
 
 // The space over every road, as a quick question about a point.
 function space(track) {
   const CELL = 6, G = new Map(), Q = [];
   for (const W of track.ways) for (let i = 0; i < track.N; i++) {
     const s = i * track.ds; if (W.id && !W.has(s)) continue;
-    let top = HIGH; const y = W.y[i]; for (const r of track.ramps) if ((r.way | 0) === W.id) { const q = track.delta(r.s, s); if (q > 0 && q < 60) top = JUMP; }
-    for (const g of W.gaps) { const q = track.delta(g.s0, s); if (q > -4 && q < track.delta(g.s0, g.s1) + 25) top = Math.max(top, JUMP); }
-    const o = { W, s, x: W.x[i], z: W.z[i], y, tx: W.tx[i], tz: W.tz[i], hw: W.hw[i], L: Math.min(W.hw[i] + SIDE, W.wallL[i]), R: Math.min(W.hw[i] + SIDE, W.wallR[i]), bank: W.bank[i], half: (W.rate ? W.rate[i] : 1) * track.ds * 0.6, top }; Q.push(o);
+    let top = HIGH; const y = W.y[i]; for (const r of track.ramps) if ((r.way | 0) === W.id) { const q = track.delta(r.s, s); if (q > 0 && q < 60) top = Math.max(top, Math.min(JUMP, HIGH + (60 - q) / 5)); }
+    for (const g of W.gaps) { const q = track.delta(g.s0, s); const over = q - track.delta(g.s0, g.s1); if (q > -4 && over < 25) top = Math.max(top, Math.min(JUMP, HIGH + (25 - over) / 5)); }
+    const o = { W, s, x: W.x[i], z: W.z[i], y, tx: W.tx[i], tz: W.tz[i], hw: W.hw[i], L: Math.min(W.hw[i] + SIDE, W.wallL[i]), R: Math.min(W.hw[i] + SIDE, W.wallR[i]), slope: W.slope[i], bank: W.bank[i], half: (W.rate ? W.rate[i] : 1) * track.ds * 0.6, top }; Q.push(o);
     const e = o.hw + SIDE; for (let a = Math.floor((o.x - e) / CELL); a <= Math.floor((o.x + e) / CELL); a++) for (let b = Math.floor((o.z - e) / CELL); b <= Math.floor((o.z + e) / CELL); b++) { const k = a * 65536 + b; let l = G.get(k); if (!l) G.set(k, l = []); l.push(o); }
   }
   // Rough distance to the nearest road, so far-off things are passed over at once.
   const S = 8, x0 = Math.min(...Q.map((q) => q.x)) - 60, z0 = Math.min(...Q.map((q) => q.z)) - 60, nx = Math.ceil((Math.max(...Q.map((q) => q.x)) + 60 - x0) / S), nz = Math.ceil((Math.max(...Q.map((q) => q.z)) + 60 - z0) / S), D = new Float32Array(nx * nz);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { let d = 1e9; const x = x0 + (i + 0.5) * S, z = z0 + (j + 0.5) * S; for (const q of Q) d = Math.min(d, Math.hypot(q.x - x, q.z - z) - q.hw - SIDE); D[j * nx + i] = d - S * 0.72; }
   const away = (x, z) => { const i = Math.floor((x - x0) / S), j = Math.floor((z - z0) / S); if (i >= 0 && j >= 0 && i < nx && j < nz) return D[j * nx + i]; return Math.max(x0 - x, x - x0 - nx * S, z0 - z, z - z0 - nz * S, 0) + 40; };
-  const hit = (x, y, z) => { const l = G.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL)); if (!l) return null; for (const o of l) { const dx = x - o.x, dz = z - o.z; if (Math.abs(dx * o.tx + dz * o.tz) > o.half) continue; const d = dz * o.tx - dx * o.tz, a = Math.abs(d); if (a > (d > 0 ? o.R : o.L)) continue; const h = y - o.y - o.bank * d; if (h > (a > o.hw - 0.2 ? KERB : LOW) && h < o.top) return { o, d, h }; } return null; };
+  const hit = (x, y, z) => { const l = G.get(Math.floor(x / CELL) * 65536 + Math.floor(z / CELL)); if (!l) return null; for (const o of l) { const dx = x - o.x, dz = z - o.z; const along = dx * o.tx + dz * o.tz; if (Math.abs(along) > o.half) continue; const d = dz * o.tx - dx * o.tz, a = Math.abs(d); if (a > (d > 0 ? o.R : o.L)) continue; const h = y - o.y - o.bank * d - o.slope * along; if (h > (a > o.hw - 0.2 ? KERB : LOW) && h < o.top) return { o, d, h }; } return null; };
   // Does this triangle reach in? Split it until it is certain.
   const tri = (ax, ay, az, bx, by, bz, cx, cy, cz, deep = 0) => { const x = (ax + bx + cx) / 3, y = (ay + by + cy) / 3, z = (az + bz + cz) / 3, r = Math.sqrt(Math.max((ax - x) ** 2 + (az - z) ** 2, (bx - x) ** 2 + (bz - z) ** 2, (cx - x) ** 2 + (cz - z) ** 2)); if (away(x, z) > r) return null; const h = hit(x, y, z); if (h) return h; const e = Math.max(r, Math.abs(ay - y), Math.abs(by - y), Math.abs(cy - y)); if (e < 0.22 || deep > 11) return hit(ax, ay, az) || hit(bx, by, bz) || hit(cx, cy, cz);
     // split the longest edge
@@ -72,7 +72,7 @@ for (const def of TRACKS) {
     const g = o.geometry, a = g.attributes.position, ix = g.index, n = ix ? ix.count : a.count, c = o.isInstancedMesh ? o.count : 1, m = new THREE.Matrix4(), full = first && flag('--float') && !/^(terrain|giants|far)/.test(o.name) ? [] : null;
     if (!a || a.isInterleavedBufferAttribute) return; if (!g.boundingSphere) g.computeBoundingSphere(); const bs = new THREE.Sphere();
     for (let k = 0; k < c; k++) { m.copy(o.matrixWorld); if (o.isInstancedMesh) { const im = new THREE.Matrix4(); o.getMatrixAt(k, im); m.multiply(im); } bs.copy(g.boundingSphere).applyMatrix4(m); if (S.away(bs.center.x, bs.center.z) > bs.radius && !full) continue;
-      for (let i = 0; i + 2 < n; i += 3) { for (let e = 0; e < 3; e++) { v.fromBufferAttribute(a, ix ? ix.getX(i + e) : i + e).applyMatrix4(m); P[e * 3] = v.x; P[e * 3 + 1] = v.y; P[e * 3 + 2] = v.z; } if (full) for (let e = 0; e < 9; e++) full.push(P[e]); const h = S.tri(...P); if (!h) continue; const s = src.get(key(P[0], P[1], P[2])), name = s ? s : `[${o.name || 'unnamed'}]`; if (BELONGS.test(name) || (name.startsWith('soft ') && Math.abs(h.d) > h.o.hw - 0.3 && h.h < 1.7)) continue; add(h, name); } }
+      for (let i = 0; i + 2 < n; i += 3) { for (let e = 0; e < 3; e++) { v.fromBufferAttribute(a, ix ? ix.getX(i + e) : i + e).applyMatrix4(m); P[e * 3] = v.x; P[e * 3 + 1] = v.y; P[e * 3 + 2] = v.z; } if (full) for (let e = 0; e < 9; e++) full.push(P[e]); const h = S.tri(...P); if (!h) continue; const s = src.get(key(P[0], P[1], P[2])), name = s ? s : `[${o.name || 'unnamed'}]`; if (BELONGS.test(name) || (name.startsWith('soft ') && Math.abs(h.d) > h.o.hw - 0.3 && h.h < 2.4)) continue; add(h, name); } }
     if (full?.length) solids.push([full, o.name]);
   });
   env.update(0.1, 0.016, cam, null); scan(true); for (const t of [1.7, 6.3, 14.9]) { env.update(t, 0.016, cam, null); scan(false); }

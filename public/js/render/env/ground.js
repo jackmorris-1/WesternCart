@@ -78,13 +78,16 @@ export function buildLand(track, th, hi, shape = null) { // shape(x, z, y, gap, 
   const column = (i) => { // returns [d, y, colour][]
     let cR = cR0, cR2 = cR20, cG = cG0, cS = cS0, cG2 = cG20; if (bC) { const g = track.bio.green[i], w = track.bio.snow[i], f = (a, k) => mixc(mixc(a, bC.green[k], g), bC.snow[k], w); cR = f(cR, 'road'); cR2 = f(cR2, 'road2'); cG = f(cG, 'ground'); cG2 = f(cG2, 'ground2'); cS = f(cS, 'scrub'); if (track.wet[i]) cR = cR2 = cS = cG2 = C('#1f5a5c'); }
     const hw = track.hw[i], wL = track.wallL[i], wR = track.wallR[i], R = 0.9 / Math.max(1e-4, Math.abs(track.curv[i])), inner = track.curv[i] < 0 ? 1 : -1, y = track.y[i], b = track.bank[i], tun = track.kind[i] === 2 ? 0.34 : 1, o = [];
-    const at = (d, drop, c, k = 1) => { const lim = Math.sign(d) === inner ? Math.min(Math.abs(d), Math.max(R, hw + 0.5)) * Math.sign(d) : d; o.push([lim, y + b * lim - drop - (track.id && track.has(i * track.ds) && (track.open[i] || track.split.some((q) => q[0] === i)) ? low : 0), shade(c, k * tun)]); };
+    const at = (d, drop, c, k = 1) => { const lim = Math.sign(d) === inner ? Math.min(Math.abs(d), Math.max(R, hw + 0.5)) * Math.sign(d) : d; o.push([lim, under(lim, y + b * lim - drop) - (track.id && track.has(i * track.ds) && (track.open[i] || track.split.some((q) => q[0] === i)) ? low : 0), shade(c, k * tun)]); };
+    const mouth = track.id && track.has(i * track.ds) && (track.open[i] || track.split.some((q) => q[0] === i)), under = (d, h) => { if (!mouth) return h; const T = track.main, X = track.x[i] - track.tz[i] * d, Zz = track.z[i] + track.tx[i] * d; let j = i, best = 1e9; for (let q = -16; q <= 16; q++) { const k = (i + q + N) % N, l = Math.hypot(X - T.x[k], Zz - T.z[k]); if (l < best) { best = l; j = k; } } const lat = -(X - T.x[j]) * T.tz[j] + (Zz - T.z[j]) * T.tx[j]; return Math.abs(lat) < T.hw[j] + 0.5 && best < T.hw[j] + 1 ? Math.min(h, T.y[j] + T.bank[j] * lat) : h; }; // where the two roads are one, the second never stands above the first
     const x = track.x[i], z = track.z[i], n1 = nz.fbm(x * 0.09, z * 0.09, 3), rough = (d) => shade(mixc(cS, cG2, nz(i * 0.35 + d, d * 3.1) * 0.75), 0.82 + nz(i * 0.8, d * 7) * 0.3);
     const cutAt = (sg) => { const c = (track.cuts || []).find((q) => q.side === sg && track.inRange(i / N, q.from, q.to)); return c ? smooth((((sg > 0 ? wR : wL) - hw - 5) / 5)) : 0; }; // shortcuts show a beaten path through the scrub
     const side = (sg, W) => { const by = beside(i, sg); W = Math.max(W, hw + 1.4); return by === 2 ? [[hw + 1.3, 0.5, cR], [hw + 1, 0.3, cR], [hw + 0.7, 0.1, cR], [hw + 0.4, 0, cR], [hw + 0.2, 0, cR]] : by ? [[W + 3, 2.4, cG], [W + 1.5, 0.8, mixc(cG, cS, 0.4)], [W, 0.1, rough(sg * 1)], [(hw + W) / 2 + 0.4, 0, rough(sg * 2)], [hw + 0.9, 0, rough(sg * 3)]] : [[W + 8, 2.4, cG], [W + 3, 0, mixc(cG, cS, 0.4)], [W, 0, rough(sg * 1)], [(hw + W) / 2 + 0.4, 0, mixc(rough(sg * 2), cR, cutAt(sg) * 0.8)], [hw + 0.9 + n1 * 0.7, 0, rough(sg * 3)]]; }, flank = (sg, W) => side(sg, W).map((q) => [sg * q[0], q[1], q[2]]);
-    for (const q of flank(-1, wL)) at(...q);
+    // Where the land falls away faster than the verge does, a bank of earth closes the gap under the edge.
+    const bank = (sg, q) => { const by = beside(i, sg), d = q[0] + sg * 1.6, l = Math.sign(d) === inner ? Math.min(Math.abs(d), Math.max(R, hw + 0.5)) * sg : d; at(d, Math.max(q[1] + 0.3, by ? 0 : Math.min(16, y + b * l - heightAt(x - track.tz[i] * l, z + track.tx[i] * l) + 0.7)), q[2], 0.85); };
+    const fl = flank(-1, wL), fr = flank(1, wR).reverse(); bank(-1, fl[0]); for (const q of fl) at(...q);
     for (const f of [-1, -0.74, -0.46, -0.16, 0.16, 0.46, 0.74, 1]) { const worn = Math.abs(Math.abs(f) - 0.46) < 0.01 ? 0.45 : Math.abs(f) === 1 ? 0.3 : 0.12; at(f * hw, 0, mixc(cR, cR2, clamp(worn + (nz(i * 0.12, f * 6) - 0.45) * 0.7, 0, 1)), 0.95 + n1 * 0.12); }
-    for (const q of flank(1, wR).reverse()) at(...q);
+    for (const q of fr) at(...q); bank(1, fr[fr.length - 1]);
     return o;
   };
   for (let g0 = 0; g0 < SEG; g0++) {
@@ -97,7 +100,14 @@ export function buildLand(track, th, hi, shape = null) { // shape(x, z, y, gap, 
   ribbon(track, 0, N, SEG); for (const W of track.ways.slice(1)) { const i0 = Math.round(W.s0 / track.ds); ribbon(W, i0, i0 + Math.round(W.span * N), 2); }
   // Smooth the lighting seam between ribbon pieces by leaning on the road's own slope.
   for (const g of road) { const n = g.attributes.normal; for (let i = 0; i < n.count; i++) if (n.getY(i) < 0) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i)); }
-  return { terrain: parts, road, heightAt, besideY, probe, clearance, nz, bio, stream };
+  // ---- Keeping the way clear. Ask these before standing anything near a road; they know every route, not just the main one.
+  const Near = new Map(), CELL = 12, grid = (x, z) => Math.floor(x / CELL) * 65536 + Math.floor(z / CELL); track.ways.forEach((W) => { for (let i = 0; i < N; i++) if (!W.id || W.has(i * track.ds)) { const k = grid(W.x[i], W.z[i]), o = { x: W.x[i], y: W.y[i], z: W.z[i], hw: W.hw[i], W, i }; if (Near.has(k)) Near.get(k).push(o); else Near.set(k, [o]); } });
+  const roads = (x, z, m, f) => { const R = 20 + m; for (let a = Math.floor((x - R) / CELL); a <= Math.floor((x + R) / CELL); a++) for (let b = Math.floor((z - R) / CELL); b <= Math.floor((z + R) / CELL); b++) { const l = Near.get(a * 65536 + b); if (l) for (const o of l) if (Math.hypot(o.x - x, o.z - z) < o.hw + m && f(o)) return o; } return null; };
+  const blocks = (x, z, lo, hi, m = 1) => roads(x, z, m, (o) => hi > o.y - 0.3 && lo < o.y + 7.5); // the road that something standing here from lo to hi would be in the way of, or null
+  const crosses = (a, b, m = 1) => { const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 1.5); for (let k = 0; k <= n; k++) { const t = k / n, y = lerp(a[1], b[1], t); if (blocks(lerp(a[0], b[0], t), lerp(a[2], b[2], t), y, y, m)) return true; } return false; }; // the same for a beam from a to b
+  const lowest = (x, z, m) => { let y = 1e9; roads(x, z, m, (o) => { y = Math.min(y, o.y); }); return y; }; // height of the lowest road over or near this spot
+  const flight = (s, T = track) => track.ramps.some((r) => (r.way | 0) === T.id && Math.abs(track.delta(r.s + 28, s)) < 34) || T.gaps.some((g) => track.delta(g.s0, s) > -12 && track.delta(g.s1, s) < 26); // horses are in the air along here: hang things higher
+  return { terrain: parts, road, heightAt, besideY, probe, clearance, nz, bio, stream, blocks, crosses, lowest, flight };
 }
 
 // The two dirt sheets are the same on every trail, so they are painted once and kept.

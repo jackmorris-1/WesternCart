@@ -27,7 +27,7 @@ function bottle(M, Gl, m) { const P = (y) => M.v(m, 0, y, 0); M.tube([P(-1), P(1
 
 export function rodeo(M, Gl, track, th, land, people, r) {
   const L = track.length, near = (s, d, turn = 0, k = 1) => { const o = track.at(s, {}), x = o.x - o.tz * d, z = o.z + o.tx * d; return { m: mat(x, land.heightAt(x, z), z, o.yaw + turn, k), ok: land.clearance(x, z) > 3 }; };
-  { const o = track.at(0.41 * L, {}); skull(M, Gl, mat(o.x, o.y, o.z, o.yaw + Math.PI), o.hw + 2.6); }
+  { const o = track.at(0.41 * L, {}); skull(M, Gl, mat(o.x, o.y, o.z, o.yaw + Math.PI), o.hw + 3.2); }
   for (const [u, sg] of [[0.02, -1], [0.02, 1], [0.05, 1], [0.05, -1], [0.965, 1], [0.985, -1]]) { const o = track.at(u * L, {}), p = near(u * L, sg * ((sg > 0 ? o.wallR : o.wallL) + 6), sg > 0 ? Math.PI / 2 : -Math.PI / 2); if (p.ok) stand(M, p.m, people, r); }
   let n = 0; for (const [u, d] of [[0.19, 44], [0.36, 40], [0.63, -46], [0.77, 42], [0.84, 40], [0.95, 46], [0.28, -46], [0.7, 44]]) { const p = near(u * L, d, n * 2.1); if (!p.ok) continue; n++ % 2 ? bottle(M, Gl, p.m) : boot(M, p.m); }
   // Hazard paint on the open decks: no rail, so the edge has to shout.
