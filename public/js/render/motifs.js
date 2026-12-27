@@ -5,7 +5,7 @@ import { INK, BONE, lerp, mixc, shade, sst } from './brush.js';
 import { RIDERS } from '../shared/riders.js';
 const TAU = Math.PI * 2, cos = Math.cos, sin = Math.sin, ring = (n, f) => Array.from({ length: n }, (_, i) => f((i / n) * TAU, i)), polar = (a, r) => [cos(a) * r, sin(a) * r];
 export const POPS = ['#ffc531', '#c8102e', '#ff8a2a', '#ffc531', '#ff3f8e', '#e0312a', '#ffd23a', '#ff3f8e', '#ffd23a', '#e0312a', '#c8102e', '#7d0f2a', '#e8562a', '#ff5a2a', '#ff4f7a', '#d9a441'];
-export const palette = (look) => { const c = riderOf(look).color; return { c, d: mixc(shade(c, 0.5), '#2a1030', 0.25), l: mixc(c, '#fff6e0', 0.45), p: POPS[look], b: BONE, k: INK }; };
+export const palette = (look) => { const c = riderOf(look).color; return { c, d: mixc(shade(c, 0.5), '#2a1030', 0.25), l: mixc(c, '#fff6e0', 0.45), p: POPS[motifOf(look)], b: BONE, k: INK }; };
 
 const spiral = (x, y, r, dir = 1, a0 = 0, turns = 1.4, n = 9) => Array.from({ length: n }, (_, i) => { const t = i / (n - 1), a = a0 + dir * t * turns * TAU, q = r * (1 - t * 0.86); return [x + cos(a) * q, y + sin(a) * q]; });
 const leaf = (P, x, y, a, l, fill, w = 0.05) => { const c = cos(a), s = sin(a), m = (u, v) => [x + (u * c - v * s) * l, y + (u * s + v * c) * l]; P.shape([m(0, 0), m(0.35, 0.2), m(0.75, 0.13), m(1, 0), m(0.72, -0.14), m(0.35, -0.2)], fill, w, { smooth: true }); P.line([m(0.05, 0), m(0.5, 0.03), m(0.9, 0)], w * 0.7); };
