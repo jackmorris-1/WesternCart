@@ -6,6 +6,7 @@ import { RULES } from './courses/index.js';
 import { BACKWARD, ITEM, ITEMS, pickItem, LOCAL, ROLLERS } from './items.js';
 
 export const DT = 1 / 60;
+export const DRAFT = { from: 2, to: 24, wide: 2.6, fill: 1, pull: 5, rest: 1.2 }; // SLIPSTREAM: tuck in behind somebody and they break the wind for you. A steady pull, and once it's full a slingshot worth one kick
 export const TOP = 38;            // m/s flat out
 export const MAX_RACERS = 8;
 export const COUNT = 4;           // seconds from grid to GO
@@ -272,7 +273,7 @@ export class World {
     // GALES shove you across the ridge. Dig in with a slide and you hold your ground; get caught in the air and you don't.
     if (T.gusty[r.idx % T.N] && r.trainT <= 0) { const g = T.gust(this.time).push * (r.drift ? 9 : r.air > 0 ? 40 : 29) * dt; r.kx -= o.tz * g; r.kz += o.tx * g; }
     if (this.rule?.rider) { const v = this.rule.rider(this, r, dt, o, T) || 0; if (v) { max += v; if (v > 0) rate = Math.max(rate, 2.4); } } // the one thing only this course does
-    if (r.draft > 0.15) max += 3.5;
+    if (r.draft > 0.1) max += DRAFT.pull * Math.min(1, r.draft / 0.6);
     if (r.starT > 0) { max += 8; rate = 2; }
     if (r.boostT > 0) { max += r.boostV; rate = 4.5; }
     if (r.trainT > 0) { let bend = 0; for (let q = 0; q <= 56; q += 8) bend = Math.max(bend, Math.abs(T.at(r.s + q, scratch2).curv)); max = r.trainT < 0.5 || r.whoa ? TOP + 8 : TRAIN.top - 30 * clamp(bend * 20, 0, 1); rate = 3.4; }
@@ -400,8 +401,9 @@ export class World {
       if (use !== r.useSeen) { r.useSeen = use; r.aft = inp.back ? 1 : 0; if (r.item && !r.down && !r.finT && !r.trail) { if (inp.held && !inp.back && TRAILS.has(ITEMS[r.item].id)) { r.trail = 1; this.emit('trail', r); } else this.use(r); } }
       else if (r.trail && !inp.held) { r.trail = 0; if (r.item && !r.down) this.use(r); }
       // Drafting
-      let tail = false; if (r.speed > 25) for (const t of this.racers) { if (t === r || (t.way | 0) !== T.id) continue; const gap = t.prog - r.prog; if (gap > 2.5 && gap < 22 && Math.abs(t.d - r.d) < 2.4) { tail = true; break; } }
-      r.draft = clamp(r.draft + (tail ? dt : -dt * 1.5), 0, 2); if (r.draft > 1.05) { r.draft = 0; this.boost(r, 0.9, 13); this.emit('boost', r, { k: 'draft' }); }
+      let tail = false; if (r.speed > 25 && r.trainT <= 0 && !r.down && !r.finT) for (const t of this.racers) { if (t === r || t.finT || t.down || (t.way | 0) !== T.id) continue; const gap = t.prog - r.prog; if (gap > DRAFT.from && gap < DRAFT.to && Math.abs(t.d - r.d) < DRAFT.wide + gap * 0.03) { tail = true; break; } }
+      r.draft = r.draft < 0 ? Math.min(0, r.draft + dt) : clamp(r.draft + (tail ? dt / DRAFT.fill : -dt * 1.5), 0, 1); // below zero = getting your breath back after the last one
+      if (r.draft >= 1) { r.draft = -DRAFT.rest; r.speed += 3; this.boost(r, 1.05, 11); this.emit('boost', r, { k: 'draft' }); } // the same as one kick, and it costs you nothing
       // ELBOWS. Ride right alongside somebody and your kicks fill up: the scrum is the place to be.
       if (r.speed > 24 && !r.down && this.racers.some((t) => t !== r && !t.finT && (t.way | 0) === T.id && Math.abs(t.prog - r.prog) < 6 && Math.abs(t.d - r.d) < 5)) this.earn(r, dt * 0.09);
       // Unstick anyone who somehow stops dead.

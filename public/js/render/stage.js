@@ -132,7 +132,7 @@ export class Stage {
     if (r.rideT > 0 && !r.down) fx.jets(p.x, p.y + 1.6, p.z, fxX, fxZ, vx, vz, dt * (this.lite ? 0.6 : 1));
     if (h.m.thud && grounded && this.near(p.x, p.z)) fx.poof(p.x - fxX * 1.9, gy + 0.3, p.z - fxZ * 1.9, wood ? rgb('#c9a06a') : fx.haze, 1.5); // the rider hits the dirt
     if (r.down > 0 && grounded && !wood && r.speed > 6) { const b = 2.9 - (r.grab || 0) * 1.1; for (let i = fx.n(dt * 40); i--;) fx.p(i % 2 ? 1 : 0, p.x - fxX * b + (Math.random() - 0.5), gy + 0.15, p.z - fxZ * b + (Math.random() - 0.5), vx * 0.5 + (Math.random() - 0.5) * 5, 1 + Math.random() * 3, vz * 0.5 + (Math.random() - 0.5) * 5, 0.55, i % 2 ? 0.13 : 0.4, 1.4, i % 2 ? fx.clod : fx.haze, 0.55, 1.5, i % 2 ? -18 : 0.4); } // the rider's own little furrow
-    if (r.draft > 0) for (let i = fx.n(dt * 70); i--;) fx.wind(p.x, p.y, p.z, vx, vz, rx, rz);
+    if (r.draft > 0.05) for (let i = fx.n(dt * (40 + 150 * r.draft)); i--;) fx.wind(p.x, p.y, p.z, vx, vz, rx, rz);
     if (r.starT > 0) fx.star(p.x, p.y, p.z, vx, vz, this.time);
     if (r.stumbT > 0 && grounded) fx.slide(p.x + fxX, gy, p.z + fxZ, vx, vz, rx * (Math.random() - 0.5), rz * (Math.random() - 0.5), 0, 0.7);
     if (r.spinT > 0 && !r.down && grounded && r.speed > 5) fx.slide(p.x, gy, p.z, vx, vz, Math.sin(this.time * 14), Math.cos(this.time * 14), 0, 0.6);
@@ -314,7 +314,7 @@ export class Stage {
     // Ride the stride: a small share of the horse's own rise and fall, less of it in small views.
     const by = h?.m.mesh?.skeleton?.bones[0]?.position.y; if (by !== undefined) { s.byAvg = s.byAvg === undefined ? by : damp(s.byAvg, by, 1.5, dt); s.bob = damp(s.bob, r.air > 0 ? 0 : clamp((by - s.byAvg) * 0.55, -0.055, 0.055) / Math.sqrt(this.views.length), 24, dt); }
     s.blur = damp(s.blur, clamp((sp - 0.7) * 0.05, 0, 0.02) + (r.boostT > 0 ? 0.03 : 0) + s.hit * 0.05, 6, dt);
-    s.lines = damp(s.lines, (r.boostT > 0 || r.trainT > 0 ? 0.55 : r.starT > 0 ? 0.6 : r.draft > 0.1 ? 0.32 : clamp((sp - 0.96) * 2, 0, 0.12)) + s.fly * 0.45 + s.tipT * 0.3, 9, dt); if (r.boostT <= 0) s.tint.lerp(WHITE, 1 - Math.exp(-3 * dt));
+    s.lines = damp(s.lines, (r.boostT > 0 || r.trainT > 0 ? 0.55 : r.starT > 0 ? 0.6 : r.draft > 0.1 ? 0.2 + 0.3 * Math.min(1, r.draft) : clamp((sp - 0.96) * 2, 0, 0.12)) + s.fly * 0.45 + s.tipT * 0.3, 9, dt); if (r.boostT <= 0) s.tint.lerp(WHITE, 1 - Math.exp(-3 * dt));
     const a = s.yaw + s.swing + (s.side || 0), sx = Math.sin(a), sz = Math.cos(a), fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), rx = -fz, rz = fx, L = h?.leap?.mode ? h.leap : null, jump = L && (L.mode === 1 ? 1 - smooth((L.t - 0.85) / 0.6) : L.mode === 3 ? 1 - smooth((L.t - 0.8) / 0.6) : 0) || 0; s.up = damp(s.up ?? 3.3, r.trainT > 0 ? 9.8 : L ? 4.2 : 3.3, r.trainT > 0 ? 4 : 3, dt); s.side = damp(s.side || 0, jump * (L ? L.e : 0) * (L?.mode === 3 ? -0.4 : 0.45), 5, dt); s.watch = damp(s.watch || 0, r.trainT > 0 ? 1.5 + jump * 1.6 : 0, 5, dt); const up = s.up + s.dip * 0.45 + s.bob;
     s.pos.set(p.x - sx * s.dist, s.y + up, p.z - sz * s.dist); const cg = this.clear(s.pos, r.idx, 1.5, T, r.trainT > 0);
     const g1 = T.surface(r.s + 13, clamp(r.d, -8, 8)), base = lerp(s.y, g1, 0.42); s.pitch = s.init ? base : damp(s.pitch, base, 7, dt);

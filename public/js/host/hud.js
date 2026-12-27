@@ -145,7 +145,7 @@ ${['left', 'mid', 'right'].map((k) => `<div class="v-warn ${k}"><i></i><b></b><s
       case 'block': return this.say('Blocked!');
       case 'nope': return this.say('Nobody in range', 'bad');
       case 'buck': return this.say('Too early!', 'bad');
-      case 'boost': { const t = { start: 'Flying start!', vault: 'Over the bulls!', trick: ['', '', 'Double trick!', 'Triple trick!'][e.n] || '', sling: 'Slingshot!', recoil: 'Kaboom, go!' }[e.k] || (e.k === 'slide' && e.chain > 2 ? `Chain x${e.chain}!` : e.k === 'slide' && e.lv === 3 ? 'Perfect drift!' : ''); if (t) this.say(t); return; }
+      case 'boost': { const t = { start: 'Flying start!', vault: 'Over the bulls!', trick: ['', '', 'Double trick!', 'Triple trick!'][e.n] || '', sling: 'Slingshot!', draft: 'Slipstream!', recoil: 'Kaboom, go!' }[e.k] || (e.k === 'slide' && e.chain > 2 ? `Chain x${e.chain}!` : e.k === 'slide' && e.lv === 3 ? 'Perfect drift!' : ''); if (t) this.say(t); return; }
       case 'item': return play(this.slot, [{ transform: 'scale(1.35) rotate(-6deg)' }, { transform: 'scale(1)' }], { duration: 320, easing: OUT });
       case 'lap': return e.last ? this.big('Final lap', 'Give it everything') : this.say(`Lap ${e.lap}`);
       case 'finish': { const p = e.place || this.hud.world.racers[this.i].place; this.done = true; return this.big(p === 1 ? 'You win!' : `${p}${suffix(p)} place`, clock(this.hud.world.racers[this.i].finT), 1e4); }
