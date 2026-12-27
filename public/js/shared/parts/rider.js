@@ -30,7 +30,6 @@ const HATS = [hat('none', 'No hat', {}), hat('cowboy', 'Cowboy hat', { hat: 'cow
 const coat = (id, name, shag, bulk, o) => cast(id, name, { shag, bulk, cut: 0, sharp: 0, ermine: 0, feathers: 0, spots: 0, frost: 0, claws: 0, ...o });
 const COATS = [coat('duster', 'Long duster', 0.08, 1, { cut: 'long', sharp: 1 }), coat('short', 'Short jacket', 0.3, 0.96, { cut: 'short' }), coat('collar', 'High collar coat', 0.16, 1, { cut: 'collar', sharp: 1 }), coat('plates', 'Plated coat', 0.3, 1.04, { cut: 'plates' }), coat('poncho', 'Poncho', 0.22, 1.04, { cut: 'poncho' }),
   coat('riding', 'Riding coat', 0.12, 1), coat('velvet', 'Royal coat', 0.2, 1, { ermine: 1 }), coat('parka', 'Padded parka', 0.35, 1.08), coat('hide', 'Heavy hide', 0.3, 1.16), coat('fleece', 'Sheepskin', 0.6, 1), coat('fawn', 'Spotted hide', 0.55, 0.96, { spots: 1 }), coat('feather', 'Feather coat', 0.9, 1.04, { feathers: 1 }), coat('wolf', 'Wolf fur', 1.15, 1.02, { frost: 1 }), coat('bear', 'Bear fur', 1.0, 1.16, { claws: 1 }), coat('goat', 'Mountain goat', 1.35, 1.06)];
-const NECK = [['none', 'Nothing'], ['kerchief', 'Neckerchief'], ['wrap', 'Big scarf'], ['bolo', 'Bolo tie']].map(([id, name]) => cast(id, name, { neck: id }));
 
 const PRINTS = ['Suns', 'Halos and hearts', 'Star tiles', 'Painted tiles', 'Dots', 'Owls and bats', 'Roses', 'Cactus and pins', 'Big words', 'Bells and flakes', 'Lions and castles', 'Hearts and daggers', 'Iron scrolls', 'Paisley', 'Playing cards', 'Swallows', 'Plain'].map((name, i) => ({ id: i === 16 ? 'plain' : `print${i}`, name, rider: { motif: i } }));
 
@@ -41,7 +40,6 @@ export const RIDER = [
   pick('beard', 'Beard', 'Face', 'head', BEARD), colour('beardc', 'Beard colour', 'Face', 'head', 'beard', tint('beardc')),
   pick('hat', 'Hat', 'Hat', 'head', HATS), colour('hatc', 'Hat colour', 'Hat', 'head', 'hat', tint('hatc')), colour('bandc', 'Band and trim', 'Hat', 'head', 'hat', tint('bandc')),
   pick('coat', 'Coat', 'Coat', 'body', COATS), colour('coatc', 'Coat colour', 'Coat', 'body', 'coat', tint('fur')), colour('panelc', 'Printed panels', 'Coat', 'body', 'coat', tint('panelc')), colour('trimc', 'Collar and cuffs', 'Coat', 'body', 'coat', tint('trim')), colour('tipsc', 'Fur tips', 'Coat', 'body', 'coat', tint('dye')),
-  pick('neck', 'Neck', 'Coat', 'body', NECK), colour('neckc', 'Neck colour', 'Coat', 'body', 'neck', tint('neckc')),
   colour('colour', 'Main colour', 'Colours', 'body', null, (c) => ({ rider: { color: c } })), pick('print', 'Print', 'Colours', 'body', PRINTS), colour('printc', 'Print colour', 'Colours', 'body', 'print', (c) => ({ rider: { pop: c } })),
   colour('legsc', 'Trousers', 'Colours', 'body', null, tint('legsc')), colour('bootsc', 'Boots', 'Colours', 'body', null, tint('bootsc')), colour('glovesc', 'Gloves', 'Colours', 'body', null, tint('glovesc')),
 ];
