@@ -6,7 +6,7 @@
 //   fore leg : fu elbow/shoulder (y1.18 z.58) -.57m- fk knee (.61 .55) -.44m- ff fetlock (.17 .54) -.17m- toe
 //   hind leg : hu hip (1.28 -.62) -.41m- hs stifle (.88 -.52) -.46m- hk hock (.57 -.86) -.40m- hf fetlock (.17 -.80) -.17m- toe
 //   neck1 > neck2 > head > jaw, mane1/mane2, tail1..tail5. Suffix L/R on limbs. Rider: seat spine ribs rhead, au al ah (arm), lu ll (leg), scarf scarf2.
-import { riderOf, isCustom, jobOf, motifOf } from '../shared/builds.js';
+import { riderOf, isCustom, jobOf } from '../shared/builds.js';
 import * as THREE from 'three';
 import { RIDERS } from '../shared/riders.js';
 import { ITEMS } from '../shared/items.js';
@@ -14,7 +14,8 @@ import { createItemModel, createGatling, createPods } from './props.js';
 import { createStunts } from './stunts.js';
 import { pickStunt } from '../shared/stunts.js';
 import { createArm, SPAN } from './arms.js';
-import { MOUNTS } from './mounts.js';
+import { moveOf } from './mounts.js';
+import { piecesOf } from '../shared/parts/mount.js';
 import { BONES, B } from './riderBuild.js';
 import { claim } from './riderForge.js';
 import { inkSkin } from './hides.js';
@@ -38,8 +39,8 @@ const tmp = [0, 0, 0, 0], tmp2 = [0, 0, 0, 0], wmat = new THREE.Matrix4();
 const starA = new THREE.Color(), BLACK = new THREE.Color(0, 0, 0);
 
 export function createHorse(look = 0) {
-  if (!isCustom(look)) look = ((look % RIDERS.length) + RIDERS.length) % RIDERS.length; const MV = MOUNTS[riderOf(look).mount].move;
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: THREE.DoubleSide }), paint = inkSkin(mat, jobOf(look) === 8 || motifOf(look) === 8);
+  if (!isCustom(look)) look = ((look % RIDERS.length) + RIDERS.length) % RIDERS.length; const MV = moveOf(piecesOf(riderOf(look)));
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: THREE.DoubleSide }), paint = inkSkin(mat, jobOf(look) === 8);
   const mesh = new THREE.SkinnedMesh(BARE, mat); mesh.castShadow = mesh.receiveShadow = true; mesh.scale.setScalar(SCALE); mesh.visible = false; let parts = null, free = false; // free = nobody is holding the reins
   mesh.onBeforeRender = (gl, _, cam) => { const e = cam.matrixWorld.elements, q = mesh.matrixWorld.elements, d = Math.hypot(e[12] - q[12], e[13] - q[13], e[14] - q[14]) * Math.tan((cam.fov || 60) * 0.00873) * (gl.domElement.height / gl.getCurrentViewport(port).w), p = parts[d < 5.5 ? 0 : d < 17 ? 1 : 2]; { const q = free ? p[2] : 0; mesh.geometry.setDrawRange(p[0] + q, p[1] - q); } }; // how big it looks decides how much of it we draw
   mesh.onBeforeShadow = () => { const p = parts[1], q = free ? p[2] : 0; mesh.geometry.setDrawRange(p[0] + q, p[1] - q); };

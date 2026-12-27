@@ -104,7 +104,7 @@ export const SEGS = [['hips', 0, 1.38, -0.92, 0, 1.38, -0.38, 0.27], ['body', 0,
 const sculpts = new Map();
 // Turns the volumes set by setVolumes() into a skinned mesh. box = [half width, bottom, top, back, front]; passes = how far the bone weights are blurred.
 export function sculpt(name, SEG, box, h = 0.025, passes = 7) { // surface nets on a mirrored grid
-  if (sculpts.has(name)) return sculpts.get(name); const [wide, y0, top, z0, z1] = box;
+  if (sculpts.has(name)) { const m = sculpts.get(name); sculpts.delete(name); sculpts.set(name, m); return m; } const [wide, y0, top, z0, z1] = box;
   const nx = Math.ceil(wide / h), ny = Math.ceil((top - y0) / h), nz = Math.ceil((z1 - z0) / h), W = nx + 1, H = ny + 1, F = new Float32Array(W * H * (nz + 1)), id = (i, j, k) => i + W * (j + H * k);
   const S = 4; // skip empty blocks: the field changes by at most ~1 m per m
   for (let K = 0; K <= nz; K += S) for (let J = 0; J <= ny; J += S) for (let I = 0; I <= nx; I += S) { const c = body((I + 1.5) * h, y0 + (J + 1.5) * h, z0 + (K + 1.5) * h), far = Math.abs(c) > h * S * 1.5; for (let k = K; k < Math.min(K + S, nz + 1); k++) for (let j = J; j < Math.min(J + S, ny + 1); j++) for (let i = I; i < Math.min(I + S, nx + 1); i++) F[id(i, j, k)] = far ? c : body(i * h, y0 + j * h, z0 + k * h); }
@@ -129,7 +129,7 @@ export function sculpt(name, SEG, box, h = 0.025, passes = 7) { // surface nets 
   }
   const count = new Float32Array(n).fill(1), tri = Uint32Array.from(idx); for (let q = 0; q < tri.length; q++) count[tri[q]] += 2;
   for (let pass = 0; pass < passes; pass++) { const o = w.slice(); for (let q = 0; q < tri.length; q += 3) { let a = tri[q] * nb, b = tri[q + 1] * nb, c = tri[q + 2] * nb; for (let s = 0; s < nb; s++, a++, b++, c++) { const x = w[a], y = w[b], z = w[c]; o[a] += y + z; o[b] += x + z; o[c] += x + y; } } for (let i = 0, k = 0; i < n; i++) for (let s = 0; s < nb; s++, k++) o[k] /= count[i]; w = o; }
-  const out = { pos, idx, nrm, ao, w, n, nb, SEG }; sculpts.set(name, out); return out;
+  const out = { pos, idx, nrm, ao, w, n, nb, SEG }; sculpts.set(name, out); if (sculpts.size > 34) sculpts.delete(sculpts.keys().next().value); return out; // people can mix animals for ever: only the shapes used lately are kept
 }
 // distance from the barrel's axis to the skin, for wrapping tack on snugly
 export function skinAt(z, an, cy = 1.3) { const sx = Math.sin(an), cy2 = Math.cos(an); let r = 0.16; for (let i = 0; i < 24; i++) { const d = body(sx * r, cy + cy2 * r, z); if (d > -0.001) break; r += Math.max(0.004, -d * 0.8); } return r; }

@@ -1,11 +1,11 @@
 // The sixteen patterns, one per rider: Spanish history gone punk. Each motif is drawn about the origin, roughly one unit across, y up, with the brush pen.
 // q = { c main colour, d darker, l lighter, p pop colour, b bone, k ink }
-import { riderOf, motifOf } from '../shared/builds.js';
+import { riderOf, motifOf, baseOf } from '../shared/builds.js';
 import { INK, BONE, lerp, mixc, shade, sst } from './brush.js';
 import { RIDERS } from '../shared/riders.js';
 const TAU = Math.PI * 2, cos = Math.cos, sin = Math.sin, ring = (n, f) => Array.from({ length: n }, (_, i) => f((i / n) * TAU, i)), polar = (a, r) => [cos(a) * r, sin(a) * r];
 export const POPS = ['#ffc531', '#c8102e', '#ff8a2a', '#ffc531', '#ff3f8e', '#e0312a', '#ffd23a', '#ff3f8e', '#ffd23a', '#e0312a', '#c8102e', '#7d0f2a', '#e8562a', '#ff5a2a', '#ff4f7a', '#d9a441'];
-export const palette = (look) => { const c = riderOf(look).color; return { c, d: mixc(shade(c, 0.5), '#2a1030', 0.25), l: mixc(c, '#fff6e0', 0.45), p: riderOf(look).pop ?? POPS[motifOf(look)] ?? BONE, b: BONE, k: INK }; };
+export const palette = (look, c = riderOf(look).color, p = 0) => ({ c, d: mixc(shade(c, 0.5), '#2a1030', 0.25), l: mixc(c, '#fff6e0', 0.45), p: p || riderOf(look).pop || POPS[motifOf(look)] || BONE, b: BONE, k: INK });
 
 const spiral = (x, y, r, dir = 1, a0 = 0, turns = 1.4, n = 9) => Array.from({ length: n }, (_, i) => { const t = i / (n - 1), a = a0 + dir * t * turns * TAU, q = r * (1 - t * 0.86); return [x + cos(a) * q, y + sin(a) * q]; });
 const leaf = (P, x, y, a, l, fill, w = 0.05) => { const c = cos(a), s = sin(a), m = (u, v) => [x + (u * c - v * s) * l, y + (u * s + v * c) * l]; P.shape([m(0, 0), m(0.35, 0.2), m(0.75, 0.13), m(1, 0), m(0.72, -0.14), m(0.35, -0.2)], fill, w, { smooth: true }); P.line([m(0.05, 0), m(0.5, 0.03), m(0.9, 0)], w * 0.7); };
@@ -65,7 +65,7 @@ const GLYPH = {
   A: [0.62, [[[0, 0], [0.31, 1], [0.62, 0]], [[0.12, 0.34], [0.5, 0.34]]]], B: [0.52, [[[0, 0], [0, 1]], [[0, 1], [0.4, 0.95], [0.45, 0.74], [0.3, 0.56], [0, 0.54]], [[0, 0.54], [0.4, 0.5], [0.52, 0.26], [0.38, 0.03], [0, 0]]]], D: [0.55, [[[0, 0], [0, 1]], [[0, 1], [0.38, 0.92], [0.55, 0.5], [0.38, 0.08], [0, 0]]]], E: [0.45, [[[0.45, 1], [0, 1], [0, 0], [0.45, 0]], [[0, 0.52], [0.38, 0.52]]]], F: [0.45, [[[0.45, 1], [0, 1], [0, 0]], [[0, 0.52], [0.38, 0.52]]]], H: [0.52, [[[0, 0], [0, 1]], [[0.52, 0], [0.52, 1]], [[0, 0.52], [0.52, 0.52]]]], I: [0.08, [[[0.04, 0], [0.04, 1]]]], L: [0.42, [[[0, 1], [0, 0], [0.42, 0]]]], M: [0.72, [[[0, 0], [0.05, 1], [0.36, 0.35], [0.67, 1], [0.72, 0]]]], N: [0.55, [[[0, 0], [0, 1], [0.55, 0], [0.55, 1]]]], O: [0.6, [[[0.3, 1], [0.03, 0.78], [0.0, 0.3], [0.28, 0], [0.57, 0.24], [0.58, 0.75], [0.3, 1]]]], P: [0.5, [[[0, 0], [0, 1]], [[0, 1], [0.4, 0.96], [0.5, 0.72], [0.38, 0.5], [0, 0.46]]]], R: [0.52, [[[0, 0], [0, 1]], [[0, 1], [0.4, 0.96], [0.5, 0.74], [0.38, 0.54], [0, 0.5]], [[0.22, 0.5], [0.54, 0]]]], S: [0.5, [[[0.48, 0.86], [0.26, 1], [0.03, 0.82], [0.12, 0.58], [0.4, 0.44], [0.48, 0.2], [0.24, 0], [0, 0.14]]]], T: [0.55, [[[0, 1], [0.55, 1]], [[0.275, 1], [0.275, 0]]]], U: [0.54, [[[0, 1], [0.02, 0.28], [0.27, 0], [0.52, 0.28], [0.54, 1]]]], Y: [0.56, [[[0, 1], [0.28, 0.5], [0.56, 1]], [[0.28, 0.5], [0.28, 0]]]], ' ': [0.2, []], '!': [0.1, [[[0.05, 1], [0.05, 0.32]], [[0.05, 0.12], [0.05, 0]]]],
 };
 
-// Paint an area with one rider's pattern. R = [x0, y0, x1, y1] in the pen's own units, s = size of the motif. Used on hides, coats, cloaks and blankets.
+// Paint an area with one rider's pattern. R = [x0, y0, x1, y1] in the pen's own units, s = size of the motif. Used on hides, coats, cloaks and blankets. o = colours to use instead of that rider's.
 export function fill(P, look, R, s, o = {}) {
   const q = { ...palette(look), ...o }, [x0, y0, x1, y1] = R, w = x1 - x0, h = y1 - y0, r = P.r, grid = (dx, dy, f, odd = 0.5) => { let n = 0; for (let j = 0, y = y1 - dy / 2; y > y0 - dy * 0.5; y -= dy, j++) for (let i = 0, x = x0 + dx / 2 - (j % 2 ? dx * odd : 0); x < x1 + dx * 0.5; x += dx, i++) f(x, y, i, j, n++); };
   const at = (x, y, k, a, f) => P.at(x, y, k, a, f);
