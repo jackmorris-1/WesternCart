@@ -335,18 +335,19 @@ export class Stage {
   director(v, s, world, poses, dt) {
     const T = this.track, R = world.racers; s.cutT -= dt; s.lines = 0; s.blur = 0; s.roll = 0; if (!R.length) return 55;
     if (s.cutT <= 0 || s.tgt === undefined || !R[s.tgt]) {
-      let best = 0, bs = -1e9; for (const r of R) { let k = -r.place * 1.1 + Math.random() * 3 - (r.finT ? 6 : 0) + (r.boostT > 0 || r.item ? 1 : 0); for (const q of R) if (q !== r && Math.abs(q.prog - r.prog) < 9) k += 1.4; if (k > bs) { bs = k; best = r.i; } }
+      let best = 0, bs = -1e9; for (const r of R) { let k = -r.place * 1.1 + Math.random() * 3 - (r.finT ? 6 : 0) + (r.boostT > 0 || r.item ? 1 : 0); if (v.spec.menu && T.ramps.some((q) => { const g = (q.s - r.s + T.length) % T.length; return g < 170 || g > T.length - 25; })) k -= 20; for (const q of R) if (q !== r && Math.abs(q.prog - r.prog) < 9) k += 1.4; if (k > bs) { bs = k; best = r.i; } }
       s.tgt = best; s.n = (s.n ?? -1) + 1; s.cut = world.phase === 'count' ? 3 : [0, 1, 2, 4, 1, 0, 3][s.n % 7]; s.cutT = [4.6, 5, 4.2, 5.5, 4][s.cut]; s.ct = 0; const r = R[best];
       if (s.cut === 0 || s.cut === 4) { const lead = 26 + r.speed * 1.35, o = T.at(r.s + lead, {}), sd = Math.random() < 0.5 ? -1 : 1, d = sd * (sd > 0 ? o.wallR : o.wallL) * (s.cut === 4 ? 0.5 : 0.86), lo = o.kind === 2 || s.cut === 4; s.spot = T.place(r.s + lead, d); s.pos.set(s.spot.x, T.surface(r.s + lead, d) + (lo ? 0.9 : 2.6), s.spot.z); } s.snap = true;
     }
     s.ct += dt; const r = R[s.tgt], p = poses[s.tgt], a = p.yaw, k = s.snap ? 1 : 1 - Math.exp(-7 * dt); s.snap = false;
     s.dYaw = k === 1 ? a : dampA(s.dYaw, a, 3, dt); tmp2.set(p.x, p.y + 1.5, p.z);
-    if (s.cut === 0 || s.cut === 4) { s.at.lerp(tmp2, k === 1 ? 1 : 1 - Math.exp(-14 * dt)); const d = s.pos.distanceTo(tmp2); if (s.ct > 1.5 && d > 60) s.cutT = 0; return clamp(1500 / Math.max(d, 12), 17, 62); }
+    if (!v.spec.menu && (s.cut === 0 || s.cut === 4)) { s.at.lerp(tmp2, k === 1 ? 1 : 1 - Math.exp(-14 * dt)); const d = s.pos.distanceTo(tmp2); if (s.ct > 1.5 && d > 60) s.cutT = 0; return clamp(1500 / Math.max(d, 12), 17, 62); }
     const f = Math.sin(s.dYaw), c = Math.cos(s.dYaw), rx = -c, rz = f;
-    if (s.cut === 1) tmp.set(p.x + f * 5.2 + rx * Math.sin(s.ct * 0.5) * 3, p.y + 1.3, p.z + c * 5.2 + rz * Math.sin(s.ct * 0.5) * 3); // running ahead, looking back
+    // Behind the menus: well ahead of the pack and above it, with the riders in full on the right, clear of the title.
+    if (v.spec.menu) { tmp.set(p.x + f * 13 + rx * 2, p.y + 7.4, p.z + c * 13 + rz * 2); tmp2.x += rx * 4.2; tmp2.z += rz * 4.2; } else if (s.cut === 1) tmp.set(p.x + f * 5.2 + rx * Math.sin(s.ct * 0.5) * 3, p.y + 1.3, p.z + c * 5.2 + rz * Math.sin(s.ct * 0.5) * 3); // running ahead, looking back
     else if (s.cut === 2) { const e = r.d > 0 ? -1 : 1; tmp.set(p.x + rx * e * 5 - f * 0.5, p.y + 1.2, p.z + rz * e * 5 - c * 0.5); } // alongside
     else { const w = this.time * 0.12; tmp.set(p.x - f * 15 + rx * Math.sin(w) * 9, p.y + 9, p.z - c * 15 + rz * Math.sin(w) * 9); tmp2.x += f * 9; tmp2.z += c * 9; }
-    if (s.cut !== 3) this.clear(tmp, r.idx, 0.8, this.track.on(r)); else if (T.at(r.s, loc).kind === 2) s.cutT = 0; s.pos.copy(tmp); s.at.lerp(tmp2, k === 1 ? 1 : 1 - Math.exp(-16 * dt)); return s.cut === 3 ? 55 : 60;
+    if (s.cut !== 3 || v.spec.menu) this.clear(tmp, r.idx, 0.8, this.track.on(r)); else if (T.at(r.s, loc).kind === 2) s.cutT = 0; s.pos.copy(tmp); s.at.lerp(tmp2, k === 1 ? 1 : 1 - Math.exp(-16 * dt)); return s.cut === 3 ? 55 : 60;
   }
 
   // ---- Drawing ----
