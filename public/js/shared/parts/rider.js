@@ -40,7 +40,7 @@ export const RIDER = [
   pick('hair', 'Hair', 'Face', 'head', HAIR), colour('hairc', 'Hair colour', 'Face', 'head', 'hair', tint('hairc')),
   pick('beard', 'Beard', 'Face', 'head', BEARD), colour('beardc', 'Beard colour', 'Face', 'head', 'beard', tint('beardc')),
   pick('hat', 'Hat', 'Hat', 'head', HATS), colour('hatc', 'Hat colour', 'Hat', 'head', 'hat', tint('hatc')), colour('bandc', 'Band and trim', 'Hat', 'head', 'hat', tint('bandc')),
-  pick('coat', 'Coat', 'Coat', 'body', COATS), colour('coatc', 'Coat colour', 'Coat', 'body', 'coat', tint('fur')), colour('trimc', 'Collar and cuffs', 'Coat', 'body', 'coat', tint('trim')), colour('tipsc', 'Fur tips', 'Coat', 'body', 'coat', tint('dye')),
+  pick('coat', 'Coat', 'Coat', 'body', COATS), colour('coatc', 'Coat colour', 'Coat', 'body', 'coat', tint('fur')), colour('panelc', 'Printed panels', 'Coat', 'body', 'coat', tint('panelc')), colour('trimc', 'Collar and cuffs', 'Coat', 'body', 'coat', tint('trim')), colour('tipsc', 'Fur tips', 'Coat', 'body', 'coat', tint('dye')),
   pick('neck', 'Neck', 'Coat', 'body', NECK), colour('neckc', 'Neck colour', 'Coat', 'body', 'neck', tint('neckc')),
   colour('colour', 'Main colour', 'Colours', 'body', null, (c) => ({ rider: { color: c } })), pick('print', 'Print', 'Colours', 'body', PRINTS), colour('printc', 'Print colour', 'Colours', 'body', 'print', (c) => ({ rider: { pop: c } })),
   colour('legsc', 'Trousers', 'Colours', 'body', null, tint('legsc')), colour('bootsc', 'Boots', 'Colours', 'body', null, tint('bootsc')), colour('glovesc', 'Gloves', 'Colours', 'body', null, tint('glovesc')),
