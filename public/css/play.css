@@ -289,7 +289,7 @@ p { text-wrap: pretty; }
 .act, .act b { color: var(--on); } #deck.view .act { color: var(--white); }
 .bigscreen button { opacity: 1; background: color-mix(in oklab, var(--rc) 38%, var(--ink)); color: var(--white); } .bigscreen button.you { background: var(--rc); color: var(--on); }
 /* Results: black paper and one stroke of the rider's paint, like every other screen */
-#deck > .rays { background: var(--ink); } #deck > .rays::before { left: -12%; top: 14%; width: 124%; height: 74%; transform: rotate(-7deg); opacity: 1; background: linear-gradient(100deg, color-mix(in oklab, var(--c) 72%, var(--ink)), color-mix(in oklab, var(--c) 34%, var(--ink))); -webkit-mask: var(--b1); mask: var(--b1); } #deck > .rays::after { content: ''; position: absolute; inset: 0; background: var(--grit); opacity: .22; }
+#deck > .rays { background: var(--ink); } #deck > .rays::before { left: -12%; top: 14%; width: 124%; height: 74%; transform: rotate(-7deg); opacity: 1; background: linear-gradient(100deg, color-mix(in oklab, var(--c) 54%, var(--ink)), color-mix(in oklab, var(--c) 26%, var(--ink))); -webkit-mask: var(--b1); mask: var(--b1); } #deck > .rays::after { content: ''; position: absolute; inset: 0; background: var(--grit); opacity: .22; }
 .finish { color: var(--white); grid-template-rows: minmax(0, 1fr); } .finish .posse div { border-width: 0; } .finish .posse .you { box-shadow: 0 0 0 3px var(--white); }
 .finish .me:has(.sq:not(:empty)) { gap: 2.6cqh; } .finish .me:has(.sq:not(:empty)) .place { font-size: min(32cqh, 170px); -webkit-text-stroke-width: 10px; } .finish .sq .bigscreen { max-width: calc(34cqh*16/9); } .finish .sq .pickrow .step { height: 52px; width: 46px; } .finish .me .go { min-height: min(17cqh, 64px); } .finish .sq:empty { display: none; }
 /* The count: the hint gets its own strip, so it never runs into the words on the pads */
@@ -297,3 +297,4 @@ p { text-wrap: pretty; }
 @media (orientation: portrait) { .pickpage .riders { gap: 6px; } .pickpage .riders button { aspect-ratio: .74; } }
 .award { color: var(--ink); }
 #deck.lineup .mid > *, #deck.lineup .act .sides { visibility: hidden; }
+.finish.cup:not(:has(.posse)) { grid-template-columns: minmax(0, 26em); justify-content: center; } .finish .posse div { padding-top: 0; padding-bottom: 0; } .finish.cup .posse .pl { padding-left: 8px; }

@@ -348,10 +348,10 @@ const againBtn = () => (lobby?.you?.boss !== false ? h('button', { class: 'go', 
 const drawAgain = () => { if (deck?.cup) { if (deck.boss !== !!lobby?.you?.boss) { const m = deck.cup; onResults(m); deck.boss = !!lobby?.you?.boss; } return; } const b = deck?.el.querySelector('.finish .go'); if (b) b.replaceWith(againBtn()); const c = deck?.el.querySelector('.finish .sq'); if (c) c.replaceChildren(...[squarePicker()].filter(Boolean)); };
 function onCup(m) { // between races: where you stand. At the end: nothing until the podium has been on the big screen, then your prize.
   const c = m.cup, race1 = m.rows.find((r) => r.you), boss = lobby?.you?.boss, mine = c.me; openResults(); race = null; deck.cup = m; deck.boss = !!boss; const box = (...k) => deck.el.append(h('div', { class: `finish cup${c.told ? ' end' : ''}` }, ...k));
-  if (c.over && !c.told) return box(h('div', { class: 'me' }, race1 ? placeEl(race1.place) : null, h('h1', {}, 'That’s the Grand Prix. Look up!')), h('div', { class: 'me' }, boss ? sendBtn('Skip to the awards', 'skip') : null));
+  if (c.over && !c.told) return box(h('div', { class: 'me' }, race1 ? placeEl(race1.place) : null, h('h1', {}, race1 ? 'in the last race' : 'That’s the Grand Prix'), h('p', { class: 'nxt' }, 'Look up for the podium'), boss ? sendBtn('Skip to the awards', 'skip') : null));
   const list = h('div', { class: 'posse' }, c.rows.slice(0, 8).map((r) => h('div', { style: tint(r.look), class: r.you ? 'you' : null }, h('b', { class: 'pl' }, String(r.place)), face(r.look), h('span', {}, r.name), h('em', {}, h('span', { class: 't' }, c.over ? '' : `+${r.gained}`), h('span', { class: 'n' }, String(r.pts))))));
   box(h('div', { class: 'me' }, mine ? placeEl(mine.place) : h('h1', {}, 'Grand Prix'), mine ? h('p', { class: 'pts' }, h('b', {}, `${mine.pts} points`), c.over ? '' : `Race ${c.no} of ${c.of}`) : null, c.award ? h('div', { class: 'award' }, h('b', {}, c.award.title), h('span', {}, c.award.note)) : null,
-    c.over ? (boss ? h('div', { class: 'pair' }, sendBtn('Run it back', 'again'), sendBtn('Lobby', 'lobby')) : null) : boss ? sendBtn('Next race', 'next') : h('p', { class: 'nxt' }, `Next: ${c.next}`)), list);
+    c.over ? (boss ? h('div', { class: 'pair' }, sendBtn('Race again', 'again'), sendBtn('Lobby', 'lobby')) : null) : boss ? sendBtn('Next race', 'next') : h('p', { class: 'nxt' }, `Next: ${c.next}`)), list);
   if (c.told ? mine?.place === 1 : race1?.place === 1) buzz([60, 40, 60, 40, 160]); else if (c.told) buzz(60);
 }
 function onResults(m) {

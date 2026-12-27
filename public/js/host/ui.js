@@ -10,7 +10,7 @@ import { icon } from '../shared/icons.js';
 import { TRACKS, trackById } from '../shared/tracks.js';
 import { RIDERS, ARMS } from '../shared/riders.js';
 import { MOUNTS } from '../render/mounts.js';
-import { showRider, warmRiders, mug } from '../shared/portraits.js';
+import { showRider, warmRiders, mug, small } from '../shared/portraits.js';
 import { World, DT, DRIFT_LV } from '../shared/world.js';
 import { Poses } from '../shared/poses.js';
 import { RACES, raceCount } from '../shared/tour.js';
@@ -112,13 +112,13 @@ const pic = (look) => `<img class="pic" src="/assets/riders/${look}.webp" alt=""
 const kbd = (k) => `<kbd>${esc(k)}</kbd>`;
 // Each trail's picture is a moment from a real race on it: assets/trails/<id>.webp, 640 x 400. The colours underneath show until it arrives, or if there isn't one yet.
 // They are fetched and unpacked while the title is up, the chosen trail first, and the same pictures move from screen to screen, so the picker opens complete.
-const trailPics = new Map();
+const trailPics = new Map(), faces = []; // faces: every rider's small picture, held on to so no list ever opens with gaps
 function trailPic(id, tries = 3) {
   let im = trailPics.get(id); if (im) return im; trailPics.set(id, im = new Image()); im.alt = ''; im.draggable = false; im.decoding = 'async'; let left = tries;
   im.onerror = () => { im.classList.add('gone'); if (--left) setTimeout(() => { im.src = `/assets/trails/${id}.webp?again=${left}`; }, 700 * (tries - left)); }; im.onload = () => im.classList.remove('gone'); // a dropped request gets another go; until then the card shows its colours
   im.src = `/assets/trails/${id}.webp`; return im;
 }
-async function warmTrails() { for (const t of [...TRACKS].sort((a, b) => (b.id === pick.track) - (a.id === pick.track))) await Promise.race([trailPic(t.id).decode().catch(() => {}), wait(1500)]); }
+async function warmTrails() { for (const t of [...TRACKS].sort((a, b) => (b.id === pick.track) - (a.id === pick.track))) await Promise.race([trailPic(t.id).decode().catch(() => {}), wait(1500)]); RIDERS.forEach((_, i) => { const im = faces[i] ||= new Image(); im.src ||= small(i); }); }
 const hang = () => $$('[data-pic]', ui).forEach((b) => b.prepend(trailPic(b.dataset.pic)));
 const trackCards = () => `<div class="tracks" role="radiogroup" aria-label="Trail">${TRACKS.map((t) => `<button role="radio" class="track t-${t.theme}"${t.card ? ` style="--bg: linear-gradient(${t.card})"` : ''} data-track="${t.id}" data-pic="${t.id}"><span class="tn"><b>${esc(t.name)}</b></span></button>`).join('')}</div>`;
 // One race or a Grand Prix, how many, and in what order. Tap trails to choose the order; whatever you leave out gets shuffled in.
