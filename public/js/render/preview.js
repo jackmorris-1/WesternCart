@@ -6,7 +6,7 @@ import { isCustom } from '../shared/builds.js';
 import { STUNTS } from '../shared/stunts.js';
 let one = null;
 // Where to look for each part of a rider: height and how far forward, in the animal's own space, how near, and which way they stand.
-const WHOLE = [1.72, 0.1, 7.6, null], SHOT = { head: [2.95, 0, 3.4, -0.5], body: [2.3, 0, 4.8, -0.6], back: [2.0, -0.4, 5.6, 2.55], mount: [1.7, 0.1, 7, -0.95], 'mount-head': [2.35, 1.35, 4, -0.75], 'mount-tail': [1.6, -1.1, 4.8, 2.2], weapon: [2.3, 0, 5.6, -0.35] };
+const WHOLE = [1.72, 0.1, 8.5, null], SHOT = { head: [2.95, 0, 3.4, -0.5], body: [2.3, 0, 4.8, -0.6], back: [2.0, -0.4, 5.6, 2.55], mount: [1.7, 0.1, 7, -0.95], 'mount-head': [2.3, 1.7, 4.2, -0.75], 'mount-tail': [1.6, -0.7, 5, 2.2], weapon: [2.3, 0, 5.6, -0.35] };
 export class Preview {
   static get() { return (one ||= new Preview()); }
   constructor() {
