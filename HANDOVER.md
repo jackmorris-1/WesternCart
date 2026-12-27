@@ -68,3 +68,5 @@ House style: short, plain, sentence-case words on screen; uncluttered menus that
 - **Skies:** `render/env/sky.js` is painted, not inked: long gradients, clouds that shrink to the horizon, thunderheads. `TONES` in `air.js` gives each trail a warm side, a band and a cool side, used by the clouds and far haze too. `grand()` in `moons.js` cuts any list of moons to one giant and one small one.
 - **Distance:** in `Lens` (`fx.js`) ink lines fade out between 24 and 200 m, and dots and flat colour steps between 60 and 420 m. The sky never gets them. Pen shading (`hatch`) stops by 210 m.
 - **Crates:** `CRATE` in `world.js` sets reach (2.75 m) and time to come back (1.2 s). One crate from a row, never two.
+- **Race picker:** `trackCards` in `host/ui.js`, styles at the end of `host.css`. Six cards across, each filled by `assets/trails/<id>.webp` (640 x 400, a moment from a real race). A new trail needs one; without it the card shows its colours. The lobby's riders sit in one slim row so the cards get the room.
+- **Tests:** run `net.test.js` on its own. It checks timing and can fail when the other suites share the machine.
