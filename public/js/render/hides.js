@@ -131,7 +131,7 @@ export function paintHide(look, F) {
   return cv;
 }
 const badge = (P, q, n) => [() => M.luces(P, q), () => M.halo(P, q), () => M.zellige(P, q), () => M.azulejo(P, q, 0), () => { for (const [x, y] of [[0, 0], [0.7, 0.5], [-0.7, 0.5], [0.7, -0.5], [-0.7, -0.5], [0, 0.95], [0, -0.95]]) P.disc(x, y, 0.3, q.b, 0.05); }, () => M.owl(P, q), () => M.rose(P, q, q.b, q.p), () => M.bolt(P, q), () => M.word(P, q, 'OLE', 0.95, q.b), () => M.bell(P, q), () => M.lion(P, { ...q, p: '#ffc531' }, q.d), () => M.heart(P, { ...q, c: q.p }, 0.9), () => M.reja(P, q), () => M.paisley(P, q), () => M.card(P, q, 0), () => M.swallow(P, q)][motifOf(n)]?.(); // 16 = plain, nothing printed
-export { badge };
+export { badge, blanket };
 // chips and scratches: the paint job has been ridden hard
 function wear(P, f, look, R, k) { const g = P.g, r = P.r, o = new Float32Array(7), c = new THREE.Color(); for (let i = 0; i < 90; i++) { const x = lerp(f.x0, f.x1, r()), y = lerp(0.7, 2.1, r()); if (!f.at(x, y, o)) continue; c.setRGB(o[3], o[4], o[5]); g.fillStyle = '#' + c.getHexString(); const s = 0.006 + r() ** 3 * 0.03, p = []; for (let j = 0; j < 6; j++) { const a = (j / 6) * TAU, q = s * (0.5 + r()); p.push([x + Math.cos(a) * q * 1.8, y + Math.sin(a) * q]); } P.trace(p); g.fill(); } P.spray(-0.3, 0.5, 1.2, 160, 'rgba(96,44,30,.5)', 0.008); }
 // the saddle blanket: the rider's own pattern in a striped border, with a fringe
