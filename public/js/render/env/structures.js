@@ -118,6 +118,11 @@ function grandstand(M, track, th, land, s0, q, sg, people) {
 export function bridge(M, track, th, land) {
   const N = track.N, wood = th.wood.map((h) => C(h)), dk = C(th.wood[1], 0.72);
   for (const b of track.def.bridges || []) {
+    if (b.style === 'isle') { // a painted rail by each jump; where it stops, the island's edge is open
+      const L = track.length, on = (s) => { const i = Math.floor((s % L) / track.ds) % N; return !track.gap[i] && !track.edge[i]; }, Q = (s, sg, y) => { const o = track.at(s % L, {}), d = sg * (o.hw + 0.8); return [o.x - o.tz * d, o.y + o.bank * d + y, o.z + o.tx * d]; };
+      for (let s = b.from * L, k = 0; s < b.to * L; s += 4, k++) { if (!on(s)) continue; const next = on(s + 4) && s + 4 < b.to * L; for (const sg of [-1, 1]) { M.beam(Q(s, sg, -0.4), Q(s, sg, 1.4), 0.3, k % 2 ? C(th.paint) : wood[0]); if (next) for (const h of [0.65, 1.2]) M.beam(Q(s, sg, h), Q(s + 4, sg, h), 0.2, h > 1 ? C(th.accent) : wood[1]); } }
+      continue;
+    }
     if (b.style === 'wall' || b.style === 'isle' || b.style === 'ridge') continue; const rope = b.style === 'rope';
     const s0 = b.from * track.length + 0.6, s1 = b.to * track.length; let k = 0; const P = (s, d, y) => { const o = track.at(s, {}); return [o.x - o.tz * d, o.y + o.bank * d + y, o.z + o.tx * d]; };
     for (let s = s0; s < s1; s += 1.02, k++) { if (track.gap[Math.floor(s / track.ds) % N]) continue; const o = track.at(s, {}), w = o.hw + 0.75 + ((k * 37) % 7) * 0.05, m = local(mat(o.x, o.y - 0.28, o.z, o.yaw), 0, 0, 0, 0, 0, -Math.atan(o.bank)); M.box(m, 0, 0, 0, w * 2, 0.3, 0.92, shade(wood[(k * 7) % 3], 0.88 + ((k * 13) % 5) * 0.06), true); }
