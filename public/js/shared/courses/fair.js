@@ -20,12 +20,12 @@ export const fair = {
   [21.5, -180, 22.8, 14], [29, -167, 22.8, 14], [36.3, -153.8, 24.5, 14], [40.5, -139.4, 26.1, 14], [41.5, -124.5, 26, 14], [40, -109.5, 24.5, 14], [35.9, -95.1, 23.8, 14.3], [28.9, -81.8, 25, 14.6],
   [19.8, -69.9, 25.5, 14.9], [10.4, -58.1, 25.7, 15], [3.6, -44.8, 25.8, 15], [0.7, -30.1, 25.9, 15], [0.1, -15, 26, 15],
   ],
-  falls: [{ from: 67.4, to: 72.6 }], gaps: [{ from: 68.75, to: 70.75 }], edges: [], bridges: [{ from: 62.6, to: 68.7, style: 'coaster' }], tunnels: [], canyons: [], biomes: [],
+  falls: [{ from: 67.4, to: 72.6 }], gaps: [{ from: 68.75, to: 70.75 }], edges: [], bridges: [{ from: 66.1, to: 68.7, style: 'ridge' }], tunnels: [], canyons: [], biomes: [],
   ramps: [{ u: 68.05, h: 2.9, w: 1.06 }], boxes: [3.2, 24, 50, 78, 104], pads: [{ u: 1.4, d: 0 }, { u: 64.6, d: 0 }], hurdles: [],
   hazards: [{ type: 'boulders', look: 'teacup', from: 12, to: 25, n: 2 }, { type: 'ball', look: 'chairs', u: 44.6, w: 1.05 }, { type: 'bulls', look: 'carousel', from: 83.5, to: 97, n: 2 }, { type: 'ball', look: 'chairs', u: 113.4, w: 1.05, ph: 1.4 }],
   // Straight on, out over nothing. The cloud only holds while the eye is shut.
   ways: [{ name: 'The Cloud Bridges', from: 29.4, to: 65.8, bot: 0.5, boxes: [0.42], bridges: [{ from: 0.1, to: 0.9, style: 'cloud' }], pads: [{ u: 0.3, d: 0.5 }, { u: 0.66, d: -0.5 }], points: [[249.4, 71.9, 30, 11], [236.4, 42.9, 30, 10.5], [205.4, 27.9, 31, 10], [167.4, 23.9, 32, 10], [131.4, 7.9, 33, 10], [117.4, -26.1, 33.5, 10], [139.4, -56.1, 33, 10], [177.4, -60.1, 32, 10], [211.4, -44.1, 31.5, 10], [245.4, -44.1, 31, 10.5], [268.4, -69.1, 31.5, 11], [279.4, -100.1, 33, 12]] }],
-  marks: { jump: 69.7, ring: 69.9, coaster: [61.8, 68.7], cloth: [[9, 27], [83, 119]] },
+  marks: { jump: 69.7, ring: 69.9, coaster: [66.1, 68.7], cloth: [[9, 27], [83, 119]] },
 };
 
 // THE EYE. Shut, stirring, open, closing: eighteen seconds, over and over. Everything here follows from the race clock, so every screen agrees.

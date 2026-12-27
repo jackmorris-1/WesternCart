@@ -24,6 +24,8 @@ export const AIR = {
   mirror: A('#4a5f7e', '#b0afb8', '#fadcc6', ['#d0bdb8', '#fff0dc', 120, 600, 0.92], ['#1c1823', '#67545f', '#bb9a92', '#fbf0e2'], { cloud: ['#a59cab', '#fff2e6'], bank: [0.9, 0.46], amt: 0.16, light: ['#ffeedd', 3.7], hemi: ['#ccd0dc', '#84707a', 2.1], dust: ['#eedcd0', '#a58b88'] }),
   dragon: A('#0f181d', '#36474a', '#d09250', ['#6d6552', '#ffbe78', 45, 330, 0.92], ['#12100d', '#47372a', '#8f7549', '#e6cf98'], { pull: 0.55, wear: 0.95, cloud: ['#2e3634', '#a87e50'], bank: [0.7, 0.5], amt: 0.45, light: ['#ffdcaa', 3.3], hemi: ['#a0b0aa', '#66492f', 2.9], mist: [2, 0.55, 24], glow: 0.3, dust: ['#bca87c', '#6a583c'] }),
 };
+TONES.fair = ['#ffc49a', '#f0a0cc', '#7fd4cc'];
+AIR.fair = A('#7a74dc', '#e6a4d0', '#ffd2a6', ['#dfb8e2', '#ffe2c4', 150, 760, 0.84], ['#2c1c50', '#7e5cae', '#e09cc0', '#fff0e2'], { pull: 0.14, sat: 1.12, rich: 1.1, wear: 0.4, cloud: ['#c4a0e4', '#fff2e6'], bank: [0.8, 0.5], amt: 0.2, light: ['#ffe8d0', 3.6], hemi: ['#d6ccff', '#a8d8bc', 2.2], shade: 0.2, glow: 0.1, dust: ['#f6dcec', '#c4a2de'] });
 // rich = how much stronger than written the sky, haze and ramp come out. One number, so a trail can be warmed up or calmed down without repainting it.
 const hsl = {}, deep = (h, k) => { const c = new THREE.Color(h); c.getHSL(hsl); return '#' + c.setHSL(hsl.h, Math.min(1, hsl.s * k), hsl.l).getHexString(); };
 for (const k in AIR) { const a = AIR[k], f = (h) => deep(h, a.rich); a.tones = TONES[k].map(f); a.ramp = a.ramp.map(f); if (a.cloud) a.cloud = a.cloud.map(f); for (const q in a.sky) a.sky[q] = f(a.sky[q]); const [c, w, near, len, most] = a.haze; a.haze = [f(c), f(w), near * 1.12, len * 1.08, most - 0.03]; }

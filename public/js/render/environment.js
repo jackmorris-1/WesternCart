@@ -29,10 +29,13 @@ import * as herd from './env/herd.js';
 import * as scrap from './env/scrap.js';
 import * as mirror from './env/mirror.js';
 import * as dragon from './env/dragon.js';
+import * as fair from './env/fair.js';
 Object.assign(THEMES, { neon: neon.theme, bahia: bahia.theme, herd: herd.theme, scrap: scrap.theme, mirror: mirror.theme, dragon: dragon.theme });
+THEMES.fair = fair.theme;
 
 // The big maps: how each one shapes its land, what gets built on it, and which stock scenery it keeps.
 const BIG = { wonders: { build: wonders, mesas: true, wild: { locals: false, range: false } }, dunes: { build: dunes, land: duneLand }, mine: { build: mine, land: cavern }, falls: { build: jungle, land: abyss }, storm: { build: storm, land: crag, wild: { locals: false, range: false } }, peak: { build: peakland, land: massif, cell: 330 }, neon: neon.big, bahia: bahia.big, herd: herd.big, scrap: scrap.big, mirror: mirror.big, dragon: dragon.big };
+BIG.fair = fair.big;
 
 export { THEMES };
 
