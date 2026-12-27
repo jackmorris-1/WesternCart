@@ -22,7 +22,7 @@ export const MOUNT = [
   { id: 'maneColour', name: 'Mane colour', step: 'Mane and tail', kind: 'colour', of: 'mane', shot: 'mount-head', options: one('maneC') },
   { id: 'tail', name: 'Tail', step: 'Mane and tail', kind: 'pick', shot: 'mount-tail', options: pick('tail', [['none', 'None'], ['horse', 'Long tail'], ['deer', 'White flick'], ['reindeer', 'Short flick'], ['elk', 'Stub'], ['bull', 'Tassel'], ['wolf', 'Wolf brush'], ['braid', 'Braid'], ['knot', 'Tied up'], ['fox', 'Fox brush'], ['rattle', 'Rattle']]) },
   { id: 'tailColour', name: 'Tail colour', step: 'Mane and tail', kind: 'colour', of: 'tail', shot: 'mount-tail', options: one('tailC') },
-  { id: 'fur', name: 'Coat', step: 'Coat', kind: 'pick', shot: 'mount', options: pick('fur', [['sleek', 'Sleek'], ['shaggy', 'Shaggy']]) },
+  { id: 'fur', name: 'Coat', step: 'Coat', kind: 'pick', shot: 'mount', options: pick('fur', [['sleek', 'Sleek'], ['long', 'Shaggy']]) },
   { id: 'coatColour', name: 'Coat colour', step: 'Coat', kind: 'colour', of: 'fur', shot: 'mount', options: colours((c) => ({ rider: { coat: c, dyed: 1, night: light(c) < NIGHT ? 1 : 0 } })) },
   { id: 'marks', name: 'Markings', step: 'Coat', kind: 'pick', shot: 'mount', options: pick('marks', [['none', 'None'], ['dapple', 'Dapples'], ['patches', 'Paint patches'], ['spots', 'Appaloosa'], ['leopard', 'Leopard spots'], ['stripes', 'Stripes'], ['bones', 'Bones']]) },
   { id: 'marksColour', name: 'Markings colour', step: 'Coat', kind: 'colour', of: 'marks', shot: 'mount', options: one('marksC') },

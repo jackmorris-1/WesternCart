@@ -2,7 +2,7 @@
 import { riderOf, rowOf, baseOf } from '../shared/builds.js';
 import * as THREE from '/vendor/three/build/three.module.js';
 import { RIDERS } from '../shared/riders.js';
-import { MOUNTS, BEASTS, HORNS, MANES, TAILS, COLLARS, FACEGEAR, volumes, shapeName, shaggy, settle, hang } from './mounts.js';
+import { MOUNTS, BEASTS, HORNS, MANES, TAILS, COLLARS, FACEGEAR, volumes, shapeName, shaggy, longCoat, settle, hang } from './mounts.js';
 import { piecesOf } from '../shared/parts/mount.js';
 import { Builder, setBones, setVolumes, sculpt, hit, skinAt, VOL, SEGS } from './sculpt.js';
 import { dressRider } from './people.js';
@@ -39,11 +39,11 @@ export function buildRider(look) {
   const wob = (q) => Math.sin(q.x * 9 + q.y * 5) * Math.sin(q.z * 7.3 - q.y * 6.1);
   const hue = (h) => (h ? C(h) : null), muz = light ? mix(coat, C('#5d463c'), R.dyed ? 0.35 : 0.65) : dark, marks = R.marks || (X.dapple ? 'dapple' : X.paint ? 'patches' : 'none'), faceMarks = R.faceMarks || (X.blaze ? 'blaze' : 'none'), maneC = hue(R.maneC);
   // light patches keep their colour on a dyed coat, dark ones become a deeper shade of it. Markings on a pale coat are drawn dark, or nobody would see them.
-  const tk = { coat, mane: maneC || mane, marks: R.marks, faceMarks: R.faceMarks, w: (h) => C(R.marksC || h), d: (h) => (R.dyed ? mix(mul(coat, 0.5), C(h), 0.25) : C(h)) }, spot = R.marksC ? C(R.marksC) : light && !X.paint ? mix(coat, C('#1c100e'), 0.8) : white, faceC = R.faceMarksC ? C(R.faceMarksC) : faceMarks === 'mask' ? C('#17100f') : white;
+  const tk = { coat, mane: R.dyed ? mul(coat, 0.45) : mane, marks: R.marks, faceMarks: R.faceMarks, w: (h) => C(R.marksC || h), d: (h) => (R.dyed ? mul(coat, 0.55) : C(h)) }, spot = R.marksC ? C(R.marksC) : !X.paint && coat.r + coat.g + coat.b > 0.6 ? mix(coat, C('#1c100e'), 0.95) : white, faceC = R.faceMarksC ? C(R.faceMarksC) : faceMarks === 'mask' ? C('#17100f') : white;
   const cell = (q, s, r, keep) => { const u = q.z * s, i = Math.floor(u), v = q.y * s + (i % 2 ? 0.5 : 0) + (q.x > 0 ? 0 : 0.35), j = Math.floor(v), a = Math.sin(i * 12.9 + j * 78.2) * 43758.5, h = a - Math.floor(a); return h > keep ? 0 : sst(r, r * 0.62, Math.hypot(u - i - 0.5 - (h - 0.5) * 0.45, v - j - 0.5 + (h * 7 % 1 - 0.5) * 0.3)); }; // uneven spots, none the same place twice
   const marked = (q, c) => { // whatever is printed on the coat
     if (marks === 'patches') { const n = Math.sin(q.z * 4.6 + 1.2) + Math.sin(q.y * 5.3 + q.z * 2.2) + Math.sin(q.x * 6 + 0.6) * 0.7; c = mix(c, spot, sst(0.72, 0.86, n)); }
-    else if (marks === 'spots') { const n = q.z + Math.sin(q.y * 9 + q.z * 4) * 0.05, on = sst(-0.28, -0.4, n) * sst(0.86, 1.0, q.y); c = mix(mix(c, spot, on), coat, on * cell(q, 8.5, 0.36, 0.8)); if (on < 0.5 && q.y > 0.95) c = mix(c, spot, cell(q, 9, 0.24, 0.3) * sst(0.5, 0.0, q.z)); } // a blanket over the rump with the coat showing through in spots
+    else if (marks === 'spots') { const n = q.z + Math.sin(q.y * 9 + q.z * 4) * 0.05, on = sst(-0.28, -0.4, n) * sst(0.86, 1.0, q.y); c = mix(mix(c, spot, on), coat, on * cell(q, 8.5, 0.36, 0.8)); if (on < 0.5 && q.y > 0.95) c = mix(c, spot, cell(q, 7.5, 0.3, 0.6) * sst(1.4, 1.1, q.z)); } // a blanket over the rump with the coat showing through in spots
     else if (marks === 'leopard') { const o = cell(q, 8.2, 0.44, 0.9), i = cell(q, 8.2, 0.24, 0.9); c = mix(c, spot, Math.max(0, o - i * 0.75)); }
     else if (marks === 'stripes') { const f = q.z + Math.sin(q.y * 7) * 0.06 + (q.y < 0.95 ? 0 : (q.y - 1.3) * (q.z > 0.4 ? -0.75 : 0.35)), n = q.y < 0.92 ? Math.sin(q.y * 46) : Math.sin(f * 34 + Math.sin(q.y * 11) * 0.5); c = mix(c, spot, sst(0.15, 0.55, n)); }
     return c; };
@@ -74,7 +74,7 @@ export function buildRider(look) {
   // head, horns, mane, tail and trimmings: any piece on any other, see mounts.js
   const saddle = C(R.saddleC || '#8a4a26'), saddleD = R.saddleC ? mul(saddle, 0.6) : C('#5a321c'), tack = C(R.tackC || '#5a321c'), plain = p.body === 'horse' && p.head === 'horse', same = p.body === p.head && p.mane === p.body, tube = (...a) => b.tube(...a);
   const k = { coat, mane, look, b, skin, tube, hit, ball: (...a) => b.ball(...a), bodyW, rnd, strand, tailP, tailW, rope: (r, c) => strand(0, 0, r, 0.86, c, 7), hair: same ? tube : (pts, ...a) => tube(settle(pts), ...a), lock: same ? tube : (pts, ...a) => tube(hang(pts), ...a), plain, vols, w: tk.w, dyed: R.dyed, paint: C(R.paintC || R.color), tack, eyes: R.eyes, eyesC: hue(R.eyesC), hornsC: hue(R.hornsC), maneC, tailC: hue(R.tailC), collarC: hue(R.collarC), faceGearC: hue(R.faceGearC) };
-  if (SP.dress) SP.dress(b, k); else { HD.head(b, k); for (const [set, id] of [[HORNS, p.horns], [MANES, p.mane], [TAILS, p.tail], [COLLARS, p.collar], [FACEGEAR, p.faceGear]]) { set[id]?.(b, k); b.tile = 'hair'; b.proj = null; } if (p.fur === 'shaggy') shaggy(b, k); }
+  if (SP.dress) SP.dress(b, k); else { HD.head(b, k); for (const [set, id] of [[HORNS, p.horns], [MANES, p.mane], [TAILS, p.tail], [COLLARS, p.collar], [FACEGEAR, p.faceGear]]) { set[id]?.(b, k); b.tile = 'hair'; b.proj = null; } if (p.fur === 'shaggy') shaggy(b, k); if (p.fur === 'long') longCoat(b, k); }
   // Lower legs: knees, hocks, tendons, fetlocks, hooves
   b.rough = 0.8; b.tile = null; const K = 1.2 * (SP.leg || 1), paws = SP.paws && (R.dyed ? mix(coat, C('#e9edf6'), 0.25) : C(SP.paws)), socks = R.socks || (R.socksC && !X.socks.some(Boolean) ? [1, 1, 1, 1] : X.socks), sockC = C(R.socksC || '#f3ece0'), up = R.sockUp || 0, hoof = R.hoofC && C(R.hoofC); b.proj = wild && paws ? null : 0; [['L', 1], ['R', -1]].forEach(([s, x], si) => {
     const sock = (i, top) => (q) => { if (hoof && q.y < (paws ? 0.05 : 0.088)) return hoof; const on = socks[i] && sst(top + up + 0.03, top + up - 0.02, q.y + wob(q) * 0.02); if (paws) return mix(mul(paws, q.y < 0.05 ? 0.6 : 1), sockC, on && q.y > 0.05 ? on : 0);
