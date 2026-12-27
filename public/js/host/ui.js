@@ -129,7 +129,7 @@ function show(name, html, focus = '[data-main]') { screen = name; body.dataset.s
 // ---------------------------------------------------------------- screens
 function title() {
   party = false; racing = false; hold = paused = false; hud.clear(); views = []; play('menu'); if (session.phase !== 'title') session.quit(); if (attract) attract.stale = attract.stale || !attract.world; showAttract(pick.track);
-  show('title', `<div class="title"><h1 data-in="left"><span>Dust Devil</span><strong>Derby</strong></h1><nav data-in>
+  show('title', `<div class="title"><h1 data-in="left"><img src="/assets/ui/logo.webp" width="1200" height="885" alt="Dust Devil Derby"></h1><nav data-in>
 <button class="btn red big" data-main data-go="solo">Ride solo</button><button class="btn gold big" data-go="party">Host a party</button><a class="btn line" href="/join">Join on this device</a></nav></div>`);
 }
 function solo() {
@@ -147,7 +147,7 @@ function lobby() {
 let qrFor = ''; function drawCode() {
   const box = $('.qr', ui); if (!box) return; const j = session.join || {}, code = session.code || '';
   const c = $('.code', ui); if (c.dataset.v !== code) { c.dataset.v = code; c.innerHTML = [...(code || '····')].map((l) => `<b>${esc(l)}</b>`).join(''); }
-  if (j.url && (box.dataset.v !== j.url)) { box.dataset.v = j.url; const q = qrcode(0, 'M'); q.addData(j.url); q.make(); const n = q.getModuleCount(); let d = ''; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`; box.innerHTML = `<svg viewBox="-2 -2 ${n + 4} ${n + 4}" shape-rendering="crispEdges"><path d="${d}" fill="#1c0f22"/></svg>`; }
+  if (j.url && (box.dataset.v !== j.url)) { box.dataset.v = j.url; const q = qrcode(0, 'M'); q.addData(j.url); q.make(); const n = q.getModuleCount(); let d = ''; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`; box.innerHTML = `<svg viewBox="-2 -2 ${n + 4} ${n + 4}" shape-rendering="crispEdges"><path d="${d}" fill="#120d0a"/></svg>`; }
   const text = (j.text || j.url || '').replace(/^https?:\/\//, ''); $('.url', ui).textContent = text; $('.wifi span', ui).textContent = /^(\d+\.){3}\d+/.test(text) ? 'Phones need to be on the same Wi-Fi as this screen' : 'Works from any network';
 }
 const bars = (p) => { const n = !p.connected ? 0 : !p.rtt ? 2 : p.rtt < 35 ? 3 : p.rtt < 90 ? 2 : 1; return `<i class="bars b${n}"><u></u><u></u><u></u></i>`; };

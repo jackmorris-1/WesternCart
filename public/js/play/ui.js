@@ -47,7 +47,7 @@ let lock = null; async function wake() { try { if (!lock || lock.released) lock 
 
 // ---------- Sheets ----------
 function sheet(name, build) { closeDeck(); screen_ = name; app.replaceChildren(h('main', { id: 'sheet' }, h('div', { class: 'rays' }), build)); }
-const logo = () => h('div', { class: 'logo', svg: 'Dust Devil<br> Derby' });
+const logo = () => h('div', { class: 'logo', svg: '<img src="/assets/ui/logo.webp" width="1200" height="885" alt="Dust Devil Derby">' });
 
 function codeScreen(problem) {
   paint(me.look); let input;
