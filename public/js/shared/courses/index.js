@@ -9,3 +9,6 @@ import { fair, fairRule } from './fair.js';
 export const COURSES = [neon, bahia, herd, scrap, mirror, dragon];
 export const RULES = { neon: neonRule, bahia: bahiaRule, herd: herdRule, scrap: scrapRule, mirror: mirrorRule, dragon: dragonRule };
 COURSES.push(fair); RULES.fair = fairRule;
+import { motel, motelRule } from './motel.js';
+COURSES.push(motel);
+RULES.motel = motelRule;

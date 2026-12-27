@@ -43,6 +43,7 @@ export const GAITS = [
 const NAMES = ['dirt', 'scrub', 'wood', 'stone', 'metal', 'water', 'snow'], ID = Object.fromEntries(NAMES.map((n, i) => [n, i]));
 const ROAD = { neon: 'stone', bahia: 'stone', dragon: 'stone', mirror: 'water', peak: 'dirt' }, DECK = { neon: 'metal', scrap: 'metal' }, SECOND = { bahia: 'water', scrap: 'metal', herd: 'wood' }, STYLE = { ridge: 'stone', wall: 'stone', isle: 'dirt' };
 ROAD.fair = 'wood'; DECK.fair = 'wood'; SECOND.fair = 'snow'; STYLE.cloud = 'snow';
+ROAD.motel = 'stone'; SECOND.motel = 'stone';
 const maps = new WeakMap();
 function survey(T, def) { // worked out once for each path, then it is one lookup a frame
   const N = T.N, A = new Uint8Array(N), road = ID[(T.id && SECOND[def.id]) || ROAD[def.id] || 'dirt'], spec = T.spec, span = T.span || 1, list = (spec || def).bridges || [];

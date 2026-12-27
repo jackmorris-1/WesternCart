@@ -28,6 +28,8 @@ TONES.fair = ['#ffb47e', '#f58ac6', '#58d6c4'];
 AIR.fair = A('#4f4ccf', '#c884e6', '#ffb888', ['#d49ae6', '#ffcf9e', 190, 900, 0.72], ['#2c1c50', '#7e5cae', '#e09cc0', '#fff0e2'], { pull: 0.1, sat: 1.2, rich: 1.12, wear: 0.3, cloud: ['#b48af0', '#ffe6d8'], bank: [0.75, 0.5], amt: 0.16, light: ['#ffe6c8', 3.9], hemi: ['#d2c4ff', '#b8f0cc', 2.3], shade: 0.16, glow: 0.06, dust: ['#f6dcec', '#c4a2de'] });
 // rich = how much stronger than written the sky, haze and ramp come out. One number, so a trail can be warmed up or calmed down without repainting it.
 const hsl = {}, deep = (h, k) => { const c = new THREE.Color(h); c.getHSL(hsl); return '#' + c.setHSL(hsl.h, Math.min(1, hsl.s * k), hsl.l).getHexString(); };
+TONES.motel = ['#ffe0c8', '#e08ab0', '#3a2a68'];
+AIR.motel = A('#101f48', '#2f6a88', '#f0a0bc', ['#a8749c', '#ffc8d8', 70, 420, 0.86], ['#1a1438', '#71387a', '#dc7ca2', '#ffe0dc'], { pull: 0.38, sat: 1.2, wear: 0.4, cloud: ['#33457a', '#e79ab4'], bank: [0.6, 0.34], amt: 0.2, light: ['#ffe0ea', 2.9], hemi: ['#9ad0d8', '#8a4a70', 2.6], mist: [2, 0.5, 26], glow: 0.35, dust: ['#f0b8c8', '#a8688a'] });
 for (const k in AIR) { const a = AIR[k], f = (h) => deep(h, a.rich); a.tones = TONES[k].map(f); a.ramp = a.ramp.map(f); if (a.cloud) a.cloud = a.cloud.map(f); for (const q in a.sky) a.sky[q] = f(a.sky[q]); const [c, w, near, len, most] = a.haze; a.haze = [f(c), f(w), near * 1.12, len * 1.08, most - 0.03]; }
 // A trail's colours with its air put on top.
 export function airy(th, id) {

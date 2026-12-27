@@ -23,6 +23,7 @@ const free = (m) => { if (m.dispose) m.dispose(); (m.group || m).removeFromParen
 const PRE = Math.max(1.9, COUNT - 1.6); // seconds of fly-in before we settle behind the horse
 const CALM = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches; // asked for less motion: the view never tips
 const FAR = 2600, tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), loc = {}, loc2 = {};
+const DOORWOOD = [[0.1, 0.3, 0.5], [0.94, 0.82, 0.88], [0.75, 0.3, 0.5]];
 
 export class Stage {
   constructor(canvas, { quality = 'high' } = {}) {
@@ -260,6 +261,8 @@ export class Stage {
         for (const [k, sg] of [[h, -e.sg], [o, e.sg]]) if (k) { k.fling = { t: 0, sg, k: 0.5, c: LEVEL[3] }; k.hold = 0.06; } for (const v of this.views) if (v.s && (v.spec.racer === e.i || v.spec.racer === e.j)) { v.s.shake = Math.max(v.s.shake, 0.55); v.s.punch = Math.max(v.s.punch || 0, 0.5); } break; }
       case 'zap': { for (let k = 0, x0 = e.x, z0 = e.z; k < 9; k++) { const c = LEVEL[k % 2 ? 1 : 3]; fx.p(2, x0, e.y + 2 + k * 4, z0, (Math.random() - 0.5) * 14, 60, (Math.random() - 0.5) * 14, 0.28, 0.7, 7, c, 1, 0.1, 0); } fx.explode(e.x, e.y, e.z, 0.7, true); quake(80, 1.1); if (this.near(e.x, e.z)) { this.comic.add(C.BOLT, e.x, e.y + 5, e.z, { size: 9, life: 0.3, c: LEVEL[1] }); this.comic.add(C.CRACKS, e.x, e.y, e.z, { size: 6.5, life: 1, flat: 1, c: LEVEL[3] }); } break; }
       case 'poof': fx.poof(e.x, e.y, e.z); break;
+      case 'door': if (e.k === 'lit') { fx.boostPop(x, y, z, vx, vz, LEVEL[2]); mine((s) => { s.kick = 1; }); } else { for (let k = fx.n(22); k--;) fx.p(1, x + (Math.random() - 0.5) * 4, y + Math.random() * 4.4, z + (Math.random() - 0.5) * 4, vx * (0.5 + Math.random() * 0.5) + (Math.random() - 0.5) * 9, 2 + Math.random() * 7, vz * (0.5 + Math.random() * 0.5) + (Math.random() - 0.5) * 9, 0.9, 0.3 + Math.random() * 0.3, 0.2, DOORWOOD[k % 3], 1, 0.4, -20); quake(16, 0.3, x, z); mine((s) => { s.shake = Math.max(s.shake, 0.3); }); } break; // Motel Nowhere's doors
+      case 'alarm': quake(22, 0.28); break;
       case 'stumble': fx.land(x, y, z, vx, vz, 0.8); for (let i = fx.n(12); i--;) fx.p(1, x, y + 0.4, z, vx * 0.6 + (Math.random() - 0.5) * 9, 3 + Math.random() * 5, vz * 0.6 + (Math.random() - 0.5) * 9, 0.9, 0.22, 0, rgb('#8a5a2c'), 1, 0.4, -20); if (e.by >= 0 && e.k !== 'kick') this.strike(poses, e.i, e.i, { sg: Math.random() < 0.5 ? -1 : 1, k: e.k === 'blast' ? 1.15 : 0.75, by: e.by }); mine((s) => { s.shake = Math.max(s.shake, 0.55); s.dip = -0.7; }); break;
       case 'barrel': { const b = this.barrels[e.c]; if (!b) break; { fx.impact(b.b.x, b.b.y, b.b.z, vx, vz, 1); if (b.down <= 0) { b.down = 3.2; const a = Math.random() - 0.5; b.v.set(vx * 0.75 - vz * a * 0.4, 8 + Math.random() * 3, vz * 0.75 + vx * a * 0.4); b.w.set(9 + Math.random() * 6, 0, (Math.random() - 0.5) * 14); } } break; }
       case 'use': { const id = ITEMS[e.item]?.id; if (id === 'sixshooter' || id === 'shotgun') h?.m.act(id, e.face || 1); else if (THROWN.has(id)) { const f = e.face < 0 || id === 'snake' ? -1 : 1, dx = Math.sin(p?.yaw || 0) * f, dz = Math.cos(p?.yaw || 0) * f; h?.m.act('toss', f); // a puff and a few lines the way it went

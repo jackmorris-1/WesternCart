@@ -78,6 +78,8 @@ const BANK = {
   bounce: [0.6, (sr) => { let p = 0, q = 0; const f = filt(sr); return (t) => { p += (105 + 520 * t * t * 3 + 38 * Math.sin(TAU * 17 * t) * Math.exp(-t * 4)) / sr; q += 1; return Math.sin(TAU * p + 1.4 * Math.sin(TAU * p * 0.5)) * env(t, 0.004, 0.17) + f.run(noise(), 500, 1).lp * env(t, 0.001, 0.03); }; }],
   ghost: [1.6, (sr) => { const f = filt(sr), g = filt(sr); let p = 0, q = 0; return (t) => { const b = 330 + 190 * Math.sin(Math.min(1, t / 1.3) * 2.8) + 9 * Math.sin(TAU * 5.4 * t); p += b / sr; q += b * 1.492 / sr; const n = noise(); return (Math.sin(TAU * p) * 0.6 + Math.sin(TAU * q) * 0.3 + f.run(n, b * 2, 14).bp * 1.1 + g.run(n, 3400, 2).bp * 0.12) * hump(t, 1.6, 0.35); }; }],
   tumblers: [0.9, (sr) => { const f = filt(sr), g = filt(sr); let c = 0; return (t) => { const k = Math.abs(Math.sin(t * 11)); if (rnd() < 0.05 * k) c = noise(); c *= 0.9; return (g.run(c, 3400, 1).bp * 1.6 + f.run(noise(), 700 + 900 * k, 2).bp * k * 0.6) * hump(t, 0.9, 0.12); }; }],
+  alarm: [0.62, (sr) => { const m = modes([[2093, 0.8, 0.05], [2637, 1, 0.045], [4186, 0.4, 0.03]]), f = filt(sr); let q = 0; return (t) => { q += 22 / sr; const x = (q % 1) / 22; return (m(x) * Math.min(1, x / 0.0006) + f.run(noise(), 3600, 2).bp * env(x, 0.0004, 0.004) * 0.6) * hump(t, 0.62, 0.05); }; }], // two brass bells and a hammer between them
+  doorway: [0.9, () => { const a = modes([[523, 0.8, 0.4], [784, 0.7, 0.34], [1046, 0.6, 0.3], [1568, 0.4, 0.2]]); return (t) => a(t) * Math.min(1, t / 0.004) * (1 + 0.2 * Math.sin(TAU * 6 * t)); }], // the lobby chime
   // Drum kit
   kick: [0.3, (sr) => { let p = 0; const f = filt(sr); return (t) => { p += (47 + 125 * Math.exp(-t * 42)) / sr; return Math.tanh(1.5 * Math.sin(TAU * p) * env(t, 0.001, 0.085)) + f.run(noise(), 2500, 0.7).bp * env(t, 0.0005, 0.005) * 0.4; }; }],
   snare: [0.28, (sr) => { const m = modes([[186, 0.8, 0.05], [331, 0.5, 0.035]]), f = filt(sr); return (t) => m(t) * 0.7 + f.run(noise(), 1900, 0.5).hp * env(t, 0.001, 0.055) * 0.8; }],
@@ -276,6 +278,8 @@ export class Sound {
       case 'horn': if (e.k === 'bell') { this.play('bell', 0.8, 1.6); this.play('bell', 0.7, 1.7, 0.16); } this.note('horn', 34, 0.9, 0, 1.2); this.note('horn', 41, 0.6, 0.12, 1.1); break; // the herd is about to lean
       case 'bell': for (let k = 0; k < 4; k++) { this.play('bell', 0.85, k % 2 ? 0.62 : 0.78, k * 0.34); } P('surge', 0.5, 0.7, 0.4); break; // the harbour bell: the sea is going out
       case 'splash': H('splash', 1.1); P('burble', 0.6, 1.2, 0.1); break;
+      case 'door': if (e.k === 'lit') { this.play('doorway', g, 1); P('whoosh', 1, 1.1, 0.03); P('slab', 0.6, 1.5, 0.22); } else { H('crack', 0.8, 0.8); P('crate', 1, 0.8); P('debris', 0.6, 1.4, 0.04); } break; // through the light, or through the wood
+      case 'alarm': P('alarm', 1.1); break;
       case 'netted': P('lasso', 1, 0.8); P('slide', 0.7, 0.9, 0.05); break;
       case 'crust': P('stone', 1, 1.3); P('debris', 0.9, 1.5, 0.05); P('burble', 0.8, 1, 0.2); break;
       case 'twin': this.play('ding', g, 1.7); this.play('ding', g * 0.8, 2.2, 0.06); P('ping', 0.8, 1.6); P('gust', 0.8, 1.6, 0.04); break;
