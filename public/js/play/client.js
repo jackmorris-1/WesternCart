@@ -43,7 +43,7 @@ export class Client {
     else if (m.t === 'sig') this.sig(m.data);
     else if (m.k === 'lobby') { this.lobby = m; if (m.phase === 'lobby') { this.raceInfo = null; this.world = null; } this.emit('lobby', m); }
     else if (m.k === 'race') { const was = this.raceInfo; if (was && was.race === m.race && was.track === m.track && was.you === m.you && was.riders.length === m.riders.length) return; this.raceInfo = m; this.world = null; if (this.view) this.makeWorld(); this.emit('race', m); }
-    else if (m.k === 'hud') { this.hud = m; this.emit('hud', m); } else if (m.k === 'results') this.emit('results', m);
+    else if (m.k === 'hud') { this.hud = m; this.emit('hud', m); } else if (m.k === 'results') this.emit('results', m); else if (m.k === 'pic') this.emit('pic', m);
     else if (m.k === 'ev') { const you = this.raceInfo?.you; if (!Array.isArray(m.e)) return; if (this.view) { this.events.push(...m.e); if (this.events.length > 200) this.events.splice(0, this.events.length - 200); } for (const e of m.e) if (e.i === you || e.i === -1 || e.j === you || e.to === you || e.by === you) this.emit('fx', e); }
   }
   sig(d) {

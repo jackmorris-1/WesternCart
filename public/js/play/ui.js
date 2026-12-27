@@ -1,5 +1,6 @@
 // The phone (or second laptop): join, lobby, race controller, results.
-import { riderOf, armOf, cleanLook } from '../shared/builds.js';
+import { riderOf, armOf, baseOf, isCustom, cleanLook, presets } from '../shared/builds.js';
+import { openCreator, openSaved, scroller, centre } from '../shared/creator.js';
 import { layout as screenCells, squareName } from '../shared/squares.js';
 import { Client } from './client.js';
 import { Tilt, pictureRotation, screenAngle, tiltPossible } from './tilt.js';
@@ -7,7 +8,7 @@ import { icon, ICONS } from '../shared/icons.js';
 import { RIDERS, ARMS } from '../shared/riders.js';
 import { ITEMS, ITEM, BACKWARD } from '../shared/items.js';
 import { TRACKS, trackById } from '../shared/tracks.js';
-import { showRider, warmRiders, textOn, small } from '../shared/portraits.js';
+import { showRider, warmRiders, textOn, small, large, pictures, gotPicture } from '../shared/portraits.js';
 
 const Q = new URLSearchParams(location.search), HASH = new URLSearchParams(location.hash.slice(1));
 const seat = Q.get('seat') || '', KEY = 'ddd' + seat;
@@ -21,9 +22,10 @@ const startLook = (v) => cleanLook(/^\d+$/.test(v) ? +v % RIDERS.length : v) ?? 
 const me = {
   code: (/^\/([A-Za-z]{4})$/.exec(location.pathname)?.[1] || Q.get('code') || '').toUpperCase().replace('JOIN', ''),
   name: Q.get('name') || HASH.get('n') || get('name', ''), look: startLook(Q.get('look') ?? HASH.get('l') ?? get('look', null)),
-  mode: handheld ? HASH.has('t') ? 'tilt' : get('steer', 'thumb') : 'keys', range: get('range', 23), assist: get('help', false), view: get('view', !handheld), sound: get('sound', !handheld), flip: false,
+  mode: handheld ? HASH.has('t') ? 'tilt' : get('steer', 'thumb') : 'keys', saved: get('saved', null), range: get('range', 23), assist: get('help', false), view: get('view', !handheld), sound: get('sound', !handheld), flip: false,
 };
 if (Q.has('phone')) { me.mode = Q.get('phone') || 'tilt'; me.view = Q.get('view') === '1'; }
+if (HASH.has('r')) try { const have = presets.list(), ids = new Set(have.map((p) => p.id)); presets.put([...have, ...JSON.parse(HASH.get('r')).filter((p) => !ids.has(p.id))]); } catch {} // saved riders come along to the secure page, which can't see what this one keeps
 if (HASH.has('n')) history.replaceState(null, '', location.pathname + location.search);
 
 const app = document.getElementById('app'), tilt = new Tilt(); tilt.range = me.range;
@@ -35,7 +37,7 @@ function h(tag, attrs = {}, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) e.append(c); return e;
 }
 const art = (id) => h('i', { svg: icon(id), 'aria-hidden': 'true' });
-const face = (look) => h('i', { class: 'mug', style: `background-image:url(${small(look)})`, 'aria-hidden': 'true' }); // head and shoulders, for lists and small buttons
+const face = (look) => h('i', { class: 'mug', 'data-look': look, style: `background-image:url(${small(look)})`, 'aria-hidden': 'true' }); // head and shoulders, for lists and small buttons
 const tint = (look) => `--rc:${riderOf(look)?.color || '#ece0c6'};--on:${textOn(look)}`; // a rider's colour, and what to write in on top of it
 const paint = (look) => { const s = document.documentElement.style; s.setProperty('--c', riderOf(look).color); s.setProperty('--on', textOn(look)); };
 const suffix = (n) => (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
@@ -63,30 +65,58 @@ function codeScreen(problem) {
   if (!handheld) input.focus();
 }
 
-function riderPicker(taken, pick) {
-  const grid = h('div', { class: 'riders', role: 'group', 'aria-label': 'Riders' });
-  // Built once. Tapping only moves the highlight, so nothing is redrawn or decoded again.
-  const mark = () => RIDERS.forEach((_, i) => { const b = grid.children[i]; b.setAttribute('aria-pressed', String(i === me.look)); b.disabled = taken.has(i) && i !== me.look; });
-  grid.append(...RIDERS.map((r, i) => h('button', { type: 'button', style: `--rc:${r.color}`, 'aria-pressed': String(i === me.look), 'aria-label': r.name, disabled: taken.has(i) && i !== me.look, onclick: () => { if (i === me.look) return; me.look = i; put('look', i); paint(i); buzz(8); mark(); pick?.(i); } }, face(i))));
-  setTimeout(() => warmRiders(me.look), 300); return h('div', { class: 'pickbox' }, grid, h('button', { type: 'button', class: 'dice', onclick: () => { const free = RIDERS.map((_, i) => i).filter((i) => i !== me.look && !taken.has(i)); if (free.length) grid.children[free[Math.floor(Math.random() * free.length)]].click(); } }, 'Surprise me'));
+// ---------- Pictures of made-up riders: the laptop draws them ----------
+const drawnBig = new Set(); let asking = 0; const canDraw = () => client?.seated && !client.hostAway;
+const askBig = (look) => { clearTimeout(asking); asking = setTimeout(() => { if (canDraw()) client.send({ k: 'draw', v: look, big: true }); }, 120); }; // when you've stopped tapping. The newest wins.
+const askAgain = () => { pictures.ask = (look) => { if (canDraw()) client.send({ k: 'draw', v: look, big: false }); }; for (const b of document.querySelectorAll('.drawing')) askBig(b.dataset.want); }; // setting `ask` asks for everything still missing
+// Your rider, large. A made-up one keeps the picture that's there until the new one lands. If the laptop is busy or gone, you see the rider it was made from.
+function stand(box, look) {
+  if (box.dataset.want === String(look) && box.firstChild) return;
+  box.dataset.want = look; clearTimeout(box.late); box.classList.remove('late'); const made = isCustom(look) && !drawnBig.has(look); box.classList.toggle('drawing', made);
+  if (!isCustom(look)) return showRider(box, look); if (!made) return land(box, look); if (!box.querySelector('.pic')) showRider(box, baseOf(look)); askBig(look);
+  box.late = setTimeout(() => { if (!box.classList.contains('drawing')) return; const now = box.dataset.look; if (baseOf(/^\d+$/.test(now) ? +now : now) !== baseOf(look)) showRider(box, baseOf(look)); box.classList.add('late'); }, 1800);
 }
+function land(box, look) { const im = new Image(); im.className = 'pic'; im.alt = ''; im.draggable = false; im.src = large(look); im.decode().then(() => { if (box.dataset.want !== String(look)) return; clearTimeout(box.late); box.classList.remove('drawing', 'late'); box.dataset.look = look; box.replaceChildren(im); }, () => {}); }
+function onPic(m) { const look = cleanLook(m.look); if (!isCustom(look) || typeof m.u !== 'string' || !m.u.startsWith('data:image/')) return; if (m.size === 'large') { drawnBig.add(look); if (drawnBig.size > 60) drawnBig.delete(drawnBig.values().next().value); } gotPicture(look, { [m.size === 'large' ? 'large' : 'small']: m.u }); }
+addEventListener('picture', ({ detail: look }) => { for (const i of document.querySelectorAll('.mug[data-look]')) if (i.dataset.look === look) i.style.backgroundImage = `url(${small(look)})`; if (drawnBig.has(look)) for (const b of document.querySelectorAll('.drawing')) if (b.dataset.want === look) land(b, look); });
+
+// ---------- Your rider: ride as they are, pick another, or go and build one ----------
+const savedNow = () => presets.list().find((p) => p.id === me.saved && p.look === me.look), riderName = (look, saved) => saved?.name || (isCustom(look) ? 'Your own rider' : riderOf(look).name);
+const inRoom = () => !!client && !client.over && client.seated && !!lobby; let maker = null, hopOn = false, ended = null, entered = false; // entered = has been past the rider screen. hopOn = say "ready" as soon as we're in. ended = the room went away while you were building
+function choose(look, id = null) { me.look = look; me.saved = id; put('look', look); put('saved', id); paint(look); if (inRoom()) client.send({ k: 'look', v: look }); }
 
 function riderScreen() {
-  paint(me.look); let input, title; const hero = h('div', { class: 'hero' });
-  const show = () => { showRider(hero, me.look); title.textContent = riderOf(me.look).name; input.placeholder = riderOf(me.look).name.split(' ')[0]; };
-  const page = h('form', { class: 'page two pickpage', onsubmit: (e) => { e.preventDefault(); me.name = input.value.trim(); put('name', me.name); input.blur(); toSteering(); } }, logo(),
-    h('div', { class: 'col' }, hero, title = h('h1', { style: 'text-align:center' })),
-    h('div', { class: 'col' }, riderPicker(new Set(), show),
-      h('div', { class: 'name' }, h('label', { for: 'nm' }, 'Your name'), input = h('input', { id: 'nm', maxlength: 14, autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done', value: me.name })),
-      h('button', { class: 'go' }, 'Saddle up')), h('div', { class: 'grow' }));
-  show(); sheet('rider', page);
+  paint(me.look); const room = inRoom() && entered, hero = h('div', { class: 'hero' }), title = h('h1', {}), more = h('button', { type: 'button', class: 'mini', onclick: () => openSaved(app, { rider: savedNow(), buzz, onDone: (id) => { const p = presets.list().find((x) => x.id === id); if (p) choose(p.look, p.id); else { me.saved = null; put('saved', null); } riderScreen(); } }) }, 'More');
+  const input = room ? null : h('input', { id: 'nm', maxlength: 14, autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'done', value: me.name, oninput: () => { me.name = input.value.trim(); } }), taken = () => new Set((lobby?.players || []).filter((p) => p.pid !== lobby.you?.pid).map((p) => p.look));
+  const list = presets.list(), odd = isCustom(me.look) && !savedNow() ? [{ id: null, name: 'Not saved', look: me.look }] : [], mine = [...odd, ...list], draft = get('draft', null);
+  const own = mine.map((p) => h('button', { type: 'button', style: tint(p.look), onclick: () => pick(p.look, p.id) }, face(p.look), h('span', {}, p.name))), stock = RIDERS.map((r, i) => h('button', { type: 'button', style: `--rc:${r.color}`, 'aria-label': r.name, onclick: () => pick(i, null) }, face(i)));
+  const pick = (look, id) => { if (look === me.look && id === me.saved) return; choose(look, id); buzz(8); show(); };
+  // Built once. Tapping only moves the highlight, so nothing is redrawn or decoded again.
+  const mark = () => { const t = taken(), now = savedNow(); mine.forEach((p, i) => own[i].setAttribute('aria-pressed', String(p.look === me.look && (p.id === (now?.id ?? null))))); stock.forEach((b, i) => { b.setAttribute('aria-pressed', String(i === me.look && !now)); b.disabled = t.has(i) && i !== me.look; }); };
+  const show = () => { const p = savedNow(); stand(hero, me.look); title.textContent = riderName(me.look, p); more.hidden = !p; if (input) input.placeholder = riderOf(me.look).name.split(' ')[0]; mark(); };
+  const strip = mine.length ? scroller(h('div', { class: 'mine', role: 'group', 'aria-label': 'Your riders' }, own)) : null;
+  const page = h('form', { class: `stable${mine.length ? '' : ' none'}`, onsubmit: (e) => { e.preventDefault(); if (input) { me.name = input.value.trim(); put('name', me.name); input.blur(); } buzz(12); ride(); } },
+    h('div', { class: 'shown' }, hero, title, h('div', { class: 'minis' }, h('button', { type: 'button', class: 'mini', onclick: () => build({ look: me.look, name: savedNow()?.name || '', id: savedNow()?.id || null }) }, 'Edit'), h('button', { type: 'button', class: 'mini', onclick: () => { if (draft) return build({ ...draft, unsaved: true }); const free = RIDERS.map((_, i) => i).filter((i) => i !== me.look && !taken().has(i)); build({ look: free[Math.floor(Math.random() * free.length)] ?? 0, name: '', id: null }); } }, draft ? 'Keep building' : 'Create'), more)),
+    h('div', { class: 'pickers' }, strip ? h('h2', {}, 'Your riders') : null, strip, h('h2', {}, 'Ready-made'), h('div', { class: 'riders', role: 'group', 'aria-label': 'Ready-made riders' }, stock)),
+    h('div', { class: 'off' }, input ? h('div', { class: 'name' }, h('label', { for: 'nm' }, 'Your name'), input) : null, h('button', { class: 'go' }, !room ? 'Ride' : lobby.you?.boss || lobby.phase !== 'lobby' ? 'Ride this one' : 'Ready')));
+  sheet('rider', page); page.mark = mark; show(); if (strip) requestAnimationFrame(() => centre(strip, own.find((b) => b.getAttribute('aria-pressed') === 'true'))); setTimeout(() => warmRiders(baseOf(me.look)), 300);
+}
+// The big button. Straight into the room, and already marked ready: nobody who just wants to race has to press anything twice.
+function ride() { hopOn = true; if (inRoom() && entered) return enter(); toSteering(); }
+function enter() { client.send({ k: 'look', v: me.look }); if (me.name && lobby.you && me.name !== lobby.you.name) client.send({ k: 'name', v: me.name }); screen_ = ''; if (lobby.you) lobby.you.look = me.look; onLobby(lobby); if (client.state !== 'joined') status({ state: client.state }); }
+
+// The creator. The laptop draws the pictures, so take a seat first if we haven't got one. What you're building is kept as you go: a race starting, or a reload, never loses it.
+function build(from) {
+  if (me.code && (!client || client.over)) join(true);
+  closeDeck(); screen_ = 'creator'; const box = h('main', { id: 'maker' }), keep = (look) => put('draft', { look, name: maker?.name ?? from.name, id: maker?.id ?? from.id }), over = () => { put('draft', null); maker = null; if (canDraw()) client.send({ k: 'edit', v: null }); /* the laptop stops showing it half built */ if (ended) { const e = ended; ended = null; return status(e); } riderScreen(); };
+  const look = cleanLook(from.look) ?? 0; app.replaceChildren(box); paint(look); maker = openCreator(box, { look, name: String(from.name || ''), id: from.id || null, unsaved: from.unsaved, show: stand, buzz, onChange: (v) => { paint(v); keep(v); }, onClose: over, onDone: ({ look: v, id, ride: off }) => { choose(v, id); if (isCustom(v) && canDraw()) client.send({ k: 'draw', v, big: false }); over(); if (off && screen_ === 'rider') ride(); } });
 }
 
 function toSteering() { if (!handheld || me.mode !== 'tilt') { fullscreen(); join(); } else if (!tiltPossible() && !local) secureScreen(); else tiltScreen(); }
 
 async function secureScreen() {
   let info = {}; try { info = await (await fetch('/api/info')).json(); } catch {}
-  const host = /^\d+\.\d+\.\d+\.\d+$/.test(location.hostname) ? location.hostname : info.ips?.[0], url = info.tlsPort && host ? `https://${host}:${info.tlsPort}/${me.code}#n=${encodeURIComponent(me.name)}&l=${me.look}&t=1` : null;
+  const host = /^\d+\.\d+\.\d+\.\d+$/.test(location.hostname) ? location.hostname : info.ips?.[0], url = info.tlsPort && host ? `https://${host}:${info.tlsPort}/${me.code}#n=${encodeURIComponent(me.name)}&l=${me.look}&t=1&r=${encodeURIComponent(JSON.stringify(presets.list()))}` : null;
   if (!url) { me.mode = 'thumb'; return join(); }
   const steps = iOS ? ['Tap Turn on tilt.', ['Safari says the connection is not private. Tap ', h('b', {}, 'Show Details'), '.'], ['Tap ', h('b', {}, 'visit this website'), ', then ', h('b', {}, 'Visit Website'), '.']]
     : ['Tap Turn on tilt.', ['Chrome says your connection is not private. Tap ', h('b', {}, 'Advanced'), '.'], ['Tap ', h('b', {}, 'Proceed to ', host), '.']];
@@ -107,32 +137,36 @@ async function useTilt(p) { const r = await p; if (r === 'ok') { me.mode = 'tilt
 function fullscreen() { if (iOS || !handheld || window.top !== window) return; document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation.lock?.('natural')).catch(() => {}); }
 
 // ---------- Connection ----------
-function join() {
-  if (client) client.close?.(); lobby = race = null; put('name', me.name); put('look', me.look);
+function join(quiet) { // quiet = take the seat, but stay on the screen you're on
+  put('name', me.name); put('look', me.look); if (!quiet && inRoom()) return enter(); if (client) client.close?.(); lobby = race = null;
   client = new Client({ code: me.code, name: me.name || riderOf(me.look).name.split(' ')[0], look: me.look, view: me.view, seat }); window.client = client;
-  client.input.assist = me.assist; wake(); waiting('Finding the room');
-  client.on('status', status); client.on('lobby', onLobby); client.on('race', onRace); client.on('hud', onHud); client.on('fx', onFx); client.on('results', onResults);
+  client.input.assist = me.assist; wake(); if (!quiet) waiting('Finding the room');
+  client.on('status', status); client.on('lobby', onLobby); client.on('race', onRace); client.on('hud', onHud); client.on('fx', onFx); client.on('results', onResults); client.on('pic', onPic);
 }
-const waiting = (msg) => sheet('wait', h('div', { class: 'page' }, logo(), h('div', { class: 'grow' }), h('h1', { style: 'text-align:center', role: 'status' }, msg), h('div', { class: 'grow' })));
+const waiting = (msg, build) => sheet('wait', h('div', { class: 'page' }, logo(), h('div', { class: 'grow' }), h('h1', { style: 'text-align:center', role: 'status' }, msg), build ? h('button', { class: 'alt', onclick: riderScreen }, 'Change rider') : null, h('div', { class: 'grow' })));
+const busy = () => !!maker || screen_ === 'rider'; // choosing or building a rider: news from the room waits until you're done
 
 function status(s) {
   const old = document.getElementById('link'); old?.remove();
-  if (s.state === 'joined') { try { sessionStorage.setItem(`${KEY}.live`, me.code); } catch {} return; }
+  if (s.state === 'joined') { try { sessionStorage.setItem(`${KEY}.live`, me.code); } catch {} askAgain(); return; }
+  if (maker && ['error', 'closed', 'kicked', 'replaced'].includes(s.state)) { ended = s; return client.close?.(); }
   if (['error', 'closed', 'kicked', 'replaced'].includes(s.state)) {
     try { sessionStorage.removeItem(`${KEY}.live`); } catch {} client.close?.();
     const why = s.state === 'closed' ? 'That room has closed.' : s.state === 'kicked' ? (s.why === 'full' ? 'Every horse is taken right now.' : 'You were taken off the trail by the big screen.') : s.state === 'replaced' ? 'You’re riding from another tab now.' : { nocode: `There’s no room called ${me.code}. Check the big screen.`, full: 'Every horse is taken. Ask someone to hop off.', slow: 'Too many tries. Wait a few seconds and go again.' }[s.why] || 'Couldn’t join. Try again.';
     if (s.why === 'nocode' || s.state === 'closed') me.code = ''; return codeScreen(why);
   }
-  if (s.state === 'connecting' && !lobby) return;
+  if (busy() || (s.state === 'connecting' && !lobby)) return;
   releaseAll(); const away = s.state === 'host-away';
   (deck?.el || app).append(h('div', { class: 'panel', id: 'link', role: 'status' }, h('i', { class: 'wheel', svg: icon('horseshoe') }), h('h1', {}, away ? 'Lost the big screen' : 'Getting you back on your horse'), h('p', {}, away ? 'It’s probably reloading. Your seat is saved.' : 'Your seat is saved. Your horse keeps running until you’re back.')));
 }
 
 // ---------- Lobby ----------
 function onLobby(m) {
-  lobby = m; if (m.you) { if (cleanLook(m.you.look) !== null) me.look = m.you.look; paint(me.look); }
+  const was = lobby?.phase; lobby = m; if (was && was !== m.phase && m.phase === 'lobby') askAgain(); if (busy()) return app.querySelector('.stable')?.mark();
+  if (hopOn && m.you) { hopOn = false; if (!m.you.boss && !m.you.ready && m.phase === 'lobby') { m.you.ready = true; client.send({ k: 'ready', v: true }); } }
+  if (m.you) { if (cleanLook(m.you.look) !== null) me.look = m.you.look; paint(me.look); }
   if (m.phase === 'race' && race) return; if (m.phase === 'results' && (screen_ === 'results' || race)) { if (screen_ === 'results') drawAgain(); return; }
-  if (m.phase === 'race' || m.phase === 'results') return waiting(m.phase === 'race' ? 'They’re mid-race. You’re in the next one.' : 'Counting up the results');
+  if (m.phase === 'race' || m.phase === 'results') return waiting(m.phase === 'race' ? 'They’re mid-race. You’re in the next one.' : 'Counting up the results', true);
   race = null; lobbyScreen();
 }
 // One race or a Grand Prix. The boss phone chooses; everyone else just reads it.
@@ -157,12 +191,10 @@ function squarePicker() {
       h('div', { class: 'bigscreen', style: `aspect-ratio:${q.wide ? '16/9' : '9/12'}`, role: 'group', 'aria-label': 'Squares' }, cells.map(([x, y, w, hh], i) => { const p = q.who[i]; return h('button', { type: 'button', class: i === k ? 'you' : null, 'aria-pressed': String(i === k), 'aria-label': `${squareName(i, n, q.wide)}, ${i === k ? 'you' : p.name}`, style: `${tint(p.look)};left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${hh * 100}%`, onclick: () => go(i) }, h('b', {}, p.name), i === k ? h('small', {}, 'You') : null); })),
       h('button', { type: 'button', class: 'step next', 'aria-label': 'Next square', svg: icon('back'), onclick: () => go((k + 1) % n) })));
 }
-let picking = false;
 function lobbyScreen() {
-  const you = lobby.you || {}, taken = new Set(lobby.players.filter((p) => p.pid !== you.pid).map((p) => p.look)), others = lobby.players.filter((p) => p.pid !== you.pid), waitingOn = others.filter((p) => !p.ready).length;
-  const page = picking ? (() => { const hero = h('div', { class: 'hero' }), name = h('h1', { style: 'text-align:center' }), show = () => { name.textContent = riderOf(me.look).name; showRider(hero, me.look); }; show(); return h('div', { class: 'page two pickpage' }, h('div', { class: 'col' }, hero, name), h('div', { class: 'col' }, riderPicker(taken, (v) => { show(); client.send({ k: 'look', v }); }), h('button', { class: 'go', onclick: () => { picking = false; lobbyScreen(); } }, 'Ride this one'))); })()
-    : h('div', { class: `page two lobbypage${lobby.players.length > 2 ? ' crowd' : ''}` }, h('div', { class: 'col' }, h('h1', {}, `You’re in, ${you.name || me.name}`), trackPicker(), me.mode === 'tilt' ? h('div', { class: 'col', style: 'gap:6px' }, h('p', {}, 'Turn your phone sideways and tip it to try the steering.'), h('div', { class: 'try' }, h('u', {}))) : h('p', { class: me.tiltWhy ? 'note' : null }, me.tiltWhy || (me.mode === 'keys' ? 'Hold W to gallop. A and D steer. Hold Space in bends to drift, tap it to kick your horse or do tricks in the air. Q and R hit rivals. E throws your item ahead, F throws it behind.' : 'Turn your phone sideways. Left thumb: hold to gallop, slide to steer. Right thumb: tap to kick, hold to drift, swipe sideways to hit a rival, up to throw your item ahead, down to throw it behind.')),
-      h('div', { class: 'opts', style: 'width:auto' }, h('button', { class: 'alt', onclick: () => { picking = true; lobbyScreen(); } }, 'Change rider'), h('button', { class: 'alt', onclick: () => controls(app) }, 'Controls'))),
+  entered = true;  const you = lobby.you || {}, others = lobby.players.filter((p) => p.pid !== you.pid), waitingOn = others.filter((p) => !p.ready).length;
+  const page = h('div', { class: `page two lobbypage${lobby.players.length > 2 ? ' crowd' : ''}` }, h('div', { class: 'col' }, h('h1', {}, `You’re in, ${you.name || me.name}`), trackPicker(), me.mode === 'tilt' ? h('div', { class: 'col', style: 'gap:6px' }, h('p', {}, 'Turn your phone sideways and tip it to try the steering.'), h('div', { class: 'try' }, h('u', {}))) : h('p', { class: me.tiltWhy ? 'note' : 'how' }, me.tiltWhy || (me.mode === 'keys' ? 'Hold W to gallop. A and D steer. Hold Space in bends to drift, tap it to kick your horse or do tricks in the air. Q and R hit rivals. E throws your item ahead, F throws it behind.' : 'Turn your phone sideways. Left thumb: hold to gallop, slide to steer. Right thumb: tap to kick, hold to drift, swipe sideways to hit a rival, up to throw your item ahead, down to throw it behind.')),
+      h('div', { class: 'opts', style: 'width:auto' }, h('button', { class: 'alt', onclick: riderScreen }, 'Change rider'), h('button', { class: 'alt', onclick: () => controls(app) }, 'Controls'))),
       h('div', { class: 'col fill' }, squarePicker(), posse(lobby.players, (p) => (p.ready ? 'Ready' : 'Not ready')), h('div', { class: 'grow' }),
         you.boss ? h('button', { class: 'go', onclick: () => { buzz(20); client.send({ k: 'start' }); } }, waitingOn ? 'Start anyway' : lobby.mode === 'cup' ? 'Start the Grand Prix' : 'Start the race')
           : h('button', { class: `go${you.ready ? ' on' : ''}`, onclick: () => { buzz(12); client.send({ k: 'ready', v: !you.ready }); } }, you.ready ? 'Ready. Waiting for the start' : 'I’m ready')));
@@ -260,7 +292,7 @@ function remode() { if (deck && race && screen_ === 'race') openDeck(); else if 
 
 function shout(text, sub, dur = 0.9) { const s = deck?.el.querySelector('.shout'); if (!s) return; s.replaceChildren(text, ...(sub ? [h('small', {}, sub)] : [])); s.style.setProperty('--dur', `${dur}s`); s.classList.remove('show'); void s.offsetWidth; s.classList.add('show'); }
 
-function onRace(m) { race = m; hud = {}; paint(m.riders?.[m.you]?.look ?? me.look); wake(); openDeck(); if (m.square && m.square.n > 1 && !me.view) { const { k, n, wide, name } = m.square; deck.el.append(h('div', { class: 'where' }, h('div', { class: 'bigscreen', style: `aspect-ratio:${wide ? '16/9' : '9/12'}` }, screenCells(n, wide).cells.map(([x, y, w, hh], i) => h('i', { class: i === k ? 'you' : null, style: `left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${hh * 100}%` }))), h('p', {}, 'You’re ', h('b', {}, name.toLowerCase())))); } }
+function onRace(m) { maker?.close(); maker = null; race = m; hud = {}; paint(m.riders?.[m.you]?.look ?? me.look); wake(); openDeck(); if (m.square && m.square.n > 1 && !me.view) { const { k, n, wide, name } = m.square; deck.el.append(h('div', { class: 'where' }, h('div', { class: 'bigscreen', style: `aspect-ratio:${wide ? '16/9' : '9/12'}` }, screenCells(n, wide).cells.map(([x, y, w, hh], i) => h('i', { class: i === k ? 'you' : null, style: `left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${hh * 100}%` }))), h('p', {}, 'You’re ', h('b', {}, name.toLowerCase())))); } }
 function onHud(m) { const was = hud; hud = m; if (!deck || deck.finish) return;
   if (m.phase === 'count') { const n = Math.ceil(m.count); if (n !== deck.n && n <= 3 && n > 0) { deck.n = n; shout(String(n), `Hold ${me.mode === 'keys' ? 'Space' : 'right thumb'} ${n > 1 ? 'on 1' : 'now!'}`, 1); buzz(20); } } else if (was.phase === 'count' && m.phase === 'race') { shout('Ride!', null, 0.8); buzz(60); }
   if (m.fin && !was.fin) { releaseAll(); shout(`${m.place}${suffix(m.place)}`, 'Across the line. Waiting for the rest', 60); }
@@ -357,6 +389,7 @@ function onCup(m) { // between races: where you stand. At the end: nothing until
   if (c.told ? mine?.place === 1 : race1?.place === 1) buzz([60, 40, 60, 40, 160]); else if (c.told) buzz(60);
 }
 function onResults(m) {
+  if (busy()) return;
   if (m.cup) return onCup(m);
   const mine = m.rows.find((r) => r.you); openResults(); race = null; if (lobby?.you?.ready && !lobby.you.boss) { lobby.you.ready = false; client.send({ k: 'ready', v: false }); }
   deck.el.append(h('div', { class: 'finish' }, h('div', { class: 'me' }, mine ? placeEl(mine.place) : h('h1', {}, 'Race over'), h('div', { class: 'sq', 'data-z': 'free' }, squarePicker()), againBtn()), posse(m.rows, (r) => [h('span', { class: 't' }, clock(r.time)), h('span', { class: 'n' }, r.total != null ? `${r.total} pts` : '')])));
