@@ -74,7 +74,7 @@ export function openCreator(box, { look = 0, name = '', id = null, unsaved = fal
     step = s; const i = STEPS.indexOf(s), next = STEPS[i + 1], prev = i && STEPS[i - 1].door === s.door ? STEPS[i - 1] : null; piece = s.pieces[0]; tint = piece.pick ? null : piece.colours[0];
     frame('step', { title: s.name, sub: s.of > 1 ? `${s.no} of ${s.of}` : s.door.name === s.name ? null : s.door.name, back: hub, backLabel: 'All parts', end: finish() });
     const undo = btn('cr-tool', 'Undo', back1), clear = btn('cr-tool', 'Reset', () => { let to = look; for (const p of [piece.pick, ...piece.colours]) if (p) to = withPick(to, p.id, 0); set(to); });
-    tools.append(undo, clear, btn('cr-tool', 'Surprise me', () => { let to = look; for (const p of s.parts) to = withPick(to, p.id, Math.random() < 0.75 ? Math.floor(Math.random() * p.options.length) : 0); set(to); }));
+    tools.append(undo, clear, btn('cr-tool', 'Surprise me', () => set(randomLook(Math.random, { from: look, parts: s.parts }))));
     nav.append(btn('cr-prev', 'Back', () => { buzz(8); prev ? open(prev) : hub(); }), h('button', { type: 'button', class: 'cr-next', onclick: () => { buzz(8); if (next) return open(next); done.firstChild.click(); } }, h('span', {}, next ? 'Next' : 'Finish'), next ? h('small', {}, next.door === s.door ? next.name : next.door.name) : null));
     const chips = scroller(h('div', { class: 'cr-chips', role: 'group', 'aria-label': 'Pieces' })), own = btn('cr-own', 'Original', () => set(withPick(look, tint.id, 0))), row = h('div', { class: 'cr-row' }, chips, own), area = h('div', { class: 'cr-area' }); work.append(row, area);
     let mark = () => {};

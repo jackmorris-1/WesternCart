@@ -26,10 +26,16 @@ export function decode(look) {
   if (read.size > 500) read.clear(); read.set(look, d); return { base: d.base, picks: { ...d.picks } };
 }
 // Looks come from strangers' phones: this gives back a look that is safe to use anywhere, or null.
-export const cleanLook = (v) => (Number.isInteger(v) ? (v >= 0 && v < RIDERS.length ? v : null) : typeof v === 'string' && v.length < 128 && CODE.test(v) ? encode(decode(v)) : null);
+export const cleanLook = (v) => (Number.isInteger(v) ? (v >= 0 && v < RIDERS.length ? v : null) : typeof v === 'string' && v.length < 180 && CODE.test(v) ? encode(decode(v)) : null);
 export const isCustom = (look) => typeof look === 'string', baseOf = (look) => (isCustom(look) ? decode(look).base : look);
 export const withPick = (look, part, n) => { const b = decode(look); b.picks[part] = n; return encode(b); };
-export function randomLook(rnd = Math.random) { const picks = {}; for (const p of PARTS) if (rnd() < 0.7) picks[p.id] = Math.floor(rnd() * p.options.length); return encode({ base: Math.floor(rnd() * RIDERS.length), picks }); }
+// Made up at random, but dressed: three colours that sit well together, a pale or dark one and a metal, used over and over. parts = only change these, on top of `from`.
+export function randomLook(rnd = Math.random, { from = null, parts = PARTS } = {}) {
+  const any = (n) => Math.floor(rnd() * n), hue = any(11), other = (hue + [5, 6, 4, 7, 1, 2][any(6)]) % 11, tone = (row, col) => row * 12 + col + 1, plain = tone([0, 3, 4, 2][any(4)], 11);
+  const main = tone(1 + any(2), hue), second = tone(2 + any(2), other), scheme = [main, main, second, second, tone(3 + any(2), hue), plain, plain, tone(any(2), 2)];
+  const b = from === null ? { base: any(RIDERS.length), picks: {} } : decode(from); for (const p of parts) { if (rnd() < 0.2) { delete b.picks[p.id]; continue; } b.picks[p.id] = p.kind === 'colour' && p.options.length > 60 ? p.id === 'colour' ? main : scheme[any(scheme.length)] : any(p.options.length); }
+  return encode(b);
+}
 
 // ---------- what a look comes out as ----------
 const rows = new Map(), over = (row, p) => { if (typeof p === 'function') p = p(row); return p && typeof p === 'object' && !Array.isArray(p) ? { ...row, ...p } : p ?? row; };
