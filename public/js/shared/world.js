@@ -56,6 +56,7 @@ export class World {
     this.tick = 0; this.time = 0; this.count = opts.count ?? COUNT; this.phase = 'count'; this.endT = 0;
     this.boxT = new Float32Array(this.track.boxes.length); this.barrelT = new Float32Array(this.track.barrels.length); this.parts = []; this.swat = []; // swat: when each parried hazard is back in play
     this.ents = []; this.nextId = 1; this.events = [];
+    { const c = this.track.corners.reduce((n, q) => n + this.track.delta(q.s0, q.s1), 0) / this.track.length; this.twisty = lerp(0.15, 0.34, clamp((c - 0.6) / 0.08, 0, 1)); } // a fumble costs more where it is all bends, so those behind get more pull there
     this.rule = RULES[def.id] || null; this.rs = [0, 0, 0, 0]; // what this course alone does, and four numbers it can keep that every screen shares
     this.racers = riders.map((r, i) => {
       const row = Math.floor(i / 4), col = i % 4, p = this.track.place(-(7 + row * 6 + col * 1.6), (col - 1.5) * 4.2);
@@ -265,7 +266,7 @@ export class World {
 
     // Speed.
     const off = Math.abs(r.d) > o.hw + 0.3 && grounded;
-    let max = TOP * (r.mult || 1) * (1 - 0.16 * r.steer * r.steer * (r.drift ? 0 : 1)) * (1 + (r.bot ? 0.045 : 0.15) * clamp(((r.need || 0) - 18) / FAR, 0, 1)) - o.slope * 14, rate = 0.95;
+    let max = TOP * (r.mult || 1) * (1 - 0.16 * r.steer * r.steer * (r.drift ? 0 : 1)) * (1 + (r.bot ? 0.045 : this.twisty) * clamp(((r.need || 0) - 18) / FAR, 0, 1)) - o.slope * 14, rate = 0.95;
     if (off && r.starT <= 0) max *= r.down ? 0.7 : 0.55;
     // RIVER: the bright water is the current and it carries you. Everywhere else you're wading.
     if (T.wet[r.idx % T.N] && r.air <= 0 && r.starT <= 0) { if (Math.abs(r.d - T.flow(r.s)) < T.FLOW) { max += 7; rate = 1.7; } else { max -= 5; rate = 1.3; } }
