@@ -345,3 +345,4 @@ kbd { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75
 /* However much there is to say, the lobby never grows past the edge of the window */
 .lobby { grid-template-columns: 30% minmax(0, 1fr); } .crew, .opts, .opts > div { min-width: 0; } .racehead .chip { overflow: hidden; text-overflow: ellipsis; min-width: 0; } .lobby .row { gap: calc(var(--u)*1.8); } .lobby .start { font-size: calc(var(--u)*2.3); padding-inline: calc(var(--u)*2); }
 .mug, .pic, .rider img, .pick img { filter: saturate(1.17); }
+@media (max-aspect-ratio: 5/4) { .crew .rider:not(.away) .bars { display: none; } }
