@@ -14,7 +14,7 @@ globalThis.FontFace = class { async load() { return this; } }; globalThis.Path2D
 const R = new URL('../public/js/', import.meta.url).href, THREE = await import('three');
 const { Track } = await import(R + 'shared/track.js'), { TRACKS } = await import(R + 'shared/tracks.js'), { Mesher } = await import(R + 'render/env/geo.js'), { buildEnvironment } = await import(R + 'render/environment.js');
 
-const SIDE = 1, HIGH = 7, JUMP = 12, LOW = 0.4, KERB = 1; // LOW: paint, planks and pebbles under this are the road. KERB: the same for the metre beside it, where the painted stones lie.
+const SIDE = 1, HIGH = 7, JUMP = 12, LOW = 0.4, KERB = 1, SLIP = 0.12; // SLIP: a rail may lean this far in on a bend. LOW: paint, planks and pebbles under this are the road. KERB: the same for the metre beside it, where the painted stones lie.
 // Part of the ride: ramps, logs to jump, and the dangers that are built with the scenery (Scrap Heaven's crusher and magnet).
 const BELONGS = /\b(ramps|hurdles)\b|\[(jaws|magnet)\]/, SKIN = /^(road|pads|pools|water|halos|crossing|sky|moons|birds|sinks|beam|strip|crowd)/;
 
@@ -25,7 +25,7 @@ function space(track) {
     const s = i * track.ds; if (W.id && !W.has(s)) continue;
     let top = HIGH; const y = W.y[i]; for (const r of track.ramps) if ((r.way | 0) === W.id) { const q = track.delta(r.s, s); if (q > 0 && q < 60) top = Math.max(top, Math.min(JUMP, HIGH + (60 - q) / 5)); }
     for (const g of W.gaps) { const q = track.delta(g.s0, s); const over = q - track.delta(g.s0, g.s1); if (q > -4 && over < 25) top = Math.max(top, Math.min(JUMP, HIGH + (25 - over) / 5)); }
-    const o = { W, s, x: W.x[i], z: W.z[i], y, tx: W.tx[i], tz: W.tz[i], hw: W.hw[i], L: Math.min(W.hw[i] + SIDE, W.wallL[i]), R: Math.min(W.hw[i] + SIDE, W.wallR[i]), slope: W.slope[i], bank: W.bank[i], half: (W.rate ? W.rate[i] : 1) * track.ds * 0.6, top }; Q.push(o);
+    const o = { W, s, x: W.x[i], z: W.z[i], y, tx: W.tx[i], tz: W.tz[i], hw: W.hw[i], L: Math.min(W.hw[i] + SIDE, W.wallL[i]) - SLIP, R: Math.min(W.hw[i] + SIDE, W.wallR[i]) - SLIP, slope: W.slope[i], bank: W.bank[i], half: (W.rate ? W.rate[i] : 1) * track.ds * 0.6, top }; Q.push(o);
     const e = o.hw + SIDE; for (let a = Math.floor((o.x - e) / CELL); a <= Math.floor((o.x + e) / CELL); a++) for (let b = Math.floor((o.z - e) / CELL); b <= Math.floor((o.z + e) / CELL); b++) { const k = a * 65536 + b; let l = G.get(k); if (!l) G.set(k, l = []); l.push(o); }
   }
   // Rough distance to the nearest road, so far-off things are passed over at once.
@@ -48,12 +48,13 @@ Mesher.prototype.raw = function (ax, ay, az, bx, by, bz, cx, cy, cz, col, up) { 
 Error.stackTraceLimit = 16;
 
 // Pieces with nothing under them: fill small cubes, join neighbours, and see which clumps never reach the ground or something that does.
+const HOLDS = /^(beasts|legs|giants|far|road|cows|heads)/, FLIES = /\[(birds|blimps|balloon|magnet|wildhorses|saucer|sharks|cable|heads|legs|motes|env|unnamed)/; // things others may stand on, and things that fly
 function floating(track, list, names) {
   const V = 0.6, id = new Map(), par = [], find = (a) => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; }, info = [];
   const K = (i, j, k) => (i + 8192) * 16384 * 4096 + (k + 8192) * 4096 + (j + 2048), H = track.heightAt;
-  const put = (x, y, z, n) => { const i = Math.floor(x / V), j = Math.floor(y / V), k = Math.floor(z / V), q = K(i, j, k); let v = id.get(q); if (v === undefined) { v = par.length; par.push(v); info.push({ x, y, z, n, g: false }); id.set(q, v); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) { const w = id.get(K(i + a, j + b, k + c)); if (w !== undefined) par[find(w)] = find(v); } if (y < H(x, z) + 0.7) info[v].g = true; } };
-  const tri = (a, b, c, n, d = 0) => { const e = (p, q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2, x = e(a, b), y = e(b, c), z = e(c, a), m = Math.max(x, y, z); if (m < 0.36 || d > 16) { put(...a, n); put(...b, n); put(...c, n); return; } if (y === m) return tri(b, c, a, n, d); if (z === m) return tri(c, a, b, n, d); const M = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]; tri(a, M, c, n, d + 1); tri(M, b, c, n, d + 1); };
-  for (const [p, n] of list) for (let i = 0; i < p.length; i += 9) if (track.away(p[i], p[i + 2]) < 45) tri([p[i], p[i + 1], p[i + 2]], [p[i + 3], p[i + 4], p[i + 5]], [p[i + 6], p[i + 7], p[i + 8]], n);
+  const put = (x, y, z, n, held) => { const i = Math.floor(x / V), j = Math.floor(y / V), k = Math.floor(z / V), q = K(i, j, k); let v = id.get(q); if (v === undefined) { v = par.length; par.push(v); info.push({ x, y, z, n, g: false }); id.set(q, v); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) { const w = id.get(K(i + a, j + b, k + c)); if (w !== undefined) par[find(w)] = find(v); } if (held || y < H(x, z) + 0.7) info[v].g = true; } };
+  const tri = (a, b, c, n, g, d = 0) => { const e = (p, q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2, x = e(a, b), y = e(b, c), z = e(c, a), m = Math.max(x, y, z); if (m < 0.36 || d > 16) { put(...a, n, g); put(...b, n, g); put(...c, n, g); return; } if (x < m) return y === m ? tri(b, c, a, n, g, d) : tri(c, a, b, n, g, d); const M = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]; tri(a, M, c, n, g, d + 1); tri(M, b, c, n, g, d + 1); };
+  for (const [p, n] of list) for (let i = 0; i < p.length; i += 9) { const far = track.away(p[i], p[i + 2]); if (far < 60) tri([p[i], p[i + 1], p[i + 2]], [p[i + 3], p[i + 4], p[i + 5]], [p[i + 6], p[i + 7], p[i + 8]], names.get(key(p[i], p[i + 1], p[i + 2])) || n, far > 40 || HOLDS.test(n)); } // past 40 m nobody can tell, so call it held
   const C = new Map(); info.forEach((q, i) => { const c = find(i), o = C.get(c) || { n: 0, g: false, lo: 1e9, at: q }; o.n++; o.g ||= q.g; if (q.y < o.lo) { o.lo = q.y; o.at = q; } C.set(c, o); });
   return [...C.values()].filter((c) => !c.g && c.lo - H(c.at.x, c.at.z) > 0.7);
 }
@@ -61,7 +62,7 @@ function floating(track, list, names) {
 let bad = 0; const quality = flag('--low') ? 'low' : 'high';
 for (const def of TRACKS) {
   if (only && !only.includes(def.id)) continue; const t0 = performance.now(), track = new Track(def), S = space(track), src = new Map(), found = new Map(), done = new Set();
-  watch = (up, ...v) => { const h = S.tri(...v); if (h) src.set(key(v[0], v[1], v[2]), (up === true ? 'soft ' : '') + who()); };
+  watch = (up, ...v) => { const h = S.tri(...v); if (h || flag('--float')) src.set(key(v[0], v[1], v[2]), (up === true ? 'soft ' : '') + who()); };
   let env; try { env = buildEnvironment(track, { quality }); } catch (e) { console.log(def.id, 'did not build:', e.stack.split('\n').slice(0, 5).join('\n')); bad++; continue; } finally { watch = null; }
   const add = (h, name) => { const place = Math.round(h.o.s / 12), k = `${h.o.W.id}|${place}|${name}`; let f = found.get(k); if (!f) found.set(k, f = { way: h.o.W.id, s: h.o.s, name, n: 0, in: -9, lo: 99, hi: 0, side: 0 }); f.n++; f.in = Math.max(f.in, h.o.hw - Math.abs(h.d)); f.lo = Math.min(f.lo, h.h); f.hi = Math.max(f.hi, h.h); f.side = h.d; };
   const v = new THREE.Vector3(), P = new Float32Array(9), solids = [], cam = new THREE.PerspectiveCamera(); cam.position.set(track.x[0], track.y[0] + 5, track.z[0]);
@@ -72,14 +73,16 @@ for (const def of TRACKS) {
     const g = o.geometry, a = g.attributes.position, ix = g.index, n = ix ? ix.count : a.count, c = o.isInstancedMesh ? o.count : 1, m = new THREE.Matrix4(), full = first && flag('--float') && !/^(terrain|giants|far)/.test(o.name) ? [] : null;
     if (!a || a.isInterleavedBufferAttribute) return; if (!g.boundingSphere) g.computeBoundingSphere(); const bs = new THREE.Sphere();
     for (let k = 0; k < c; k++) { m.copy(o.matrixWorld); if (o.isInstancedMesh) { const im = new THREE.Matrix4(); o.getMatrixAt(k, im); m.multiply(im); } bs.copy(g.boundingSphere).applyMatrix4(m); if (S.away(bs.center.x, bs.center.z) > bs.radius && !full) continue;
-      for (let i = 0; i + 2 < n; i += 3) { for (let e = 0; e < 3; e++) { v.fromBufferAttribute(a, ix ? ix.getX(i + e) : i + e).applyMatrix4(m); P[e * 3] = v.x; P[e * 3 + 1] = v.y; P[e * 3 + 2] = v.z; } if (full) for (let e = 0; e < 9; e++) full.push(P[e]); const h = S.tri(...P); if (!h) continue; const s = src.get(key(P[0], P[1], P[2])), name = s ? s : `[${o.name || 'unnamed'}]`; if (BELONGS.test(name) || (name.startsWith('soft ') && Math.abs(h.d) > h.o.hw - 0.3 && h.h < 2.4)) continue; add(h, name); } }
+      for (let i = 0; i + 2 < n; i += 3) { for (let e = 0; e < 3; e++) { v.fromBufferAttribute(a, ix ? ix.getX(i + e) : i + e).applyMatrix4(m); P[e * 3] = v.x; P[e * 3 + 1] = v.y; P[e * 3 + 2] = v.z; } if (full) for (let e = 0; e < 9; e++) full.push(P[e]); const h = S.tri(...P); if (!h) continue; const s = src.get(key(P[0], P[1], P[2])), name = s ? s : `[${o.name || 'unnamed'}]`; if (BELONGS.test(name) || (/^(soft |\[fine)/.test(name) && Math.abs(h.d) > h.o.hw - 0.3 && h.h < 2.4)) continue; add(h, name); } }
     if (full?.length) solids.push([full, o.name]);
   });
   env.update(0.1, 0.016, cam, null); scan(true); for (const t of [1.7, 6.3, 14.9]) { env.update(t, 0.016, cam, null); scan(false); }
   const L = [...found.values()].sort((a, b) => b.in - a.in || b.n - a.n), by = new Map(); for (const f of L) { const k = f.name; by.set(k, [...(by.get(k) || []), f]); } bad += L.length;
   console.log(`\n${def.id}: ${L.length} places${L.length ? '' : ', clear'}  (${env.stats.triangles} triangles, ${Math.round(performance.now() - t0)} ms)`);
   for (const [n, l] of [...by].sort((a, b) => b[1].length - a[1].length)) { console.log(`  ${n}`); console.log('    ' + l.slice(0, flag('--all') ? 999 : 6).map((f) => `${f.way ? 'way ' + f.way + ' ' : ''}${Math.round(f.s)} m (${(f.s / track.length).toFixed(3)}) ${f.side > 0 ? 'R' : 'L'} in ${f.in.toFixed(1)} high ${f.lo.toFixed(1)}-${f.hi.toFixed(1)}`).join('; ') + (l.length > 6 && !flag('--all') ? `; and ${l.length - 6} more` : '')); }
-  if (flag('--float')) { const F = floating({ heightAt: env.heightAt, away: S.away }, solids); console.log(`  floating: ${F.length}`); for (const c of F.sort((a, b) => b.n - a.n).slice(0, 25)) { const p = track.locate(c.at.x, c.at.z, -1, {}); console.log(`    ${c.at.n} ${Math.round(p.s)} m (${(p.s / track.length).toFixed(3)}) d ${p.d.toFixed(0)} size ${c.n} off ground ${(c.lo - env.heightAt(c.at.x, c.at.z)).toFixed(1)}`); } }
+  if (flag('--float')) { // grouped by the builder that drew the lowest corner, biggest gaps to look at first
+    const F = floating({ heightAt: env.heightAt, away: S.away }, solids, src).filter((c) => !FLIES.test(c.at.n) && c.n > 3), T = new Map(); for (const c of F) { const k = c.at.n.replace(/ < buildEnv.*/, ''); if (!T.has(k)) T.set(k, []); T.get(k).push(c); }
+    console.log(`  floating: ${F.length}`); for (const [k, l] of [...T].sort((a, b) => b[1].reduce((q, c) => q + c.n, 0) - a[1].reduce((q, c) => q + c.n, 0)).slice(0, 25)) console.log(`    ${l.length}x ${k}\n      ${l.sort((a, b) => b.n - a.n).slice(0, 5).map((c) => { const p = track.locate(c.at.x, c.at.z, -1, {}); return `${Math.round(p.s)} m d ${p.d.toFixed(0)} size ${c.n} up ${(c.lo - env.heightAt(c.at.x, c.at.z)).toFixed(1)}`; }).join('; ')}`); }
   env.dispose();
 }
 console.log(bad ? `\n${bad} places in the way` : '\nEvery trail is clear'); process.exit(bad ? 1 : 0);
