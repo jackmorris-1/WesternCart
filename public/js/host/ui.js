@@ -13,7 +13,7 @@ import { Hud, clock, suffix, esc, tint } from './hud.js';
 import { icon } from '../shared/icons.js';
 import { TRACKS, trackById } from '../shared/tracks.js';
 import { RIDERS, ARMS } from '../shared/riders.js';
-import { MOUNTS } from '../render/mounts.js';
+import { animalName } from '../shared/parts/mount.js';
 import { showRider, warmRiders, mug, pic, small, pictures, gotPicture } from '../shared/portraits.js';
 import { World, DT, DRIFT_LV } from '../shared/world.js';
 import { Poses } from '../shared/poses.js';
@@ -168,7 +168,7 @@ function drawShelf() {
   mark('[data-mine]', (b) => b.dataset.mine === m.id); $$('.looks [data-look]', ui).forEach((b) => b.setAttribute('aria-checked', b.dataset.look === String(m.look)));
 }
 function drawHero() {
-  const h = $('.hero', ui); if (!h) return; const m = me(); h.style.setProperty('--c', riderOf(m.look).color); $('h2', h).textContent = m.name; const mt = MOUNTS[riderOf(m.look).mount].name.toLowerCase(); $('.plate p', h).textContent = `Rides ${/^[aeiou]/.test(mt) ? 'an' : 'a'} ${mt}`; $('[data-make=more]', h).hidden = !m.id; $('[data-make=new]', h).textContent = draft() ? 'Keep building' : 'Create'; if (h.dataset.v === String(m.look)) return;
+  const h = $('.hero', ui); if (!h) return; const m = me(); h.style.setProperty('--c', riderOf(m.look).color); $('h2', h).textContent = m.name; const mt = animalName(riderOf(m.look)); $('.plate p', h).textContent = `Rides ${/^[aeiou]/.test(mt) ? 'an' : 'a'} ${mt}`; $('[data-make=more]', h).hidden = !m.id; $('[data-make=new]', h).textContent = draft() ? 'Keep building' : 'Create'; if (h.dataset.v === String(m.look)) return;
   h.dataset.v = m.look; const b = $('.live', h); showRider(b, m.look); if (!calm.matches) b.animate([{ transform: 'translateY(5%) scale(.94)' }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.16,1,.3,1)' });
 }
 function step1(by) { const m = me(), all = shelf === 'mine' ? presets.list() : RIDERS.map((_, look) => ({ look })), taken = who ? session.players.filter((p) => p.id !== who).map((p) => p.look) : []; let i = shelf === 'mine' ? all.findIndex((p) => p.id === m.id) : baseOf(m.look); if (i < 0 && by < 0) i = 0; for (let k = 0; k < all.length; k++) { i = (i + by + all.length) % all.length; if (isCustom(all[i].look) || !taken.includes(all[i].look)) break; } choose(all[i].look, all[i].id || null); }
