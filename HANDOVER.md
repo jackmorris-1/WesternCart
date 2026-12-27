@@ -44,6 +44,9 @@ The six new courses (Neon Gallows, Bahia Tres Lunas, The Last Herd, Scrap Heaven
 Not checked: real phones on the new courses, the new sounds and music by ear, and balance with people (bots win in 1:55 to 2:15).
 Known: changing trails freezes 0.6 s or more; the camera behind the title screen can sit against a rider. Run the Wi-Fi test alone, it fails on a busy machine.
 
+## Latest word on the look (Dec 26, evening): it wins over anything below
+The owner: "we went too dirty with the UI and took all of the color out of the game. I liked the grittiness but we still want to be punk." So: clean, loud, saturated colour everywhere. No speckle, grain, stains, scratches, worn letters, brown haze or near-black ground. The punk lives in shapes, lettering, patterns, stickers, stripes and graffiti. Shadows are coloured.
+
 ## What the owner asked for and still wants
 1. **Hits: grungier.** "Too comic booky and not grungy and abrasive enough." Drop the neat stars, balloons, Rye lettering and tidy dots. Use scratchy ink, spray paint and drips, torn paper, dirty photocopy grain, scratched film, harsher glitches. Keep words clear of the message line.
 2. **Riders.** Thick layered coats that hide the blocky bodies: moose, wolf, goat, bear fur and so on, with cyberpunk backpacks, straps, gear and accessories, undercoats, flowing hems. Patterns painted on the fur too.
