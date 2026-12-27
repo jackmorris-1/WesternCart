@@ -71,6 +71,7 @@ const askBig = (look) => { clearTimeout(asking); asking = setTimeout(() => { if 
 const askAgain = () => { pictures.ask = (look) => { if (canDraw()) client.send({ k: 'draw', v: look, big: false }); }; for (const b of document.querySelectorAll('.drawing')) askBig(b.dataset.want); }; // setting `ask` asks for everything still missing
 // Your rider, large. A made-up one keeps the picture that's there until the new one lands. If the laptop is busy or gone, you see the rider it was made from.
 function stand(box, look) {
+  if (box.dataset.want === String(look) && box.firstChild) return;
   box.dataset.want = look; clearTimeout(box.late); box.classList.remove('late'); const made = isCustom(look) && !drawnBig.has(look); box.classList.toggle('drawing', made);
   if (!isCustom(look)) return showRider(box, look); if (!made) return land(box, look); if (!box.querySelector('.pic')) showRider(box, baseOf(look)); askBig(look);
   box.late = setTimeout(() => { if (!box.classList.contains('drawing')) return; const now = box.dataset.look; if (baseOf(/^\d+$/.test(now) ? +now : now) !== baseOf(look)) showRider(box, baseOf(look)); box.classList.add('late'); }, 1800);
@@ -107,7 +108,7 @@ function enter() { client.send({ k: 'look', v: me.look }); if (me.name && lobby.
 // The creator. The laptop draws the pictures, so take a seat first if we haven't got one. What you're building is kept as you go: a race starting, or a reload, never loses it.
 function build(from) {
   if (me.code && (!client || client.over)) join(true);
-  closeDeck(); screen_ = 'creator'; const box = h('main', { id: 'maker' }), keep = (look) => put('draft', { look, name: maker?.name ?? from.name, id: maker?.id ?? from.id }), over = () => { put('draft', null); maker = null; if (ended) { const e = ended; ended = null; return status(e); } riderScreen(); };
+  closeDeck(); screen_ = 'creator'; const box = h('main', { id: 'maker' }), keep = (look) => put('draft', { look, name: maker?.name ?? from.name, id: maker?.id ?? from.id }), over = () => { put('draft', null); maker = null; if (canDraw()) client.send({ k: 'edit', v: null }); /* the laptop stops showing it half built */ if (ended) { const e = ended; ended = null; return status(e); } riderScreen(); };
   const look = cleanLook(from.look) ?? 0; app.replaceChildren(box); paint(look); maker = openCreator(box, { look, name: String(from.name || ''), id: from.id || null, unsaved: from.unsaved, show: stand, buzz, onChange: (v) => { paint(v); keep(v); }, onClose: over, onDone: ({ look: v, id, ride: off }) => { choose(v, id); if (isCustom(v) && canDraw()) client.send({ k: 'draw', v, big: false }); over(); if (off && screen_ === 'rider') ride(); } });
 }
 
