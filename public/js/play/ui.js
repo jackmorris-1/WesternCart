@@ -310,6 +310,7 @@ function drawHud(was = {}) {
 }
 const did = (i) => ARMS[race?.riders?.[i]?.look]?.did || 'Hit';
 const HITS = { snake: 'Snakebit!', tumble: 'Tumbled!', shoe: 'Horseshoed!', boom: 'Kaboom!', devil: 'Twisted!', ram: 'Flattened!', train: 'Train!', cow: 'Moo!', cart: 'Mine cart!', goat: 'The goat!', bull: 'Bull!', ball: 'Wrecked!', wall: 'Splat!', kick: 'Knocked off!', slam: 'Slammed!', tree: 'Timber!', rocket: 'Rocketed!', keg: 'Kaboom!', snowball: 'Snowballed!', boulder: 'Bowled over!', flood: 'Washed out!', axe: 'Chopped!', chariot: 'Run over!', moai: 'Head butted!', chomp: 'Chomped!', ballbug: 'Bug bowled!', rock: 'Rocked!', stalactite: 'Skewered!', bolt: 'Zapped!', worm: 'Wormed!' };
+Object.assign(HITS, { carousel: 'Trampled!', teacup: 'Teacup!', chairs: 'Swing chairs!' });
 function onFx(e) {
   if (snd && race?.riders) snd.looks = race.riders.map((r) => ARMS[r.look]?.id);
   if (!deck || deck.finish) return; if (e.i === race?.you) { if (e.type === 'boost' && e.k === 'slide') learn('slide'); if (e.type === 'use') { learn('item'); if (deck.taught) learn('back'); } if (e.type === 'boost' && e.k === 'trick') learn('trick'); } if (deck.sound && !deck.stage) snd?.event(e, 1);

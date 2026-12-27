@@ -52,7 +52,7 @@ export const fairRule = {
     // awake is -1 nodding off to 1 wide awake. It eases in, so clipping the edge of the light costs next to nothing.
     r.awake ??= 0; const to = lit ? (r.drift ? 1 : -1) : 0; r.awake += (to - r.awake) * Math.min(1, dt * (to > 0 ? 5 : to < 0 ? 1.4 : 1.1));
     if (Math.abs(r.awake) > 0.03) v += r.awake > 0 ? r.awake * 6 : r.awake * 4;
-    if (lit && r.drift && r.awake > 0.6 && !r.woke) { r.woke = 1; if (!world.predict) world.emit('awake', r); } else if (!lit) r.woke = 0;
+    if (lit && r.drift && r.awake > 0.6 && !r.woke) { r.woke = 1; if (!world.predict) { world.emit('awake', r); world.emit('boost', r, { k: 'wake' }); } } else if (!lit) r.woke = 0;
     if (r.auxT > 0) {
       r.auxT = Math.max(0, r.auxT - dt * (r.aux === 1 && r.drift ? 3 : 1)); // drifting shakes it off
       if (r.aux === 1) v -= 8;
