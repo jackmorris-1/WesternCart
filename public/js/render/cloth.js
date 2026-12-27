@@ -30,7 +30,7 @@ class Sheet {
     const q = palette(look), mat = (this.mat = new THREE.MeshStandardMaterial({ map: clothTexture(look, o.kind || 'main', o.hem), roughness: 0.95, side: THREE.DoubleSide, transparent: true, forceSinglePass: true })), lin = new THREE.Color(o.kind ? q.d : LINING[look]), rim = new THREE.Color(q.p);
     mat.onBeforeCompile = (sh) => { sh.uniforms.lin = { value: lin }; sh.uniforms.rim = { value: rim };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float pleat; varying float vPl; varying vec2 vC;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPl = pleat; vC = uv;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vPl; varying vec2 vC; uniform vec3 lin, rim;').replace('#include <map_fragment>', `vec4 art = texture2D(map, vC); if (art.a < 0.5) discard; diffuseColor.rgb = art.rgb;
+      sh.fragmentShader = `#undef OPAQUE\n${sh.fragmentShader}`.replace('#include <common>', '#include <common>\nvarying float vPl; varying vec2 vC; uniform vec3 lin, rim;').replace('#include <map_fragment>', `vec4 art = texture2D(map, vC); if (art.a < 0.5) discard; diffuseColor.rgb = art.rgb;
         if (gl_FrontFacing == false) { float s = step(0.5, fract(vC.x * 11.0)); diffuseColor.rgb = lin * mix(0.75, 1.0, s) * (0.65 + 0.35 * vC.y); if (vC.y < 0.16) diffuseColor.rgb = rim; }
         float d = abs(fract(vPl + 0.5) - 0.5), e = max(fwidth(vPl), 0.0005), h = 1.0 - vC.y, id = floor(vPl + 0.5); // brush lines down the bottoms of the folds, each a different length and weight
         float on = smoothstep(0.02, 0.12, h) * (1.0 - smoothstep(0.62, 0.97, h + 0.3 * sin(id * 2.7))) , wd = (0.035 + 0.03 * sin(h * 9.0 + id * 1.9)) * on; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02, 0.006, 0.014), (1.0 - smoothstep(wd, wd + e, d)) * step(0.004, wd) * 0.92);
@@ -69,6 +69,6 @@ function norm(P, N) { for (let j = 0; j < RV; j++) for (let i = 0; i < RU; i++) 
 export class Cloak {
   constructor(look) { this.sheets = WORN[look].map((n) => new Sheet(look, n)); this.group = new THREE.Group(); for (const s of this.sheets) this.group.add(s.mesh); this.body = new Float32Array(21); this.bulk = CAST[look].bulk; }
   set fresh(v) { for (const s of this.sheets) s.fresh = v; }
-  look(opacity, depth) { for (const s of this.sheets) { s.mat.opacity = opacity; s.mat.depthWrite = depth; } }
+  look(opacity, depth) { for (const s of this.sheets) { s.mat.opacity = opacity; s.mat.depthWrite = depth; s.mat.transparent = opacity < 0.999; } }
   dispose() { for (const s of this.sheets) { s.g.dispose(); s.mat.dispose(); } }
 }

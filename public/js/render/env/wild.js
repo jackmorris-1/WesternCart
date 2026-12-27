@@ -31,19 +31,19 @@ function beast(M, Gl, T, m, k, fur, belly, hat, eye) { // forty feet of local co
   if (hat) { M.tube([P(0, 7.75, 0.1), P(0, 7.9, 0.1)], [2.5 * k, 2.6 * k], 14, C(hat)); M.tube([P(0, 7.8, 0.1), P(0, 9.3, 0.05), P(0, 9.35, 0.05)], [1.35 * k, 1.05 * k, 0], 10, (i, q) => shade(C(hat), q % 2 ? 1 : 0.8)); M.tube([P(0, 7.9, 0.1), P(0, 8.3, 0.1)], [1.42 * k, 1.36 * k], 10, C('#f5b81c')); }
 }
 
-export function wild(M, Gl, Rk, Far, track, th, land, T, hi, { locals = true, range = true } = {}) {
+export function* wild(M, Gl, Rk, Far, track, th, land, T, hi, { locals = true, range = true } = {}) {
   const r = rng(track.def.seed * 91), L = track.length, N = track.N, nz = land.nz, inStream = land.stream, clear = (x, z, m) => land.clearance(x, z) > m && inStream(x, z) > 3;
   const flowers = ['#ff5aa8', '#ffd23a', '#fff6df', '#a55bff'].map((q) => C(q)), fern = ['#4fc05a', '#2f9d5a', '#a8d83a'].map((q) => C(q)), pick = (a) => a[Math.floor(r() * a.length)];
   const plant = (x, z, y, gr, sn, near) => { const t = r(), yaw = r() * 6.28;
     if (sn > 0.5) { if (t < 0.62) pine(M, mat(x, y, z, yaw), 6 + r() * 9, true, r); else if (t < 0.76) shards(M, mat(x, y, z, yaw, 0.8 + r() * 0.9), r); else M.template(pick(T.big), mat(x, y - 0.3, z, yaw, 0.8 + r() * 2, 0.6 + r() * 1.3), (v) => (v[1] > 0.15 ? C(SNOW) : C(SHADE, 0.85))); }
     else if (t < 0.6) pine(M, mat(x, y, z, yaw), 8 + r() * 12, false, r); else if (t < 0.84) broad(M, T, mat(x, y, z, yaw), 7 + r() * 7, r); else toadstool(M, mat(x, y, z, yaw), near ? 1 + r() * 1.6 : 2 + r() * 3.4, pick(['#e8302a', '#ff7a1a', '#a03ad0'])); };
   for (let i = 0; i < N; i++) for (const sg of [-1, 1]) {
-    const gr = track.bio.green[i], sn = track.bio.snow[i]; if (gr + sn < 0.35 || track.kind[i] === 3) continue; const hw = track.hw[i], W = sg > 0 ? track.wallR[i] : track.wallL[i], s = i * track.ds;
+    if (i % 40 === 0) yield; const gr = track.bio.green[i], sn = track.bio.snow[i]; if (gr + sn < 0.35 || track.kind[i] === 3) continue; const hw = track.hw[i], W = sg > 0 ? track.wallR[i] : track.wallL[i], s = i * track.ds;
     for (let q = 0; q < (hi ? 3 : 1); q++) { const d = sg * (hw + 1 + r() * (W - hw + 5)), o = track.at(s + r() * 2, {}), x = o.x - o.tz * d, z = o.z + o.tx * d, y = land.besideY(o.s, d); if (track.wet[i] && Math.abs(d) < W) continue; if (sn > gr) M.template(pick(T.rocks), mat(x, y, z, r() * 6, 0.35 + r() * 0.5, 0.2 + r() * 0.25), () => C(SNOW)); else { M.template(pick(T.grass), mat(x, y - 0.03, z, r() * 6, 0.8 + r() * 0.9), (a) => shade(pick(fern), 0.5 + clamp(a[1], 0, 1) * 0.6), true); if (r() < 0.3) M.template(pick(T.rocks), mat(x + 0.3, y + 0.4, z, r() * 6, 0.16), () => pick(flowers)); } }
     if (r() < (hi ? 0.8 : 0.4)) { const out = 5 + r() * r() * 34, d = sg * (W + out), o = track.at(s, {}), x = o.x - o.tz * d, z = o.z + o.tx * d; if (clear(x, z, 4)) plant(x, z, land.heightAt(x, z) - 0.1, gr, sn, true); }
   }
   const x0 = Math.min(...track.x) - 230, x1 = Math.max(...track.x) + 230, z0 = Math.min(...track.z) - 230, z1 = Math.max(...track.z) + 230;
-  for (let q = 0; q < (hi ? 2600 : 900); q++) { const x = lerp(x0, x1, r()), z = lerp(z0, z1, r()), [gr, sn] = land.bio(x, z); if (gr + sn < 0.5 || !clear(x, z, 15)) continue; plant(x, z, land.heightAt(x, z) - 0.2, gr, sn, false); }
+  for (let q = 0; q < (hi ? 2600 : 900); q++) { if (q % 100 === 0) yield; const x = lerp(x0, x1, r()), z = lerp(z0, z1, r()), [gr, sn] = land.bio(x, z); if (gr + sn < 0.5 || !clear(x, z, 15)) continue; plant(x, z, land.heightAt(x, z) - 0.2, gr, sn, false); }
 
   // Mountains: big ones standing right over the snow, a full range on the horizon.
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, put = [];

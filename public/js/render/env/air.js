@@ -41,14 +41,17 @@ export function washer(a) {
     out[o] = r + (x * n - r) * k; out[o + 1] = g + (y * n - g) * k; out[o + 2] = b + (z * n - b) * k;
   };
 }
-// Every painted piece of scenery at once. Things that glow keep more of their own colour.
-export function washAll(group, a) {
-  const w = washer(a), t = [0, 0, 0], seen = new Set(), paint = (c, k) => { w(c.r, c.g, c.b, k, t, 0); c.setRGB(t[0], t[1], t[2]); };
-  group.traverse((o) => {
-    if (!o.isMesh || /^(crowd|sky|pads|pools|signs)/.test(o.name)) return; if (/^(rays|aurora)/.test(o.name)) for (const u of Object.values(o.material.uniforms || {})) if (u.value?.isColor) paint(u.value, 0.6);
+// Every painted piece of scenery at once. Things that glow keep more of their own colour. washing() stops for breath every so often; washAll does it in one go.
+export function washAll(group, a) { for (const _ of washing(group, a)); }
+export function* washing(group, a) {
+  const w = washer(a), t = [0, 0, 0], seen = new Set(), all = [];
+  let n = 0; const paint = (c, k) => { w(c.r, c.g, c.b, k, t, 0); c.setRGB(t[0], t[1], t[2]); };
+  group.traverse((o) => all.push(o));
+  for (const o of all) {
+    if (!o.isMesh || /^(crowd|sky|pads|pools|signs)/.test(o.name)) continue; if (/^(rays|aurora)/.test(o.name)) for (const u of Object.values(o.material.uniforms || {})) if (u.value?.isColor) paint(u.value, 0.6);
     const moon = o.name === 'moons', G = o.geometry.attributes, k = moon ? 0.6 : /^glow/.test(o.name) || o.material?.isMeshBasicMaterial && o.name !== 'ranges' ? a.glow ?? 0.3 : a.pull;
-    for (const at of [G.color, o.instanceColor, ...(moon ? [G.ca, G.cb, G.hc] : [])]) { if (!at || seen.has(at) || at.itemSize < 3) continue; seen.add(at); const p = at.array, s = at.isInterleavedBufferAttribute ? 0 : at.itemSize, M = p instanceof Uint16Array ? 65535 : p instanceof Uint8Array ? 255 : 1; if (!s) continue; for (let i = 0; i < p.length; i += s) { w(p[i] / M, p[i + 1] / M, p[i + 2] / M, k, t, 0); for (let e = 0; e < 3; e++) p[i + e] = M === 1 ? t[e] : Math.min(M, Math.max(0, t[e] * M)); } at.needsUpdate = true; }
-  });
+    for (const at of [G.color, o.instanceColor, ...(moon ? [G.ca, G.cb, G.hc] : [])]) { if (!at || seen.has(at) || at.itemSize < 3) continue; seen.add(at); const p = at.array, s = at.isInterleavedBufferAttribute ? 0 : at.itemSize, M = p instanceof Uint16Array ? 65535 : p instanceof Uint8Array ? 255 : 1; if (!s) continue; let R = NaN, G2, B, r2, g2, b2; for (let i = 0; i < p.length; i += s) { const r = p[i], g = p[i + 1], b = p[i + 2]; if (r !== R || g !== G2 || b !== B) { R = r; G2 = g; B = b; w(r / M, g / M, b / M, k, t, 0); if (M === 1) { r2 = t[0]; g2 = t[1]; b2 = t[2]; } else { r2 = Math.min(M, Math.max(0, t[0] * M)); g2 = Math.min(M, Math.max(0, t[1] * M)); b2 = Math.min(M, Math.max(0, t[2] * M)); } } p[i] = r2; p[i + 1] = g2; p[i + 2] = b2; } /* corners next to each other mostly share a colour: work it out once */ at.needsUpdate = true; if ((n += p.length / s) > 60000) { n = 0; yield; } }
+  }
 }
 // What the final picture pass needs to know (see Lens in fx.js).
 export const lensAir = (a, dir) => ({ hz: new THREE.Color(a.haze[0]), hs: new THREE.Color(a.haze[1]), ho: new THREE.Color(a.haze[0]).lerp(new THREE.Color(a.tones[2]), 0.42), hb: new THREE.Color(a.haze[0]).lerp(new THREE.Color(a.tones[1]), 0.45), hd: new THREE.Vector3(a.haze[2], a.haze[3], a.haze[4]), ms: new THREE.Vector3(...a.mist), sd: dir.clone(), sat: a.sat, shade: a.shade, tint: new THREE.Color(a.ramp[1]) });
