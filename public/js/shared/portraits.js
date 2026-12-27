@@ -2,6 +2,11 @@
 // standing one for the rider you're looking at. Everything here is safe on a phone: no WebGL, no three.js.
 import { RIDERS } from './riders.js';
 export const small = (look) => `/assets/riders/${look}.webp`, large = (look) => `/assets/riders/big/${look}.webp`;
+// Just the head and shoulders, cut out of the small picture by the .mug style, for lists and name plates.
+export const mug = (look) => `<i class="mug" style="background-image:url(${small(look)})" aria-hidden="true"></i>`;
+// What to write in on top of a rider's colour: ink, or bone on the dark ones.
+const lum = (hex) => [1, 3, 5].reduce((a, i, k) => a + [0.2126, 0.7152, 0.0722][k] * (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2, 0);
+export const textOn = (look) => (lum(RIDERS[look]?.color || '#ffffff') < 0.14 ? '#ece0c6' : '#120d0a');
 const ready = new Map(); // look -> promise for the decoded large picture. Kept, so a rider you've seen comes back at once.
 const fetchLarge = (look) => { if (!ready.has(look)) { const im = new Image(); im.decoding = 'async'; im.className = 'pic'; im.alt = ''; im.draggable = false; im.src = large(look); ready.set(look, im.decode().then(() => im, () => { ready.delete(look); return null; })); } return ready.get(look); };
 
