@@ -3,6 +3,8 @@
 // haze = [colour, colour towards the sun, metres until it bites, metres it takes to thicken, most it can hide]. mist = [height, thickness, how deep]. bank = [how much cumulus, how tall].
 import * as THREE from 'three';
 const A = (top, mid, horizon, haze, ramp, o = {}) => ({ sky: { top, mid, horizon }, haze, ramp, pull: 0.74, sat: 1.12, wear: 0.75, bank: [0.6, 0.3], mist: [0, 0, 30], shade: 0.3, ...o });
+// tones = three more colours for the sky to travel through: warm round the sun, a band above the horizon, and a cooler one on the far side. They tint the clouds and the far haze as well.
+const TONES = { rodeo: ['#ffcf86', '#e09a74', '#847c8c'], river: ['#ffe0b0', '#9ccabf', '#2b4796'], sundown: ['#ffb978', '#d98a72', '#364668'], deadman: ['#fff0c4', '#a6cfbe', '#506ca8'], ghost: ['#86b89a', '#3b6f78', '#1a2250'], wonders: ['#ffd690', '#a8cfa0', '#28588f'], dunes: ['#ffcf70', '#d9603a', '#4a1c3c'], mine: ['#e89a50', '#4a3040', '#141828'], falls: ['#fff2b4', '#9fd09a', '#2b5c8a'], storm: ['#f4cf98', '#7a948c', '#2c2c56'], peak: ['#ffc090', '#dc9cb4', '#364a96'], neon: ['#dcd886', '#5a9f7c', '#1c3450'], bahia: ['#ffd08c', '#f2ac96', '#28669a'], herd: ['#ffc488', '#dc9498', '#4c5698'], scrap: ['#fbe2a4', '#8cb8ac', '#344c86'], mirror: ['#ffc89c', '#e298b2', '#5058a2'], dragon: ['#f4a04c', '#ac5c4c', '#183052'] };
 export const AIR = {
   rodeo: A('#a37c48', '#d8b070', '#f6e2ae', ['#dfb878', '#fff0c0', 70, 420, 0.94], ['#24150f', '#7a4527', '#c58c4a', '#f3dca6'], { cloud: ['#c79a5c', '#f0d69c'], bank: [0.25, 0.2], amt: 0.3, light: ['#ffe9b8', 3.7], hemi: ['#f0d6a0', '#8a5a34', 2], mist: [2, 0.3, 26], dust: ['#e8c88e', '#a5703c'] }),
   river: A('#174a86', '#5b93c4', '#d3e0de', ['#a4c0cf', '#fff0d0', 120, 620, 0.9], ['#18211d', '#58573a', '#b48c4c', '#f0e0b4'], { pull: 0.62, cloud: ['#a9b9c8', '#ffffff'], bank: [0.95, 0.62], amt: 0.12, light: ['#fff0d0', 4], hemi: ['#b8d2e8', '#8a7040', 1.9], wear: 0.6, dust: ['#e4cf9c', '#96743f'] }),
@@ -22,6 +24,7 @@ export const AIR = {
   mirror: A('#4a5f7e', '#b0afb8', '#fadcc6', ['#d0bdb8', '#fff0dc', 120, 600, 0.92], ['#1c1823', '#67545f', '#bb9a92', '#fbf0e2'], { cloud: ['#a59cab', '#fff2e6'], bank: [0.9, 0.46], amt: 0.16, light: ['#ffeedd', 3.7], hemi: ['#ccd0dc', '#84707a', 2.1], dust: ['#eedcd0', '#a58b88'] }),
   dragon: A('#0f181d', '#36474a', '#d09250', ['#6d6552', '#ffbe78', 45, 330, 0.92], ['#12100d', '#47372a', '#8f7549', '#e6cf98'], { pull: 0.66, wear: 0.95, cloud: ['#2e3634', '#a87e50'], bank: [0.7, 0.5], amt: 0.45, light: ['#ffdcaa', 3.3], hemi: ['#a0b0aa', '#66492f', 2.9], mist: [2, 0.55, 24], glow: 0.3, dust: ['#bca87c', '#6a583c'] }),
 };
+for (const k in AIR) AIR[k].tones = TONES[k];
 // A trail's colours with its air put on top.
 export function airy(th, id) {
   const a = AIR[id]; if (!a) return th; const [hz, , near, len] = a.haze;
@@ -46,4 +49,4 @@ export function washAll(group, a) {
   });
 }
 // What the final picture pass needs to know (see Lens in fx.js).
-export const lensAir = (a, dir) => ({ hz: new THREE.Color(a.haze[0]), hs: new THREE.Color(a.haze[1]), hd: new THREE.Vector3(a.haze[2], a.haze[3], a.haze[4]), ms: new THREE.Vector3(...a.mist), sd: dir.clone(), sat: a.sat, shade: a.shade, tint: new THREE.Color(a.ramp[1]) });
+export const lensAir = (a, dir) => ({ hz: new THREE.Color(a.haze[0]), hs: new THREE.Color(a.haze[1]), ho: new THREE.Color(a.haze[0]).lerp(new THREE.Color(a.tones[2]), 0.42), hb: new THREE.Color(a.haze[0]).lerp(new THREE.Color(a.tones[1]), 0.45), hd: new THREE.Vector3(a.haze[2], a.haze[3], a.haze[4]), ms: new THREE.Vector3(...a.mist), sd: dir.clone(), sat: a.sat, shade: a.shade, tint: new THREE.Color(a.ramp[1]) });

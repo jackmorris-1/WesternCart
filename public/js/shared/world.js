@@ -14,6 +14,7 @@ export const OVERCOOK = 3.1;      // hold a slide past this and the whole charge
 export const TRICK_T = 0.32;      // gap between tricks. They can't be failed: tap in the air for more speed, or don't
 export const KICKS = 3, TAP = 0.2, HOP_WAIT = 0.6, JAB_REST = 0.8, PARRY = 0.4, SWING = 0.18; // most kicks you can bank, and how quick a press counts as a tap
 // Kicks are earned, never given: you line up with none. Slides by level, then a ramp, a crate, a landed trick, a jumped bull, a rival booted.
+export const CRATE = { reach: 2.75, back: 1.2 }; // how near counts as smashing one (metres), and how soon it is back (seconds)
 export const EARN = { slide: [0, 0.34, 1, 1.5], ramp: 1, box: 0.5, trick: 0.2, vault: 0.5, boot: 0.5, parry: 0.5 };
 // What a well-timed side attack can swat away. Not the train. Nobody parries the train.
 const PARRIED = new Set(['snowball', 'boulder', 'bull', 'cow', 'cart', 'ball', 'strike', 'log', 'tree', 'worm', 'tumble', 'shoe', 'goat', 'devil', 'rocket', 'shot', 'slam']), ROLLING = new Set(['snowball', 'boulder', 'bull', 'cow', 'cart', 'log']);
@@ -376,9 +377,9 @@ export class World {
 
     // Boost strips and item crates.
     if (r.air <= 0) for (const p of T.pads) { const ds = this.gap(p, r); if (ds > -1 && ds < p.len && Math.abs(r.d - p.d) < p.w + 0.6 && r.spinT <= 0) { if (r.boostT < 0.5) this.emit('boost', r, { k: 'pad' }); this.boost(r, 0.95, 15); } }
-    if (!this.predict && !r.finT) for (let b = 0; b < T.boxes.length; b++) {
+    if (!this.predict && !r.finT && !(this.time - r.boxAt < 0.3)) for (let b = 0; b < T.boxes.length; b++) { // one from a row, never two
       if (this.boxT[b] > 0) continue; const c = T.boxes[b], dx = c.x - r.x, dz = c.z - r.z;
-      if (dx * dx + dz * dz < 4.6 && r.y - c.y < 4) { this.boxT[b] = 3; this.emit('box', r, { b }); this.earn(r, EARN.box); if (!r.item && r.rollT <= 0) r.rollT = 1.25; }
+      if (dx * dx + dz * dz < CRATE.reach ** 2 && r.y - c.y < 4) { this.boxT[b] = CRATE.back; r.boxAt = this.time; this.emit('box', r, { b }); this.earn(r, EARN.box); if (!r.item && r.rollT <= 0) r.rollT = 1.25; break; }
     }
     if (r.item === ITEM.train && !this.predict && !r.finT) { r.offT = r.place === this.racers.length ? 0 : (r.offT || 0) + dt; if (r.offT > 1.5) this.swapTrain(r); } // climb out of last with one in hand and it leaves without you
     if (r.rollT > 0) {

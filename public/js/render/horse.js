@@ -12,7 +12,7 @@ import { ITEMS } from '../shared/items.js';
 import { createItemModel, createGatling, createPods } from './props.js';
 import { createStunts } from './stunts.js';
 import { pickStunt } from '../shared/stunts.js';
-import { createArm, SPAN, HIT_AT } from './arms.js';
+import { createArm, SPAN } from './arms.js';
 import { MOUNTS } from './mounts.js';
 import { BONES, B } from './riderBuild.js';
 import { claim } from './riderForge.js';
@@ -116,12 +116,8 @@ export function createHorse(look = 0) {
       // --- heels in: arms and reins snap forward, legs flare out and clap back ---
       if ((s.hopT || 0) > (m.hopWas || 0) + 0.1) m.whip = 1; m.hopWas = s.hopT || 0; m.whip = Math.max(0, (m.whip || 0) - dt * 2.6);
       if (m.whip > 0) { const u = 1 - m.whip, out = Math.sin(clamp(u / 0.4, 0, 1) * Math.PI), w = Math.sin(u * Math.PI); for (const [q, x] of [['L', 1], ['R', -1]]) { add('lu' + q, -0.25 * out, 0, x * 0.75 * out); add('ll' + q, 0.5 * out, 0, 0); } set('auR', -1.3, 0, -1.5, out); add('auL', -0.6 * w); add('spine', 0.35 * w); ry += 0.14 * out; pitch -= 0.1 * out; add('neck1', 0.2 * w); }
-      // --- side kick: everybody has their own, see arms.js. Ruby's is the plain one: lean away, boot straight out ---
-      { let ext = 0; const u = (0.8 - (s.jabT || 0)) / SPAN, d = s.jabS > 0 ? 'R' : 'L', x = s.jabS > 0 ? -1 : 1; m.jab = s.jabT > 0 && u < 1 ? u : -1; m.jabX = x;
-        if (m.jab >= 0 && arm.kind !== 'boot') { ry += arm.pose(u, x, set, add, s.aim); roll += x * 0.07 * sst(0, 0.08, u) * (1 - sst(0.3, 0.9, u)); } else if (m.jab >= 0) { // knee to the chest, a snap straight out that overshoots, then a long follow-through
-          const cock = sst(-0.02, 0.08, u) * (1 - sst(HIT_AT * 0.5, HIT_AT, u)), out = sst(HIT_AT * 0.5, HIT_AT, u) * (1 - sst(0.6, 1, u)), w = Math.max(cock, out), over = 1 + 0.22 * Math.sin(clamp((u - HIT_AT) / 0.3, 0, 1) * Math.PI); ext = out;
-          set('lu' + d, lerp(-1.5, -0.35, out), 0, x * lerp(0.35, 1.5 * over, out), w); set('ll' + d, lerp(1.5, -0.62, out), 0, 0, w); add('seat', 0, x * 0.3 * out, -x * 0.5 * out); add('spine', 0.1 * out, -x * 0.35 * out, -x * 0.62 * out); set('rhead', 0, x * 0.5, x * 0.35, out); const o = d === 'R' ? 'L' : 'R'; set('au' + o, -0.7, 0, -x * 2.1, out); set('al' + o, -0.3, 0, 0, out); ry += 0.16 * out; roll += x * 0.12 * out; }
-        for (const q of ['L', 'R']) { const k = q === d ? 1 + ext * 0.75 : 1, f = q === d ? 1 + ext * 0.5 : 1; bones[B['lu' + q]].scale.set(1 + (f - 1) * 0.4, k, 1 + (f - 1) * 0.4); bones[B['ll' + q]].scale.setScalar(f); } }
+      // --- swinging at whoever is alongside: everybody has their own weapon, see arms.js ---
+      { const u = (0.8 - (s.jabT || 0)) / SPAN, x = s.jabS > 0 ? -1 : 1; m.jab = s.jabT > 0 && u < 1 ? u : -1; m.jabX = x; if (m.jab >= 0) { ry += arm.pose(u, x, set, add, s.aim); roll += x * 0.07 * sst(0, 0.08, u) * (1 - sst(0.3, 0.9, u)); } }
 
       // --- the drift, and the pop out of it: slide.js ---
       ({ y, pitch, roll, yaw, z, ry } = slide.pose(s, dt, m, { y, pitch, roll, yaw, z, ry })); if (m.slide > 0.01) api.strikes = slide.st.strikes;
@@ -199,7 +195,7 @@ export function createHorse(look = 0) {
       hand.set(0, 0, 0.05).applyMatrix4(bones[B.ahR].matrixWorld);
       if (gun) { const g = gun.group; g.position.copy(hand); group.worldToLocal(g.position); g.position.y += 0.06; const r = gun.spin ? 0 : Math.exp(-(m.act?.t || 0) * 9) * 0.5; g.rotation.set(-r, 0, 0); g.rotation.order = 'YXZ'; g.rotation.y = m.aimF < 0 ? Math.PI : 0; g.scale.setScalar(Math.max(0.01, m.aimW)); gun.spin?.(t * 34); }
       if (s.rideT > 0) { if (!pods) { pods = createPods().group; bones[B.body].add(pods); pods.position.set(0, 0.12, -0.2); } pods.visible = true; pods.scale.setScalar(0.9 + Math.sin(t * 60) * 0.02); } else if (pods) pods.visible = false;
-      if (m.jab >= 0 && !s.down && !(s.spinT > 0) && !(s.trainT > 0)) { const L = m.jabX > 0, k = arm.kind === 'boot'; grip.set(0, k ? -0.12 : 0, k ? 0 : 0.05).applyMatrix4(bones[k ? B[L ? 'llL' : 'llR'] : B[L ? 'ahL' : 'ahR']].matrixWorld); group.worldToLocal(grip); arm.place(m.jab, m.jabX, grip, s.aim); } else arm.hide();
+      if (m.jab >= 0 && !s.down && !(s.spinT > 0) && !(s.trainT > 0)) { grip.set(0, 0, 0.05).applyMatrix4(bones[B[m.jabX > 0 ? 'ahL' : 'ahR']].matrixWorld); group.worldToLocal(grip); arm.place(m.jab, m.jabX, grip, s.aim); } else arm.hide();
       loop.visible = m.lasso > 0.3; if (loop.visible) { const q = t * 11; loop.position.copy(hand); group.worldToLocal(loop.position); loop.position.y += 0.5; loop.position.x += Math.sin(q) * 0.35; loop.position.z += Math.cos(q) * 0.35; loop.rotation.set(Math.PI / 2 + Math.sin(q) * 0.25, Math.cos(q) * 0.25, 0); loop.scale.setScalar(m.lasso * 1.15); }
       if (trailId) { trail.position.y = 0.72 + Math.sin(t * 9) * 0.07; trail.position.x = Math.sin(t * 3.1) * 0.12; trail.rotation.y += dt * 2.4; }
     },

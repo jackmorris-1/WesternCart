@@ -16,7 +16,7 @@ uniform vec3 uSun; uniform float uFine, uPen;
 #else
 #define TAG 1.0
 #endif
-float hatch(vec3 wp, vec3 n, float x, float y, float dist, float dark){ if(uPen<0.5) return 0.0; float s=exp2(floor(log2(max(dist,5.0)/7.0)+0.5)), k=13.0/s; vec2 p=vec2(x,y)*k; float sh=smoothstep(0.25,-0.55,dot(n,uSun)+dark), b=in2(p*0.07+3.0); float l=abs(fract(p.x*0.75+p.y+in2(p*0.11)*2.2)-0.5)*2.0, w=0.62-0.34*sh; float a=smoothstep(w+0.12,w+0.3,l)*step(0.3,b+sh*0.35); return a*sh*0.46; }
+float hatch(vec3 wp, vec3 n, float x, float y, float dist, float dark){ if(uPen<0.5) return 0.0; float s=exp2(floor(log2(max(dist,5.0)/7.0)+0.5)), k=13.0/s; vec2 p=vec2(x,y)*k; float sh=smoothstep(0.25,-0.55,dot(n,uSun)+dark), b=in2(p*0.07+3.0); float l=abs(fract(p.x*0.75+p.y+in2(p*0.11)*2.2)-0.5)*2.0, w=0.62-0.34*sh; float a=smoothstep(w+0.12,w+0.3,l)*step(0.3,b+sh*0.35); return a*sh*0.46*(1.0-smoothstep(45.0,210.0,dist)); }
 float zig(float x, float y, float n){ return abs(fract(x*n)-0.5)*2.0-y; }
 `;
 const GROUND = /* glsl */`{

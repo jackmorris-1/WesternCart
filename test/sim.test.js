@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { TRACKS } from '../public/js/shared/tracks.js'; import { Track } from '../public/js/shared/track.js'; import { World } from '../public/js/shared/world.js'; import { pickItem, ITEM, ITEMS } from '../public/js/shared/items.js'; import { rng } from '../public/js/shared/track.js';
+import { TRACKS } from '../public/js/shared/tracks.js'; import { Track } from '../public/js/shared/track.js'; import { World, CRATE } from '../public/js/shared/world.js'; import { pickItem, ITEM, ITEMS } from '../public/js/shared/items.js'; import { rng } from '../public/js/shared/track.js';
 
 const byId = (id) => TRACKS.find((t) => t.id === id), ring = byId('rodeo');
 export function run(def, { n = 8, level = 1, seed = 1, humans = 0, drive, max = 60 * 400 } = {}) {
@@ -31,6 +31,9 @@ test('kicks are earned: level 2 and 3 drifts, a ramp, a crate', () => {
   for (const [charge, want] of [[0.7, 0.34], [1.5, 1], [2.4, 1.5]]) { const w = solo(), r = w.racers[0]; ride(w, 120, { steer: 0, go: true }); r.drift = 1; r.wasDrift = 1; r.charge = charge; ride(w, 1, { steer: 0, go: true }); assert.ok(Math.abs(r.kick - want) < 0.02, `${charge} gave ${r.kick}`); }
   const w = solo(ring), r = put(w, w.track.ramps[0].s - 20, 38); ride(w, 70, { steer: 0, go: true }); assert.ok(r.kick >= 1, `ramp gave ${r.kick}`);
   const c = solo(ring), q = put(c, c.track.boxes[2].s - 14, 38); ride(c, 40, { steer: 0, go: true }); assert.ok(q.kick >= 0.5, `crate gave ${q.kick}`); });
+test('crates: a near miss still counts, you get one from a row, and it is soon back', () => {
+  const run = (off) => { const w = solo(ring), b = w.track.boxes.findIndex((o, i, L) => i % 5 === 2 && L[i].s > 60), c = w.track.boxes[b], r = put(w, c.s - 12, 34); const o = w.track.place(c.s - 12, c.d + off); Object.assign(r, { x: o.x, y: o.y, z: o.z, d: c.d + off }); return ride(w, 45, { steer: 0, go: true }).filter((e) => e.type === 'box'); };
+  assert.equal(run(0).length, 1); assert.equal(run(1.7).length, 1, 'between two crates breaks one, not both'); assert.ok(CRATE.back <= 1.5 && CRATE.reach > 2.5); });
 test('guns: bullets rock you and never unseat, a swerve dodges them, the shotgun blows riders aside or launches you', () => {
   const duel = (gap, d = 0) => { const w = solo(byId('sundown'), { others: [{}] }); for (const [r, s, o] of [[w.racers[0], 60, 0], [w.racers[1], 60 + gap, d]]) { const p = w.track.place(s, o); Object.assign(r, { x: p.x, y: p.y, z: p.z, s: p.s, d: o, prog: s, yaw: p.yaw, vyaw: p.yaw, speed: 36, idx: Math.round(p.s / w.track.ds), invT: 0 }); } w.racers[0].item = ITEM.sixshooter; w.racers[0].itemN = 3; return w; };
   const fire = (w, n, steer = 0) => { const ev = []; for (let k = 0; k < n; k++) { w.step([{ steer: 0, go: true, use: 1 }, { steer, go: true }]); ev.push(...w.events); w.events.length = 0; } return ev; };

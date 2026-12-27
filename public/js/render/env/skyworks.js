@@ -2,7 +2,7 @@
 // Each call gives back { object, update(time, camera) }. Everything moves in the shader, so a piece costs one draw call and nothing per frame.
 import * as THREE from 'three';
 import { rng, lerp } from '../../shared/track.js';
-import { moonMesh } from './moons.js';
+import { moonMesh, grand } from './moons.js';
 
 const NOISE = 'float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); } float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); } float fb(vec2 p){ return n(p)*.55+n(p*2.1+7.)*.3+n(p*4.3+3.)*.15; }';
 const END = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
@@ -14,7 +14,7 @@ const V3 = (a) => new THREE.Vector3(...a);
 // moons([{ dir: [x, y, z], size: 0.1, color, shade, light: [x, y], ring: '#f80', tilt, craters }]): size is the radius in radians, light says which side is lit.
 export function moons(list) {
   const u = { t: { value: 0 }, amt: { value: 0 }, str: { value: new THREE.Vector2(1, 1) }, sun: { value: V3([0, 1, 0]) } };
-  return piece(moonMesh(list.map((m) => [m.dir, m.size, 0, m.color, m.shade || '#2a2f8a', 0.6, m.ring ? m.tilt ?? 0.35 : null, m.ring, [...(m.light || [-0.7, 0.5]), 0.42]]), u), 'moons', -9, u);
+  return piece(moonMesh(grand(list.map((m) => [m.dir, m.size, 0, m.color, m.shade || '#2a2f8a', 0.6, m.ring ? m.tilt ?? 0.35 : null, m.ring, [...(m.light || [-0.7, 0.5]), 0.42]])), u), 'moons', -9, u);
 }
 
 // stars({ n, above, color }): a scatter of pin-pricks that twinkle, thickest high up.
@@ -46,7 +46,7 @@ export function cloudsea({ x = 0, z = 0, w = 3000, y = 60, cover = () => 0.6, co
   for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const e = (k) => { const q = (k / n) * 2 - 1; return Math.sign(q) * Math.abs(q) ** 1.5 * w / 2; }, X = x + e(i), Z = z + e(j); P.push(X, y, Z); K.push(cover(X, Z)); }
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i; if (Math.max(K[a], K[a + 1], K[a + n + 1], K[a + n + 2]) > 0.02) I.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2); }
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: u, vertexShader: `attribute float k; varying float c; varying vec3 w; varying float z; uniform float t, sc, dr, bp; ${NOISE} void main(){ c=k; w=position; w.y+=(fb(w.xz*sc*.7+t*dr*.6)-.5)*bp*2.; vec4 p=viewMatrix*vec4(w,1.); z=-p.z; gl_Position=projectionMatrix*p; }`, fragmentShader: `varying float c; varying vec3 w; varying float z; uniform float t, sc, dr; uniform vec3 c0, c1, c2, c3, fc; uniform vec2 fr; ${NOISE}
-    void main(){ vec2 p=w.xz*sc; float a=fb(p+vec2(t*dr,t*dr*.4)+fb(p*2.3-t*dr)*.5), e=a-(1.-c)*.92+.06; if(e<.0||c<.01) discard; vec3 k=mix(c0,c1,smoothstep(.05,.07,e)); k=mix(k,c2,smoothstep(.17,.19,e)); k=mix(k,c3,smoothstep(.31,.33,e)); gl_FragColor=vec4(mix(k,fc,smoothstep(fr.x,fr.y,z)),smoothstep(0.,.035,e)*(cameraPosition.y<w.y?.5:.95)*smoothstep(4.,40.,abs(cameraPosition.y-w.y)+z*.25)); ${END} }` });
+    void main(){ vec2 p=w.xz*sc; float a=fb(p+vec2(t*dr,t*dr*.4)+fb(p*2.3-t*dr)*.5), e=a-(1.-c)*.92+.06; if(e<.0||c<.01) discard; vec3 k=mix(c0,c1,smoothstep(.0,.14,e)); k=mix(k,c2,smoothstep(.08,.28,e)); k=mix(k,c3,smoothstep(.2,.46,e)); gl_FragColor=vec4(mix(k,fc,smoothstep(fr.x,fr.y,z)),smoothstep(0.,.11,e)*(cameraPosition.y<w.y?.5:.95)*smoothstep(4.,40.,abs(cameraPosition.y-w.y)+z*.25)); ${END} }` });
   return piece(new THREE.Mesh(geo({ position: [3, P], k: [1, K] }, I), m), 'cloudsea', 1, u);
 }
 

@@ -19,9 +19,6 @@ export const RIDERS = [
   { name: 'Ransom Cole', kit: 3, night: 1, color: '#b5173f', shirt: '#6d0d27', hat: '#17121a', coat: '#1a151b', mane: '#e9dcc4', skin: '#6b4027', hair: '#120b0a' }, // night = a black horse, drawn in pale ink instead of dark
 ];
 RIDERS.forEach((r, i) => { r.mount ??= 'horse'; r.kit ??= i; });
-// What each rider hits with when they kick a rival. Looks only: reach, timing and force are the same for all eight. Same order as RIDERS.
-export const ARMS = [
-  { id: 'boot', name: 'Big Boot', did: 'Booted' }, { id: 'hammer', name: 'Sledgehammer', did: 'Hammered' }, { id: 'sword', name: 'Long Sword', did: 'Sliced' }, { id: 'gun', name: 'Hand Cannon', did: 'Blasted' },
-  { id: 'guitar', name: 'Electric Guitar', did: 'Shredded' }, { id: 'scythe', name: 'Ghost Scythe', did: 'Reaped' }, { id: 'pan', name: 'Frying Pan', did: 'Panned' }, { id: 'cactus', name: 'Whole Cactus', did: 'Spiked' },
-];
-for (let i = ARMS.length; i < RIDERS.length; i++) ARMS.push(ARMS[RIDERS[i].kit]);
+// What each rider hits with when they swing at a rival. Real weapons, sized to the hand. Looks only: reach, timing and force are the same for everybody. Same order as RIDERS.
+const W = { sabre: ['Cavalry Sabre', 'Slashed'], hammer: ['War Hammer', 'Hammered'], sword: ['Long Sword', 'Sliced'], gun: ['Sawn-off', 'Blasted'], bat: ['Nail Bat', 'Battered'], scythe: ['Scythe', 'Reaped'], axe: ['Hatchet', 'Chopped'], spear: ['Spear', 'Speared'], knife: ['Bowie Knife', 'Carved'], pick: ['Ice Axe', 'Spiked'] };
+export const ARMS = ['sabre', 'hammer', 'sword', 'gun', 'bat', 'scythe', 'axe', 'spear', 'hammer', 'spear', 'axe', 'knife', 'bat', 'pick', 'scythe', 'gun'].map((id) => ({ id, name: W[id][0], did: W[id][1] }));

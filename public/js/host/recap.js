@@ -6,13 +6,13 @@ import { large } from '../shared/portraits.js';
 import { Reel } from './reel.js';
 
 const REEL_MAX = 22, CARD = 1000; // seconds the reel may take, however slow the machine
-const COLS = [['Wins', (r) => r.wins], ['Boots', (r) => r.stats.boots], ['Perfect drifts', (r) => r.stats.perfect], ['Passes', (r) => r.stats.passes], ['Tricks', (r) => r.stats.tricks], ['Falls', (r) => r.stats.falls]];
+const COLS = [['Wins', (r) => r.wins], ['Hits', (r) => r.stats.boots], ['Perfect drifts', (r) => r.stats.perfect], ['Passes', (r) => r.stats.passes], ['Tricks', (r) => r.stats.tricks], ['Falls', (r) => r.stats.falls]];
 const short = (n) => n.split(' ')[0];
 
 // Whoever landed the most boots. Level on boots? The one further down the table gets it.
 export const mostBoots = (rows) => { let b = null; for (const r of rows) if (r.stats.boots > 0 && r.stats.boots >= (b?.stats.boots || 0)) b = r; return b; };
 
-export const bootSign = (rows, label, esc) => { const b = mostBoots(rows); return b ? `<p class="bootsign" data-in><svg viewBox="0 0 64 64" class="ico" aria-hidden="true"><path d="M18 5h22v26c0 5 4 7 10 9 7 2 10 6 10 12H37l-5-5h-3v8H14V44c4-10 4-24 4-39Z" fill="#e5382e" stroke="#1c0f22" stroke-width="5" stroke-linejoin="round"/><path d="M19 17h21M12 55h19M38 52h23" fill="none" stroke="#1c0f22" stroke-width="5" stroke-linecap="round"/></svg><span><small>${label}</small>${esc(b.name)}, ${b.stats.boots}</span></p>` : ''; };
+export const bootSign = (rows, label, esc) => { const b = mostBoots(rows); return b ? `<p class="bootsign" data-in><svg viewBox="0 0 64 64" class="ico" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M10 8 46 48M54 8 18 48" stroke="#1c0f22" stroke-width="13"/><path d="M10 8 46 48M54 8 18 48" stroke="#d9dee2" stroke-width="5"/><path d="M36 53 52 39M28 53 12 39M45 47l9 10M19 47l-9 10" stroke="#1c0f22" stroke-width="11"/><path d="M36 53 52 39M28 53 12 39M45 47l9 10M19 47l-9 10" stroke="#e5382e" stroke-width="4.5"/></g></svg><span><small>${label}</small>${esc(b.name)}, ${b.stats.boots}</span></p>` : ''; };
 
 export class Recap {
   // deps: show(name, html), esc, pic, stage, sound, setTape(fn), hear(ghost, poses, events, racer), calm
@@ -48,7 +48,7 @@ export class Recap {
   }
   async awards() {
     const list = this.cup.awards || []; this.part = 'awards'; if (!list.length) return; const { esc } = this; this.setTape(() => {});
-    this.show('awards', `<div class="rec wall" data-n="${list.length}"><header><h2 class="banner">Awards</h2>${bootSign(this.cup.rows, 'Most boots', esc)}</header><ul>${list.map((a, i) => `<li style="--c:${RIDERS[a.look].color};--i:${i}" class="${a.bot ? 'bot' : 'you'}"><div class="who">${this.pic(a.look)}</div><div><small>${esc(short(a.name))}</small><b>${esc(a.title)}</b><span>${esc(a.note)}</span></div></li>`).join('')}</ul>${this.skipper()}</div>`);
+    this.show('awards', `<div class="rec wall" data-n="${list.length}"><header><h2 class="banner">Awards</h2>${bootSign(this.cup.rows, 'Most hits', esc)}</header><ul>${list.map((a, i) => `<li style="--c:${RIDERS[a.look].color};--i:${i}" class="${a.bot ? 'bot' : 'you'}"><div class="who">${this.pic(a.look)}</div><div><small>${esc(short(a.name))}</small><b>${esc(a.title)}</b><span>${esc(a.note)}</span></div></li>`).join('')}</ul>${this.skipper()}</div>`);
     await this.rest(3200 + list.length * 700);
   }
   table() {

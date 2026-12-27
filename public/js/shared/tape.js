@@ -65,7 +65,7 @@ export class Ghost {
 const SAY = {
   passes: [(h, n) => `${h} goes past ${n}`, (h, n) => `${n} riders. One ${h}`, (h, n) => `${h} jumps the queue`], train: [(h, n) => `The ${h} express takes ${n}`, (h) => `${h} came by rail`],
   drift: [(h, n) => `${h} links ${n} drifts`, (h) => `${h} forgets how to go straight`, (h) => `Butter. Just butter, ${h}`], flow: [(h, n, o) => `${h} drifts ${n} times, passes ${o}`, (h, n, o) => `Sideways past ${o}. Thanks, ${h}`],
-  double: [(h, n) => `${h} throws ${n} off`, (h, n) => `${n} empty saddles, one ${h}`], comeback: [(h, n, o) => `${h} swats it, then boots ${o}`, (h, n, o) => `Bad time to be ${o}`], parry: [(h) => `${h} says no thanks`, (h) => `Not today. Signed, ${h}`],
+  double: [(h, n) => `${h} throws ${n} off`, (h, n) => `${n} empty saddles, one ${h}`], comeback: [(h, n, o) => `${h} swats it, then flattens ${o}`, (h, n, o) => `Bad time to be ${o}`], parry: [(h) => `${h} says no thanks`, (h) => `Not today. Signed, ${h}`],
   photo: [(h, n, o) => `${h} by a nose from ${o}`, (h, n, o) => `Sorry ${o}. So close`], late: [(h, n, o) => `${h} steals it from ${o}`, (h, n, o) => `${o} had one job left`], tricks: [(h) => `${h} joins the circus`, (h) => `${h} is just showing off`, (h) => `The horse did not ask for this, ${h}`],
   mess: [(h) => `Nothing went right for ${h}`, (h) => `${h} finds every problem at once`, (h) => `A quiet ride for ${h}. Oh`], hole: [(h) => `${h} looked. Too late`, (h) => `Mind the gap, ${h}`, (h) => `${h} takes the short way down`], flat: [(h, n, o) => `${h} meets the ${o}`, (h, n, o) => `The ${o} says hello to ${h}`],
   boot: [(h, n, o) => `${h} boots ${o} into tomorrow`, (h, n, o) => `${o}, meet ${h}’s boot`],

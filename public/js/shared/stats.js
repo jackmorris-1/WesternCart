@@ -53,8 +53,8 @@ const n1 = (v, one, many = `${one}s`) => `${v} ${v === 1 ? one : many}`, secs = 
 // v = the number, min = below this it isn't worth a mention, good = something to be proud of, roast = something to laugh about.
 // Titles are nicknames, never "most", so they stay true whoever gets them.
 const AWARDS = [
-  { k: 'boots', good: 1, min: 3, v: (s) => s.boots, say: (v) => `${n1(v, 'boot')} landed`, t: ['Boots first, questions later', 'Size twelve and generous', 'Kicks like the mule', 'Your ribs know this rider'] },
-  { k: 'booted', roast: 1, min: 4, v: (s) => s.booted, say: (v) => `Booted ${n1(v, 'time')}`, t: ['Human doormat', 'Has a kick me sign on', 'Every boot found a home', 'Loved by boots everywhere'] },
+  { k: 'boots', good: 1, min: 3, v: (s) => s.boots, say: (v) => `${n1(v, 'hit')} landed`, t: ['Swings first, questions later', 'Sharp and generous with it', 'Hits like the mule', 'Your ribs know this rider'] },
+  { k: 'booted', roast: 1, min: 4, v: (s) => s.booted, say: (v) => `Hit ${n1(v, 'time')}`, t: ['Human doormat', 'Has a hit me sign on', 'Every blade found a home', 'Loved by hammers everywhere'] },
   { k: 'thrown', good: 1.1, min: 3, v: (s) => s.thrown, say: (v) => `${n1(v, 'rider')} thrown off`, t: ['Emptier of saddles', 'Runs the lost and found', 'Bad for everyone’s insurance', 'Nobody rides near them twice'] },
   { k: 'perfect', good: 1.2, min: 3, v: (s) => s.perfect, say: (v) => `${n1(v, 'perfect drift')}`, t: ['Drift royalty', 'Goes sideways on purpose', 'Butter on a hot trail', 'The bends ask for autographs'] },
   { k: 'chain', good: 1, min: 3, v: (s) => s.chain, say: (v) => `${v} drifts in one chain`, t: ['Off the chain', 'Forgot how to go straight', 'One long beautiful skid', 'Never met a bend they left alone'] },
@@ -64,8 +64,8 @@ const AWARDS = [
   { k: 'passes', good: 1, min: 8, v: (s) => s.passes, say: (v) => `${n1(v, 'rider')} passed`, t: ['Coming through', 'Excuse me, pardon me', 'Never seen a queue they liked'] },
   { k: 'passed', roast: 0.8, min: 12, v: (s) => s.passed, say: (v) => `Got passed ${n1(v, 'time')}`, t: ['Waves everyone through', 'A gentle speed bump', 'After you. No, after you', 'Best view of everyone’s tail'] },
   { k: 'climb', good: 1, min: 4, v: (s) => s.climb, say: (v) => `Climbed ${v} places in one race`, t: ['Never count them out', 'Back from the dead', 'Slow start, rude finish', 'Woke up halfway round'] },
-  { k: 'parries', good: 1.2, min: 2, v: (s) => s.parries, say: (v) => `${n1(v, 'hazard')} swatted away`, t: ['Talk to the boot', 'Not today, boulder', 'Swats bulls for fun', 'The trail tried. They said no'] },
-  { k: 'blocks', good: 0.9, min: 2, v: (s) => s.blocks, say: (v) => `${n1(v, 'boot')} blocked`, t: ['Saw that one coming', 'Toe to toe, literally', 'Eyes in the back of the hat'] },
+  { k: 'parries', good: 1.2, min: 2, v: (s) => s.parries, say: (v) => `${n1(v, 'hazard')} swatted away`, t: ['Talk to the blade', 'Not today, boulder', 'Swats bulls for fun', 'The trail tried. They said no'] },
+  { k: 'blocks', good: 0.9, min: 2, v: (s) => s.blocks, say: (v) => `${n1(v, 'hit')} blocked`, t: ['Saw that one coming', 'Toe to toe, literally', 'Eyes in the back of the hat'] },
   { k: 'crates', good: 0.6, min: 8, v: (s) => s.crates, say: (v) => `${n1(v, 'crate')} smashed`, t: ['Signed for every parcel', 'Allergic to unopened boxes', 'It’s always their birthday'] },
   { k: 'fired', good: 0.6, min: 6, v: (s) => s.fired, say: (v) => `${n1(v, 'item')} used`, t: ['Walking fireworks shop', 'Throws first, aims later', 'Travels heavy'] },
   { k: 'first', good: 1.1, min: 25, v: (s) => s.first, say: (v) => `${secs(v)} in first`, t: ['Never saw the rest of you', 'Lonely at the front', 'Ate no dust at all', 'Kept the front warm'] },

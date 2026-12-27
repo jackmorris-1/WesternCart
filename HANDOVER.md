@@ -61,3 +61,10 @@ House style: short, plain, sentence-case words on screen; uncluttered menus that
 - Adding a tree? Call `M.fine?.leaves(matrix, count, size, colour)` or `M.fine?.boughs(...)`, and set `M.tag = 16000` while drawing the canopy so the shader draws foliage on it (32000 = plaster over brick, 48000 = planks, 65535 = plain). Always put the tag back.
 - `ink.js` `hatch()` is the pen shading on faces turned from the sun. `PEN` lowers surface drawing in split screen.
 - Speed, 1600x900 on the build Mac: one view 9 to 10 ms a frame; four views 16 to 20 ms; eight views 25 to 28 ms at reduced resolution.
+
+### Weapons, skies and crates (latest)
+
+- **Side attacks:** every rider swings a real weapon, listed in `ARMS` (`shared/riders.js`), modelled and animated in `render/arms.js`. The owner finds joke weapons (boot, guitar, pan, cactus) silly and stretched weapons too big: keep them life size. The rider's lean and the slash cover the distance. Reach lives in `landKick` (`world.js`): 5.4 m sideways, 3.8 m ahead or behind. The owner likes that hit area, so leave it. Sounds go by weapon id. In code the attack is still called `kick` or `jab`; on screen it says hit or swing.
+- **Skies:** `render/env/sky.js` is painted, not inked: long gradients, clouds that shrink to the horizon, thunderheads. `TONES` in `air.js` gives each trail a warm side, a band and a cool side, used by the clouds and far haze too. `grand()` in `moons.js` cuts any list of moons to one giant and one small one.
+- **Distance:** in `Lens` (`fx.js`) ink lines fade out between 24 and 200 m, and dots and flat colour steps between 60 and 420 m. The sky never gets them. Pen shading (`hatch`) stops by 210 m.
+- **Crates:** `CRATE` in `world.js` sets reach (2.75 m) and time to come back (1.2 s). One crate from a row, never two.
