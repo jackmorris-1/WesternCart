@@ -179,7 +179,7 @@ const undress = () => (who ? (rider() ? wardrobe(who) : lobby()) : solo());
 // The creator, with the rider live beside it: drag to turn them, scroll to come closer. New = start from somebody at random.
 function create(fresh) {
   const m = me(), from = fresh ? { look: Math.floor(Math.random() * RIDERS.length), name: '', id: null } : { look: m.look, name: m.id ? m.name : '', id: m.id };
-  show('creator', '<div class="maker"></div>', ''); maker = openCreator($('.maker', ui), { ...from, show: (box, look) => Preview.get().mount(box, look), onClose: undress, onDone: ({ look, id }) => { choose(look, id); undress(); } });
+  show('creator', '<div class="maker"></div>', ''); maker = openCreator($('.maker', ui), { ...from, show: (box, look, shot) => Preview.get().mount(box, look, shot), onClose: undress, onDone: ({ look, id }) => { choose(look, id); undress(); } });
 }
 function more() { const m = me(), p = presets.list().find((q) => q.id === m.id); if (p) openSaved(ui, { rider: p, onDone: (id) => { const q = presets.list().find((x) => x.id === id); if (q) choose(q.look, q.id); else choose(baseOf(p.look)); undress(); } }); }
 function lobby() {

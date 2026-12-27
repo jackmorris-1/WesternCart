@@ -1,7 +1,7 @@
 // The character creator, for phones and for the laptop's solo screen. Plain page elements, no three.js: whoever opens it says how the rider is drawn.
-//   const c = openCreator(box, { look, name, id, onChange(look), onDone({ look, name, id }), onClose(), show(box, look), buzz(ms) })
+//   const c = openCreator(box, { look, name, id, onChange(look), onDone({ look, name, id }), onClose(), show(box, look, shot), buzz(ms) })
 // box = an empty positioned element it fills (needs /css/creator.css). name and id = the saved rider being changed, if it is one. show = put this look's picture (or live model) in `box`; called again on every change,
-// and it must be quick to return. onDone's id and name are null when it wasn't saved. Gives back { look, name, id, close() }: close() takes it off the page without calling anything.
+// and it must be quick to return. shot = the part of the rider being worked on ('head', 'back'... see builds.js), or null for all of them. onDone's id and name are null when it wasn't saved. Gives back { look, name, id, close() }: close() takes it off the page without calling anything.
 //   openSaved(box, { rider, onDone(id), buzz }) is the small panel to rename, copy or delete a saved rider. id = the saved rider to show next, or null after a delete.
 // Three screens: the hub (Rider, Animal, Weapon), one screen per step, and naming it. Steps and pieces come from the parts lists, so a new part shows up here by itself.
 import { GROUPS, decode, encode, withPick, randomLook, riderOf, armOf, isCustom, baseOf, presets } from './builds.js';
@@ -33,7 +33,7 @@ export function openCreator(box, { look = 0, name = '', id = null, onChange, onD
   root.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); up(); } }); // the page behind has keys of its own
 
   const n = (part) => decode(look).picks[part.id] || 0, api = { get look() { return look; }, get name() { return name; }, get id() { return id; }, close() { root.remove(); } };
-  const draw = () => { if (shown === look) return; shown = look; root.style.setProperty('--rc', riderOf(look).color); root.style.setProperty('--on', textOn(look)); show?.(view, look); };
+  const draw = () => { const shot = at === 'step' ? (tint || piece?.pick)?.shot : null, now = `${look} ${shot}`; if (shown === now) return; shown = now; root.style.setProperty('--rc', riderOf(look).color); root.style.setProperty('--on', textOn(look)); show?.(view, look, shot || null); };
   // Every change goes through here. keep = this is still the same drag, so one Undo takes all of it back.
   function set(to, { keep } = {}) { if (to === look) return; if (!keep) past.push(look); if (past.length > 60) past.shift(); look = to; buzz(8); draw(); onChange?.(look); marks(); }
   let marks = () => {};
@@ -52,7 +52,7 @@ export function openCreator(box, { look = 0, name = '', id = null, onChange, onD
 
   // ---------- the hub ----------
   function hub() {
-    frame('hub', { title: id ? name : 'Your rider', sub: id ? 'Change anything you like' : 'Change as much or as little as you like', back: leave, backLabel: 'Close', end: finish() }); step = null;
+    frame('hub', { title: id ? name : 'Your rider', sub: id ? 'Change anything you like' : 'Change as much or as little as you like', back: leave, backLabel: 'Close', end: finish() }); step = null; draw();
     const undo = btn('cr-tool', 'Undo', back1), clear = btn('cr-tool', 'Start over', () => set(baseOf(look))), base = h('span', {}); tools.append(undo, clear, btn('cr-tool', 'Surprise me', () => set(randomLook())));
     const turn = (d) => () => { const { base: b, picks } = decode(look); set(encode({ base: (b + d + RIDERS.length) % RIDERS.length, picks })); };
     nav.append(h('button', { type: 'button', class: 'cr-turn', 'aria-label': 'Start from the rider before', onclick: turn(-1) }, arrow('left')), base, h('button', { type: 'button', class: 'cr-turn', 'aria-label': 'Start from the next rider', onclick: turn(1) }, arrow('right')));
@@ -82,7 +82,7 @@ export function openCreator(box, { look = 0, name = '', id = null, onChange, onD
       const from = chips.scrollLeft; chips.replaceChildren(...s.pieces.flatMap((p) => { const on = p === piece; return [p.pick || !on ? btn('cr-chip', p.name, () => { buzz(6); piece = p; tint = p.pick ? null : p.colours[0]; fill(); }, { 'aria-pressed': String(on && !tint) }) : null, ...(on ? p.colours.map((c) => h('button', { type: 'button', class: 'cr-chip dye', 'aria-pressed': String(tint === c), 'data-part': c.id, onclick: () => { buzz(6); tint = c; fill(); } }, h('i', { class: 'cr-dot' }), p.pick ? short(c, p) : c.name)) : [])].filter(Boolean); }));
       chips.scrollLeft = from; const on = chips.querySelector('[aria-pressed=true]'); if (on) { const a = chips.getBoundingClientRect(), b = on.getBoundingClientRect(); if (b.left < a.left + 20 || b.right > a.right - 20) centre(chips, on); } chips.see();
     };
-    const fill = () => { chipRow(); own.hidden = !tint; row.hidden = s.pieces.length === 1 && !(piece.pick && piece.colours.length) && !tint; const part = tint || piece.pick; const made = tint && isChart(tint) ? chart(tint) : tiles(part); area.replaceChildren(made.el); mark = made.mark; marks(); made.ready?.(); };
+    const fill = () => { draw(); chipRow(); own.hidden = !tint; row.hidden = s.pieces.length === 1 && !(piece.pick && piece.colours.length) && !tint; const part = tint || piece.pick; const made = tint && isChart(tint) ? chart(tint) : tiles(part); area.replaceChildren(made.el); mark = made.mark; marks(); made.ready?.(); };
     marks = () => { undo.disabled = !past.length; clear.disabled = ![piece.pick, ...piece.colours].some((p) => p && n(p)); if (tint) own.setAttribute('aria-pressed', String(!n(tint))); for (const b of chips.querySelectorAll('.dye')) { const p = piece.colours.find((c) => c.id === b.dataset.part), c = p?.options[n(p)]?.c; b.firstChild.style.background = c || ''; b.firstChild.classList.toggle('none', !c); } mark(); };
     fill();
   }
