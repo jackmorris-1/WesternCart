@@ -1,17 +1,17 @@
-// Riders people make for themselves. A `look` is either a number, one of the 16 riders in riders.js, or a short code such as "cb-0a2-31-2": a stock rider with some parts changed.
+// Riders people make for themselves. A `look` is either a number, one of the 16 riders in riders.js, or a short code such as "cb-0a2-7-31-2": a stock rider with some parts changed.
 // The code is all there is: it is what gets saved, sent to phones and painted from, so nothing has to be registered anywhere. None of it changes how you ride.
-//   c  b      -  0a2         -  31           -  2
-//      base      rider picks    mount picks     weapon picks     one letter for each part, in the order the parts are listed. 0, or left off the end = as the base rider has it.
+//   c  b      -  0a2         -  7           -  31           -  2
+//      base      rider picks    gear picks      mount picks     weapon picks     one letter for each part, in the order the parts are listed. 0, or left off the end = as the base rider has it.
 // So parts and options may be ADDED AT THE END of their lists, never moved or taken out: that would change riders people have saved.
 //
-// A part (parts/*.js) is { id, name, step, kind: 'pick' | 'colour', options }. step = the screen it is chosen on. options[0] is always "Original" and changes nothing.
+// A part (parts/*.js) is { id, name, step, kind: 'pick' | 'colour', shot, of, options }. of = the part whose piece this colours. step = the screen it is chosen on. options[0] is always "Original" and changes nothing.
 // An option is { id, name, c?: '#hex' for a swatch, ...patches }. A patch is keyed by the table it changes: rider (RIDERS row), arm (ARMS row), cast, worn, lining, extra (tables in render/).
 // A patch object is laid over the row, a function gets the row so far and returns what to lay over it, and an array or string replaces the row.
 import { RIDERS, ARMS } from './riders.js';
-import { RIDER } from './parts/rider.js'; import { MOUNT } from './parts/mount.js'; import { WEAPON } from './parts/weapon.js';
-export const GROUPS = [{ id: 'rider', name: 'Rider', parts: RIDER }, { id: 'mount', name: 'Animal', parts: MOUNT }, { id: 'weapon', name: 'Weapon', parts: WEAPON }];
+import { RIDER } from './parts/rider.js'; import { GEAR } from './parts/gear.js'; import { MOUNT } from './parts/mount.js'; import { WEAPON } from './parts/weapon.js';
+export const GROUPS = [{ id: 'rider', name: 'Rider', parts: RIDER }, { id: 'gear', name: 'Bags and gear', parts: GEAR }, { id: 'mount', name: 'Animal', parts: MOUNT }, { id: 'weapon', name: 'Weapon', parts: WEAPON }];
 export const PARTS = GROUPS.flatMap((g) => g.parts);
-const ABC = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ', CODE = /^c[0-9a-f](-[0-9a-zA-Z]{0,40}){0,3}$/;
+const ABC = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ', CODE = /^c[0-9a-f](-[0-9a-zA-Z]{0,40}){0,4}$/;
 
 // ---------- codes ----------
 // { base, picks: { partId: option number } } -> a look. No changes left = just the stock rider's number.
