@@ -24,14 +24,14 @@ export const fair = {
   ramps: [{ u: 68.05, h: 2.9, w: 1.06 }], boxes: [3.2, 24, 50, 78, 104], pads: [{ u: 1.4, d: 0 }, { u: 64.6, d: 0 }], hurdles: [],
   hazards: [{ type: 'boulders', look: 'teacup', from: 12, to: 25, n: 2 }, { type: 'ball', look: 'chairs', u: 44.6, w: 1.05 }, { type: 'bulls', look: 'carousel', from: 83.5, to: 97, n: 2 }, { type: 'ball', look: 'chairs', u: 113.4, w: 1.05, ph: 1.4 }],
   // Straight on, out over nothing. The cloud only holds while the eye is shut.
-  ways: [{ name: 'The Cloud Bridges', from: 29.4, to: 65.8, bot: 0.5, boxes: [0.42], bridges: [{ from: 0.1, to: 0.9, style: 'cloud' }], pads: [{ u: 0.3, d: 0.5 }, { u: 0.66, d: -0.5 }], points: [[249.4, 71.9, 30, 11], [235.4, 43.9, 30, 10.5], [205.4, 27.9, 31, 10], [169.4, 21.9, 32, 10], [137.4, 3.9, 33, 10], [129.4, -28.1, 33.5, 10], [153.4, -52.1, 33, 10], [187.4, -54.1, 32, 10], [219.4, -42.1, 31.5, 10], [249.4, -48.1, 31, 10.5], [269.4, -72.1, 31.5, 11], [279.4, -100.1, 33, 12]] }],
+  ways: [{ name: 'The Cloud Bridges', from: 29.4, to: 65.8, bot: 0.5, boxes: [0.42], bridges: [{ from: 0.1, to: 0.9, style: 'cloud' }], pads: [{ u: 0.3, d: 0.5 }, { u: 0.66, d: -0.5 }], points: [[249.4, 71.9, 30, 11], [236.4, 42.9, 30, 10.5], [205.4, 27.9, 31, 10], [167.4, 23.9, 32, 10], [131.4, 7.9, 33, 10], [117.4, -26.1, 33.5, 10], [139.4, -56.1, 33, 10], [177.4, -60.1, 32, 10], [211.4, -44.1, 31.5, 10], [245.4, -44.1, 31, 10.5], [268.4, -69.1, 31.5, 11], [279.4, -100.1, 33, 12]] }],
   marks: { jump: 69.7, ring: 69.9, coaster: [61.8, 68.7], cloth: [[9, 27], [83, 119]] },
 };
 
 // THE EYE. Shut, stirring, open, closing: eighteen seconds, over and over. Everything here follows from the race clock, so every screen agrees.
 // Open, patches of its light creep along the trail and the pack rides up through them. Drift in the light and it wakes you. Ride straight and you nod off.
 // Shut, the cloud bridges are solid.
-export const EYE = { beat: 18, stir: 8, open: 10, close: 17, half: 44, creep: 14, every: 268 };
+export const EYE = { beat: 18, stir: 8, open: 10, close: 17, half: 50, creep: 17, every: 268 };
 export const eye = (t) => { const c = ((t % EYE.beat) + EYE.beat) % EYE.beat; return c < EYE.stir ? 0 : c < EYE.open ? 1 : c < EYE.close ? 2 : 3; }; // 0 shut, 1 stirring, 2 open, 3 closing
 const ease = (q) => { q = q < 0 ? 0 : q > 1 ? 1 : q; return q * q * (3 - 2 * q); };
 export const lid = (t) => { const c = ((t % EYE.beat) + EYE.beat) % EYE.beat; return c < EYE.stir ? 0 : c < EYE.open ? 0.1 + 0.06 * Math.sin((c - EYE.stir) * 9) : c < EYE.close ? 0.16 + 0.84 * ease((c - EYE.open) / 0.7) : 1 - ease((c - EYE.close) / 0.9); }; // how far open, 0 to 1
