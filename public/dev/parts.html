@@ -2,13 +2,28 @@
 <script type="module">
 // The little picture of every option in the rider maker. tools/parts.js saves them to public/assets/parts/<part>/<option>.webp.
 // To look at some here: ?parts=armshape,armcharm, or ?shot=weapon for every part with that close-up. &arm=sword,bat shows weapon parts on those weapons. window.draw(partId, optionNumber) gives one picture as a data address.
-import * as THREE from 'three'; import { Preview } from '/js/render/preview.js'; import { armModel, droop } from '/js/render/armory.js'; import { slashPaint } from '/js/render/arms.js'; import { PARTS, GROUPS, encode } from '/js/shared/builds.js';
+import * as THREE from 'three'; import { Preview } from '/js/render/preview.js'; import { armModel, droop } from '/js/render/armory.js'; import { slashPaint } from '/js/render/arms.js'; import { PARTS, GROUPS, encode, riderOf } from '/js/shared/builds.js'; import { Pen } from '/js/render/brush.js'; import { fill, palette, POPS } from '/js/render/motifs.js'; import { blanket } from '/js/render/hides.js'; import { clothTexture, dropCloth } from '/js/render/peoplePaint.js';
 const W = 192, H = 160, q = new URLSearchParams(location.search), p = Preview.get(), C = new THREE.PerspectiveCamera(24, W / H, 0.05, 60), index = (id, o) => PARTS.find((x) => x.id === id).options.findIndex((x) => x.id === o); p.R.setPixelRatio(1); p.R.setSize(W, H, false); p.blob.visible = false;
 // Who wears it: one plain rider for each close-up, so only the piece itself changes from picture to picture. at = where to look, d = how far back, turn = which way they face, up = how far above it the camera is.
 const SHOTS = {
   head: { base: 0, at: [0, 2.72, 0.06], d: 3.1, turn: -0.6, up: 0.15 }, body: { base: 6, at: [0, 2.2, 0], d: 4.3, turn: -0.6, up: 0.3 }, back: { base: 6, at: [0, 2.1, -0.15], d: 4.8, turn: 2.6, up: 0.5 },
   mount: { base: 1, at: [0, 1.85, 0.25], d: 9.6, turn: -0.95, up: 0.7 }, 'mount-head': { base: 1, at: [0, 2.35, 1.5], d: 4.8, turn: -0.95, up: 0.2 }, 'mount-tail': { base: 1, at: [0, 1.3, -1.6], d: 4.8, turn: 2.2, up: 0.4 },
 };
+// Pieces that need a closer look, or less in front of them, than their close-up gives. with = other choices on the rider, by option id.
+const THIN = { coat: 'short', 'cloak-collar': 'none', cloak: 'none' }, BARE = { ...THIN, chest: 'none', neck: 'none', shoulders: 'none', bags: 'none', belt: 'none', slung: 'none', pack: 'none' }, FACE = { base: 0, at: [0, 2.72, 0.1], d: 1.75, turn: -0.5, up: 0.05, with: { ...BARE, hat: 'none' } }, BODY = { base: 4, at: [0, 2.2, 0.05], d: 2.6, turn: -0.45, up: 0.25, with: BARE }, SIDE = { base: 0, at: [0, 1.5, 0.1], d: 6.4, turn: -1.35, up: 0.4, with: { ...BARE, underskirt: 'none', socks: 'none' } };
+const VIEWS = {
+  mask: { ...FACE, with: { ...FACE.with, eyes: 'own' } }, eyes: { ...FACE, with: { ...FACE.with, mask: 'bandana' } }, beard: { ...FACE, d: 2, at: [0, 2.6, 0.1] }, hair: { ...FACE, d: 2.4, turn: -0.95, at: [0, 2.6, 0] }, hat: { ...FACE, d: 2.9, at: [0, 2.85, 0], with: BARE },
+  coat: { ...BODY, d: 3.7, at: [0, 2.1, 0], with: { ...BARE, coat: undefined } }, neck: { ...BODY, d: 2.1, at: [0, 2.4, 0.1] }, chest: { ...BODY, at: [0, 2.15, 0.1], d: 2.3, turn: -0.35 }, shoulders: { ...BODY, d: 2.7, at: [0, 2.4, 0] }, belt: { ...BODY, d: 2.1, at: [0, 1.95, 0], turn: -0.55 }, bags: { ...BODY, d: 2.8, at: [0, 1.85, 0], turn: -1.15 }, cuffs: { ...BODY, d: 1.9, at: [0, 2.05, 0.25], turn: -0.6 },
+  slung: { base: 4, at: [0, 2.35, -0.15], d: 4.4, turn: 2.6, up: 0.4, with: BARE }, pack: { base: 4, at: [0, 2.25, -0.15], d: 3.2, turn: 2.6, up: 0.4, with: BARE }, aura: { base: 4, at: [0, 2.75, 0], d: 4.6, turn: -0.5, up: 0.2, with: BARE },
+  paint: { ...SIDE, d: 5, at: [0, 1.65, 0.6], turn: -1.15 }, marks: { ...SIDE, with: { ...SIDE.with, paint: 'none' } }, fur: SIDE, socks: { ...SIDE, d: 4.6, at: [0, 0.75, 0.1], with: { ...SIDE.with, socks: undefined } }, lines: { ...SIDE, d: 4.4, at: [0, 1.75, 0.7], turn: -1.15 },
+};
+// Flat pictures are shown flat: the cloth itself, not somebody wearing it.
+const FLAT = {
+  print: (n, g) => { const P = new Pen(g, 3), m = PARTS.find((x) => x.id === 'print').options[n].rider?.motif; g.fillStyle = palette(0).c; g.fillRect(0, 0, 1, 1); if (POPS[m]) fill(P, m, [0, 0.08, 1, 0.92], 0.13); },
+  blanket: (n, g) => { const o = PARTS.find((x) => x.id === 'blanket').options[n], look = encode({ base: 0, picks: { blanket: n } }), k = riderOf(look).blanket ?? 0; blanket(new Pen(g, 3), palette(look, undefined, POPS[k]), k); },
+  'cloak-picture': (n, g) => { const t = clothTexture(encode({ base: 0, picks: { 'cloak-picture': n } }), 'main', 'plain', 'classic'); g.save(); g.scale(1, -1); g.translate(0, -1); g.drawImage(t.image, 0, 0, t.image.width, t.image.height * 0.8, 0, 0, 1, 1); g.restore(); dropCloth(t); },
+};
+function flat(id, n) { const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = W; c.height = H; g.beginPath(); g.roundRect(20, 4, 152, 152, 8); g.clip(); g.setTransform(152, 0, 0, -152, 20, 156); FLAT[id](n, g); return c.toDataURL('image/webp', 0.84); }
 // Weapon parts are drawn on a weapon alone. y = the stretch of it to show, with = other choices that keep the piece in plain sight.
 const ARMSHOT = { arm: {}, armshape: { arm: 'axe', y: [0.42, 1.08] }, armgrip: { arm: 'axe', y: [-0.16, 0.62], with: { armwrap: 'bare' } }, armwrap: { arm: 'axe', y: [-0.2, 0.34] }, armcap: { arm: 'axe', y: [-0.36, 0.06] }, armmetal: { arm: 'axe', y: [0.45, 1.05] }, armmark: { arm: 'machete', y: [0.16, 0.74] }, armglow: { arm: 'axe', y: [0.16, 1.02] }, armcharm: { arm: 'axe', charm: 1 } };
 let only = null; const box = new THREE.Box3(), v = new THREE.Vector3(), mid = new THREE.Vector3();
@@ -22,11 +37,12 @@ function weapon(part, n) {
   box.getCenter(mid); const s = box.getSize(v), t = Math.tan(C.fov * Math.PI / 360); const u = shoot(mid, Math.max(s.y, s.x / C.aspect) * 0.54 / t + s.z / 2, 0.02); o.removeFromParent(); m.dispose(); return u;
 }
 window.draw = (id, n) => {
+  if (FLAT[id]) return flat(id, n);
   const part = PARTS.find((x) => x.id === id), shot = part.shot in SHOTS || part.shot === 'weapon' ? part.shot : GROUPS.find((g) => g.parts.includes(part)).id === 'mount' ? 'mount' : 'body'; if (shot === 'weapon' || part.id === 'arm') return weapon(part, n);
   p.R.toneMappingExposure = 1.12; return rider(shot, id, n);
 };
 function rider(shot, id, n) {
-  const S = SHOTS[shot]; p.show(encode({ base: S.base, picks: { [id]: n } })); p.z.group.visible = true; p.z.group.rotation.y = 0; for (let k = 0; k < 40; k++) p.z.animate({ speed: 0, place: 1 }, 1 / 60); p.z.group.rotation.y = S.turn; p.z.group.updateMatrixWorld(true); return shoot(v.set(...S.at).applyAxisAngle(THREE.Object3D.DEFAULT_UP, S.turn).clone(), S.d, S.up);
+  const S = VIEWS[id] || SHOTS[shot], picks = {}; for (const [k, o] of Object.entries(S.with || {})) if (o && PARTS.some((x) => x.id === k)) picks[k] = Math.max(0, index(k, o)); picks[id] = n; p.show(encode({ base: S.base, picks })); p.z.group.visible = true; p.z.group.rotation.y = 0; for (let k = 0; k < 40; k++) p.z.animate({ speed: 0, place: 1 }, 1 / 60); p.z.group.rotation.y = S.turn; p.z.group.updateMatrixWorld(true); return shoot(v.set(...S.at).applyAxisAngle(THREE.Object3D.DEFAULT_UP, S.turn).clone(), S.d, S.up);
 }
 window.jobs = PARTS.filter((x) => x.kind === 'pick').map((x) => ({ id: x.id, shot: x.shot, options: x.options.map((o) => o.id) })); window.errors = []; window.ready = true;
 const want = q.get('parts')?.split(','), mine = window.jobs.filter((j) => want?.includes(j.id) || (q.get('shot') && j.shot === q.get('shot')));

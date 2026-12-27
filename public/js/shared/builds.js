@@ -33,7 +33,7 @@ export const withPick = (look, part, n) => { const b = decode(look); b.picks[par
 export function randomLook(rnd = Math.random, { from = null, parts = PARTS } = {}) {
   const any = (n) => Math.floor(rnd() * n), hue = any(11), other = (hue + [5, 6, 4, 7, 1, 2][any(6)]) % 11, tone = (row, col) => row * 12 + col + 1, plain = tone([0, 3, 4, 2][any(4)], 11);
   const main = tone(1 + any(2), hue), second = tone(2 + any(2), other), scheme = [main, main, second, second, tone(3 + any(2), hue), plain, plain, tone(any(2), 2)];
-  const b = from === null ? { base: any(RIDERS.length), picks: {} } : decode(from); for (const p of parts) { if (rnd() < 0.2) { delete b.picks[p.id]; continue; } b.picks[p.id] = p.kind === 'colour' && p.options.length > 60 ? p.id === 'colour' ? main : scheme[any(scheme.length)] : any(p.options.length); }
+  const b = from === null ? { base: any(RIDERS.length), picks: {} } : decode(from); const busy = new Set(GEAR); for (const p of parts) { if (rnd() < (busy.has(p) && p.kind === 'pick' && !p.id.startsWith('cloak') ? 0.6 : 0.2)) { delete b.picks[p.id]; continue; } b.picks[p.id] = p.kind === 'colour' && p.options.length > 60 ? p.id === 'colour' ? main : scheme[any(scheme.length)] : any(p.options.length); }
   return encode(b);
 }
 
