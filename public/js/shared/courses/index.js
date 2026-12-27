@@ -5,5 +5,7 @@ import { herd, herdRule } from './herd.js';
 import { scrap, scrapRule } from './scrap.js';
 import { mirror, mirrorRule } from './mirror.js';
 import { dragon, dragonRule } from './dragon.js';
+import { fair, fairRule } from './fair.js';
 export const COURSES = [neon, bahia, herd, scrap, mirror, dragon];
 export const RULES = { neon: neonRule, bahia: bahiaRule, herd: herdRule, scrap: scrapRule, mirror: mirrorRule, dragon: dragonRule };
+COURSES.push(fair); RULES.fair = fairRule;

@@ -84,6 +84,7 @@ const ART = {
   back: `<path d="M30 8V23H57V41H30V56L6 32Z" fill="#ffb81f"/>`,
   tilt: `<g transform="rotate(-18 32 36)"><rect x="9" y="23" width="46" height="26" rx="5" fill="#39424e"/><path d="M16 27H48V45H16Z" fill="#6fd3ff"/></g><path d="M50 6C57 9 61 15 61 22L64 21 58 30 52 21 56 22C55 17 52 13 47 11Z" fill="#ffb81f" stroke-width="2.600"/><path d="M14 63C7 60 3 54 3 47L0 48 6 39 12 48 8 47C9 52 12 56 17 58Z" fill="#ffb81f" stroke-width="2.600"/>`,
   thumb: `<path d="M24 60C16 54 12 47 10 40 9 35 14 33 17 37L22 43V13C22 6 32 6 32 13V30L48 33C53 34 55 38 54 43L51 60Z" fill="#f2c08e"/><path d="M10 9 3 15 10 21M44 9 51 15 44 21" fill="none" stroke-width="4.500"/><path d="M35 40V46M43 41V47" stroke-width="2.600"/>`,
+  musicbox: `<path d="M10 34H54V56H10Z" fill="#8f6be0"/><path d="M10 46H54V56H10Z" fill="#5a3a9a" stroke="none"/><path d="M10 34 14 16H50L54 34Z" fill="#ff8fb0"/><path d="M10 34H54V56H10Z" fill="none"/><circle cx="32" cy="45" r="6" fill="#ffd84a"/><path d="M54 44H61V37" fill="none"/><path d="M27 28V10L41 6V24" fill="none"/><circle cx="23.500" cy="28" r="4" fill="#8ff0c4"/><circle cx="37.500" cy="24" r="4" fill="#8ff0c4"/>`,
 };
 export const ICONS = Object.keys(ART);
 // Other names the game uses for the same picture. A name nobody drew gives an empty picture, never an error.

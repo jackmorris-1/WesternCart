@@ -640,6 +640,7 @@ export class World {
     let steer = clamp(err * 3.2, -1, 1);
     const bend = T.at(r.s + 16, {}).curv, sharp = Math.abs(bend) > 0.0125;
     let drift = r.drift ? (Math.abs(bend) > 0.005 && r.charge < 2.3 + skill * 0.4 && err * r.drift > -0.22) : sharp && Math.abs(err) > 0.12 && skill > 0.62 - this.level * 0.12 && r.hold <= 0;
+    if (!r.drift && !drift && skill > 0.5 && r.hold <= 0 && Math.abs(bend) > 0.006 && this.rule?.wake?.(this, r)) drift = true; // this course pays for going sideways just here
     if (r.drift) steer = clamp(err * 3.4 - r.drift * 0.1, -1, 1);
     if (r.air > 0.12 && r.air < 0.3 && !r.trick && r.vy > 4) drift = skill > 0.6 && !r.wasDrift; else if (r.air > 0) drift = r.drift ? drift : false;
     if (r.kick >= 1 && !r.finT && Math.abs(bend) < 0.007 && r.boostT <= 0 && r.air <= 0 && !r.down) { m.kick = (m.kick ?? 2 + this.rand() * 5) - dt; if (m.kick <= 0) { m.kt = 5; m.kick = 4 + this.rand() * (9 - skill * 4); } }

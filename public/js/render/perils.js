@@ -1,6 +1,8 @@
 // The dangers that only live on the big maps. createPeril(type, look) gives back a model in the same shape as props.js, or null for the stock ones.
 import * as THREE from 'three';
 import { merge, box, cyl, ball, tor, cone } from './props.js';
+import { Mesher, mat } from './env/geo.js';
+import { P as FAIR, gallop, teacup, chairs } from './env/fairground.js';
 const PI = Math.PI, BONE = '#f6e6c4', INK = '#160a12', GOLD = '#ffc21e', clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t;
 const hot = new THREE.MeshBasicMaterial({ vertexColors: true }), cache = new Map(), once = (k, f) => { if (!cache.has(k)) cache.set(k, f()); return cache.get(k).clone(); };
 const wrap = (...kids) => { const group = new THREE.Group(); kids.forEach((k) => group.add(k)); return { group, animate() {} }; };
@@ -60,6 +62,12 @@ const MAKE = {
     const m = once('marlin', () => merge([[ball(1, 2), '#2f6fd8', [0, 0, 0], [0, 0, 0], [3.4, 1.05, 0.8]], [ball(1, 2), '#dff6ff', [0, -0.3, 0], [0, 0, 0], [3, 0.85, 0.7]], [cone(0.24, 4.2, 6), '#ffb24a', [5, 0.2, 0], [0, 0, -PI / 2]], [plate([[-1.4, 0.6], [1.7, 0.7], [0.9, 2.6], [-0.4, 1.7], [-1.6, 1.9]], 0.16), '#e0347c'], [plate([[-3, 0], [-5, 2.2], [-4.2, 0], [-5, -2.2]], 0.2), '#e0347c'], ...[-1, 1].flatMap((z) => [[ball(0.32, 1), BONE, [2.4, 0.25, z * 0.5]], [ball(0.17, 1), INK, [2.5, 0.25, z * 0.72]]]), ...[-1.6, -0.6, 0.4].map((x) => [box(0.24, 1.5, 1.55), '#17c8d8', [x, 0.1, 0], [0, 0, 0.3]])])), o = wrap(m);
     o.animate = (p) => { const S = p.span + 6, on = p.k > 0 && p.k < 1, a = PI * p.k, sx = -p.side * S; m.visible = on; if (!on) return; m.position.set(sx * Math.cos(a), Math.sin(a) * 8.4 - 1.6, 0); const vx = -sx * Math.sin(a), vy = 8.4 * Math.cos(a); m.rotation.set(0, vx < 0 ? PI : 0, Math.atan2(vy, Math.abs(vx))); }; return o; },
 };
+// Lullaby Fair: a horse off the carousel, a pair of swing chairs, a teacup that never stopped spinning.
+const fairMat = new THREE.MeshLambertMaterial({ vertexColors: true }), baked = (k, f) => once(k, () => { const F = new Mesher(Infinity); f(F, mat(0, 0, 0)); return F.build(fairMat)[0]; });
+const moving = (m) => { m.matrixAutoUpdate = true; return m; };
+MAKE['bull:carousel'] = () => { const m = moving(baked('fairhorse', (F, m) => gallop(F, m, { coat: FAIR.cream, mane: FAIR.red, cloth: FAIR.plum }))), o = wrap(m); m.scale.setScalar(1.12); o.animate = (p, t) => { const q = (typeof t === 'number' ? t : performance.now() / 1000) * 9; m.position.y = -0.1 + Math.abs(Math.sin(q * 0.5)) * 0.55; m.rotation.x = Math.sin(q) * 0.16; }; return o; };
+MAKE['ball:chairs'] = () => wrap(moving(baked('fairchairs', (F, m) => chairs(F, m))));
+MAKE['boulder:teacup'] = () => { const m = moving(baked('faircup', (F, m) => teacup(F, m, 0.96, FAIR.red))), o = wrap(m); o.animate = (p) => { const a = (p?.roll || 0) * 1.1; m.rotation.set(Math.sin(a) * 0.16, a, Math.cos(a) * 0.16); }; return o; };
 // Things a rider throws or leaves behind that only exist on one course.
 const OWNS = {
   neon: () => { const m = once('paint', () => { const x = merge([[cyl(1.9, 1.9, 0.05, 11), '#3dff8a', [0, 0.08, 0]], ...around(8, (i, a) => [[cyl(0.5 + (i % 3) * 0.25, 0.5 + (i % 3) * 0.25, 0.05, 8), i % 3 ? '#3dff8a' : '#ff2e88', [Math.cos(a) * (1.8 + (i % 2) * 0.5), 0.09, Math.sin(a) * (1.8 + (i % 2) * 0.5)]]])], hot); x.castShadow = false; return x; }), o = wrap(m); o.animate = (e) => m.scale.setScalar(Math.min(1, 0.3 + (e?.t || 0) * 5) * (e?.t > 12 ? Math.max(0.05, 13 - e.t) : 1)); return o; },
