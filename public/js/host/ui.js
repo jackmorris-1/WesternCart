@@ -40,7 +40,7 @@ async function showAttract(id) {
   body.classList.add('loading'); await frames(2); if (attract !== my || racing) return;
   await stage.load(def, riders); if (attract !== my) return; sound.looks = riders.map((r) => ARMS[r.look]?.id);
   for (const h of stage.horses || []) h.tag.material.visible = false; // name labels would show through the logo
-  stage.setViews([{ director: true, x: 0, y: 0, w: 1, h: 1 }]); Object.assign(my, { world, poses: new Poses(8), acc: 0 }); my.poses.capture(world); body.classList.remove('loading');
+  stage.setViews([{ director: true, menu: true, x: 0, y: 0, w: 1, h: 1 }]); Object.assign(my, { world, poses: new Poses(8), acc: 0 }); my.poses.capture(world); body.classList.remove('loading');
 }
 // Building a trail's scenery stops everything for a moment, so wait until nobody has touched the menu for half a second.
 let previewTimer = 0, previewId = ''; const SETTLE = 550;
