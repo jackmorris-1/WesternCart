@@ -16,10 +16,15 @@ export function courseKit({ M, Gl, track, land, hi, r }) {
   // Every free plot on a grid over the whole map, nearest the road first.
   const plots = (step, room, far, jitter = 0.35) => { const xs = [...track.x], zs = [...track.z], a = Math.min(...xs) - far, b = Math.max(...xs) + far, c = Math.min(...zs) - far, d = Math.max(...zs) + far, out = []; for (let x = a; x < b; x += step) for (let z = c; z < d; z += step) { const X = x + (r() - 0.5) * step * jitter, Z = z + (r() - 0.5) * step * jitter, g = land.clearance(X, Z); if (g > room && g < far) { const p = land.probe ? land.probe(X, Z) : null, i = p ? p.i : 0; out.push({ x: X, z: Z, g, y: land.heightAt(X, Z), i, road: track.y[i], yaw: track.yaw[i], u: i / track.N }); } } return out.sort((p, q) => p.g - q.g); };
   const line = (a, b, sag, n, f, w = 0.12, col = C('#1a1024')) => { let p = a; for (let i = 1; i <= n; i++) { const t = i / n, q = [lerp(a[0], b[0], t), lerp(a[1], b[1], t) - Math.sin(t * Math.PI) * sag, lerp(a[2], b[2], t)]; M.beam(p, q, w, col); if (i < n) f?.(q, i, t); p = q; } };
-  // Across the road from side to side, hung high enough to ride under.
-  const across = (s, h, sag, n, f, out = 4, w, col) => { const o = track.at(s, {}); if (track.open[o.i]) return; line(at(s, -o.hw - out, h), at(s, o.hw + out, h), sag, n, (q, i, t) => f?.(q, i, o.yaw, t), w, col); };
+  // Is this spot off every road? Then a pole can stand there, from the ground up to p.
+  const free = (x, z, m = 1.2) => { for (const T of track.ways) for (let i = 0; i < track.N; i++) if ((!T.id || T.has(i * track.ds)) && Math.hypot(T.x[i] - x, T.z[i] - z) < T.hw[i] + m) return false; return true; };
+  const pole = (p, up = 0.5, col = C('#1a1024')) => { const g = land.heightAt(p[0], p[2]); if (p[1] > g) M.beam([p[0], g - 1, p[2]], [p[0], p[1] + up, p[2]], 0.36, col); };
+  // Can a slack cable run from p to q? Its far end gets a pole, and it has to clear every road it goes over.
+  const wire = (p, q, sag = 3) => { if (!free(q[0], q[2])) return false; for (let k = 1; k < 24; k++) { const t = k / 24, x = lerp(p[0], q[0], t), z = lerp(p[2], q[2], t), y = lerp(p[1], q[1], t) - Math.sin(t * Math.PI) * sag * 1.4; for (const T of track.ways) for (let i = 0; i < track.N; i += 2) if ((!T.id || T.has(i * track.ds)) && Math.hypot(T.x[i] - x, T.z[i] - z) < T.hw[i] + 2 && y < T.y[i] + 8 && y > T.y[i] - 3) return false; } pole(q, 1); return true; };
+  // Across the road from side to side, hung high enough to ride under, off a pole at each end (none if `out` is negative: something else holds it up).
+  const across = (s, h, sag, n, f, out = 4, w, col) => { const o = track.at(s, {}), a = at(s, -o.hw - out, h), b = at(s, o.hw + out, h); if (track.open[o.i]) return; if (out > 0) { if (!free(a[0], a[2]) || !free(b[0], b[2])) return; pole(a); pole(b); } line(a, b, sag, n, (q, i, t) => f?.(q, i, o.yaw, t), w, col); };
   const inU = (u, [a, b]) => (a <= b ? u >= a && u <= b : u >= a || u <= b);
-  return { L, U, at, frame, beside, plots, line, across, claim, inU };
+  return { L, U, at, frame, beside, plots, line, across, claim, inU, free, pole, wire };
 }
 
 // Lots of one shape that move. place(o, i, t, world) sets the position, turn and size of each; return false to hide it.
@@ -42,7 +47,7 @@ export function water({ x = 0, z = 0, w = 3000, y = 0, colors, foam = '#ffffff',
   const g = new THREE.PlaneGeometry(w, w); g.rotateX(-Math.PI / 2); const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.name = 'water'; o.frustumCulled = false; return { object: o, update(t, cam, W) { u.t.value = t; if (level) o.position.y = level(t, W); } };
 }
 // Glowing tube drawn along a line of [x, y] points standing on frame m: neon.
-export const neon = (Gl, m, pts, col, w = 0.28, z = 0) => { for (let i = 0; i < pts.length - 1; i++) Gl.beam(Gl.v(m, pts[i][0], pts[i][1], z), Gl.v(m, pts[i + 1][0], pts[i + 1][1], z), w, col); };
+export const neon = (Gl, m, pts, col, w = 0.28, z = 0) => { for (let i = 0; i < pts.length - 1; i++) { const a = Gl.v(m, pts[i][0], pts[i][1], z), b = Gl.v(m, pts[i + 1][0], pts[i + 1][1], z), k = (w * 0.4) / (Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1), d = [0, 1, 2].map((q) => (b[q] - a[q]) * k); Gl.beam([a[0] - d[0], a[1] - d[1], a[2] - d[2]], [b[0] + d[0], b[1] + d[1], b[2] + d[2]], w, col); } }; // each run laps a little over the next, so corners close
 export const arc = (x, y, R, a0, a1, n = 10, sy = 1) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + ((a1 - a0) * i) / n; return [x + Math.cos(a) * R, y + Math.sin(a) * R * sy]; });
 // A strip of road that lights up: from metre a to metre b, w wide, set each frame.
 export function roadStrip(track, { n = 24, vert = 'v=uv;', frag, uniforms = {}, side = 0.9, order = 3, blend = THREE.AdditiveBlending }) {
