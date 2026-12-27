@@ -36,11 +36,9 @@ export const ITEMS = [
   { id: 'magnet', name: 'Pocket Magnet', hint: 'Steals the next item, or pulls you up' },
   { id: 'twin', name: 'Mirror Twin', hint: 'Takes the next hit for you' },
   { id: 'dragonhead', name: 'Dragon Head', hint: 'Charge and shove for three seconds' },
-  { id: 'wakeup', name: 'Wake-up Call', hint: 'Drop it behind. It rings, they jump' },
 ];
 // Which trail hands out which, and for the ones that roll: what it looks like, how many, how wide.
 export const LOCAL = { rodeo: 'bullrun', river: 'flood', wonders: 'idol', dunes: 'thumper', mine: 'orecart', falls: 'bouncer', storm: 'bolt', sundown: 'tumblers', deadman: 'stampede', ghost: 'phantom', peak: 'avalanche', neon: 'spraycan', bahia: 'net', herd: 'cowbell', scrap: 'magnet', mirror: 'twin', dragon: 'dragonhead' };
-LOCAL.motel = 'wakeup';
 export const ROLLERS = { bullrun: { look: 'bull', n: 1, r: 2.6 }, flood: { look: 'flood', n: 1, r: 6.5 }, idol: { look: 'boulder', n: 1, r: 2.8 }, orecart: { look: 'cart', n: 2, r: 2 }, tumblers: { look: 'tumble', n: 3, r: 1.9 }, stampede: { look: 'cow', n: 4, r: 1.9 }, avalanche: { look: 'snowball', n: 1, r: 3 } };
 // Swipe down (or the back key) sends these behind you instead.
 export const BACKWARD = new Set(['snake', 'horseshoe', 'tumbleweed', 'dynamite', 'sixshooter', 'shotgun', 'gatling', 'rocket', 'keg', 'lasso']);
