@@ -2,6 +2,7 @@
 // only slides, whistles and wind run as live nodes. Pass { ctx } to render offline in tests.
 // Blows, falls and landings are in impacts.js; hooves, slides and what's underfoot in hooves.js; breath, crowd and bull in voices.js; the shared kit in dsp.js.
 import { ITEMS } from '../shared/items.js';
+import { swingOf } from '../shared/riders.js';
 import { TAU, clamp, hz, rnd, noise, filt, env, hump, modes, reed } from './dsp.js';
 import { IMPACTS, IMPACT_VOL } from './impacts.js';
 import { VOICES, VOICE_VOL } from './voices.js';
@@ -247,7 +248,7 @@ export class Sound {
   // ---------- blows ----------
   // A weapon meets a rider. Every layer starts on the same beat; breath and leather a hair later. If several land together the later ones are thinner, so you still hear each crack.
   struck(e, g, i) {
-    const now = this.now(), w = this.looks?.[i], S = SWINGS[w] || FIST, hard = !!e.hard; this.blows = now - this.blow.t < 0.14 ? this.blows + 1 : 0; const n = this.blows, a = g / (1 + 0.55 * n), H = (name, v, r = 1, d = 0) => this.play(name, a * v, r * (0.96 + rnd() * 0.08), d, this.hits);
+    const now = this.now(), w = swingOf(this.looks?.[i]), S = SWINGS[w] || FIST, hard = !!e.hard; this.blows = now - this.blow.t < 0.14 ? this.blows + 1 : 0; const n = this.blows, a = g / (1 + 0.55 * n), H = (name, v, r = 1, d = 0) => this.play(name, a * v, r * (0.96 + rnd() * 0.08), d, this.hits);
     H('crack', hard ? 0.95 : 0.56, S[2] * (hard ? 0.94 : 1.05)); if (w) H('w_' + w, hard ? 1.35 : 0.85, hard ? 0.96 : 1.03);
     if (n < 3) { H('thump', hard ? 0.85 : 0.42, S[3] * (hard ? 0.95 : 1.15), 0.002); H('leather', hard ? 0.9 : 0.6, hard ? 0.95 : 1.1, 0.03); this.oof(e.j, a * (hard ? 1.25 : 0.7), 0.04); }
     if (hard && !n) { H('quake', 0.32, 1, 0.004); if (g > 0.5 && now - this.oohAt > 5) { this.oohAt = now; this.play('ooh', g * 0.8, 1, 0.22); } }
@@ -312,7 +313,7 @@ export class Sound {
       case 'stumble': P('stumble', e.k === 'kick' ? 0.8 : 1); if (e.k !== 'kick') { H('thump', 0.45, 1.2); P('leather', 0.5); P('dig', 0.8, 1.1, 0.05); } break;
       case 'clear': this.play('ding', g * 0.7, 0.75); break;
       case 'boing': P('hop', 1.2, 0.6); P('gust', 0.6, 1.8); break;
-      case 'apex': this.play('ding', g, 1); break; case 'grab': P('leather', 0.45, 1.25); this.play('hop', g * 0.4, 1.4); break; case 'mount': H('leather', 1); H('thump', 0.45, 1.35, 0.05); P('jingle', 2, 1, 0.06); P('whip', 0.6); P('neigh', 0.5, 1.2, 0.05); break; case 'kick': P('whip'); break; case 'jab': { const w = this.looks?.[i], S = SWINGS[w] || FIST; this.play(S[0], g * S[1], 0.98 + rnd() * 0.04); if (w === 'scythe') P('heave', 0.5); P('leather', 0.18, 1.3); if (w === 'gun') { P('tick', 0.9, 0.7); H('sawnoff', 0.95, 1.06, 0.18); } break; } // the air peaks on the beat the blow lands
+      case 'apex': this.play('ding', g, 1); break; case 'grab': P('leather', 0.45, 1.25); this.play('hop', g * 0.4, 1.4); break; case 'mount': H('leather', 1); H('thump', 0.45, 1.35, 0.05); P('jingle', 2, 1, 0.06); P('whip', 0.6); P('neigh', 0.5, 1.2, 0.05); break; case 'kick': P('whip'); break; case 'jab': { const w = swingOf(this.looks?.[i]), S = SWINGS[w] || FIST; this.play(S[0], g * S[1], 0.98 + rnd() * 0.04); if (w === 'scythe') P('heave', 0.5); P('leather', 0.18, 1.3); if (w === 'gun') { P('tick', 0.9, 0.7); H('sawnoff', 0.95, 1.06, 0.18); } break; } // the air peaks on the beat the blow lands
       case 'parry': H('ping', 1.5, 0.62); H('ping', 1.1, 0.93, 0.015); H('clash', 1, 1.2); H('thump', 0.8, 1.1); H('crack', 0.6, 1.2); H('ricochet', 0.8, 0.8, 0.02); P('cutair', 0.8, 1.1, 0.03); if (g > 0.5) { this.dip(0.3, 0.3); this.hush(0.5, 0.15); } break;
       case 'jabhit': this.struck(e, g, i); break;
       case 'slam': P('crowd', 0.5); break; case 'plunge': P('whinny', 1.2, 0.8); break; case 'vent': P('whoosh', 1.2, 0.7); break; case 'barrel': P('barrel'); break;
