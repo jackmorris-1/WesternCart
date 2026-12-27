@@ -17,11 +17,14 @@ export class Preview {
     this.C = new THREE.PerspectiveCamera(30, 1, 0.1, 60); this.t = 0; this.yaw = -0.65; this.spin = 0; this.n = 0; this.zoom = 1; this.shot = null; this.eye = [...WHOLE]; this.swing = 0; this.look = -1; this.last = 0;
     let px = null; cv.addEventListener('pointerdown', (e) => { px = e.clientX; cv.setPointerCapture?.(e.pointerId); }); cv.addEventListener('pointermove', (e) => { if (px === null) return; this.face = null; this.yaw += (e.clientX - px) * 0.012; this.spin = -2; px = e.clientX; }); cv.addEventListener('wheel', (e) => { e.preventDefault(); this.zoom = Math.max(0.45, Math.min(1.25, this.zoom * Math.exp(e.deltaY * 0.0015))); }, { passive: false }); for (const k of ['pointerup', 'pointercancel']) cv.addEventListener(k, () => { px = null; });
   }
-  // Whoever is on show stays until the next one is ready, so there is never an empty stage. Only the last one asked for ever arrives.
+  // Whoever is on show stays until the next one is ready, so there is never an empty stage. When changes come faster than riders can be built, the one being built is still shown on the way to the newest; those in between are skipped.
   show(look) {
-    if (look === this.want) return; this.want = look; this.wait?.(); this.wait = null; let here = false;
-    const off = elsewhere(() => claim(look, () => { here = true; if (this.want !== look) return; const old = this.z; this.z = elsewhere(() => createHorse(look)); this.S.add(this.z.group); old?.dispose(); this.look = look; this.t = old && isCustom(look) ? 0 : 1.6; /* while somebody is changing clothes they mostly stand */ this.onShow?.(look); this.wait?.(); this.wait = null; }));
-    if (here) off(); else this.wait = off;
+    if (look === this.want) return; this.want = look; const no = (this.asked = (this.asked || 0) + 1), w = { no, off: null }, wait = (this.waits ||= []); while (wait.length > 1) wait.pop().off?.(); wait.push(w);
+    const done = (x) => { const k = wait.indexOf(x); if (k >= 0) wait.splice(k, 1); x.off?.(); };
+    w.off = elsewhere(() => claim(look, () => {
+      if (no < (this.shownNo || 0)) return done(w); const old = this.z; this.z = elsewhere(() => createHorse(look)); this.S.add(this.z.group); old?.dispose(); this.shownNo = no; this.look = look; this.t = old && isCustom(look) ? 0 : 1.6; /* while somebody is changing clothes they mostly stand */
+      for (const x of [...wait]) if (x.no <= no) done(x); w.done = true;
+    })); if (w.done) w.off();
   }
   // Still pictures of somebody else, without disturbing whoever is on show. sizes = [[w, h, close], ...]; gives back a canvas for each. `breathe` is waited for between the heavier steps.
   async still(look, sizes, breathe = async () => {}) {
