@@ -7,7 +7,7 @@ import { isCustom, armOf, riderOf } from '../shared/builds.js';
 import { STUNTS } from '../shared/stunts.js';
 let one = null;
 // Where to look for each part of a rider: height and how far forward, in the animal's own space, how near, which way they stand, and how far to the right (a share of the distance). Riders only draw a weapon to swing it, so on that step it is held up large on the left, by itself.
-const WHOLE = [1.72, 0.1, 8.5, null, 0], SHOT = { head: [2.95, 0, 3.4, -0.5], body: [2.3, 0, 4.8, -0.6], back: [2.0, -0.4, 5.6, 2.55], mount: [1.7, 0.1, 7, -0.95], 'mount-head': [2.3, 1.7, 4.2, -0.75], 'mount-tail': [1.6, -0.7, 5, 2.2], weapon: [2.0, 0.1, 9.4, -0.55, 0.13] };
+const WHOLE = [1.72, 0.1, 8.5, null, 0], SHOT = { head: [2.72, 0, 3.4, -0.5], body: [2.3, 0, 4.8, -0.6], back: [2.0, -0.4, 5.6, 2.55], mount: [1.7, 0.1, 7, -0.95], 'mount-head': [2.3, 1.7, 4.2, -0.75], 'mount-tail': [1.6, -0.7, 5, 2.2], weapon: [2.0, 0.1, 9.4, -0.55, 0.13] };
 export const SHOTS = Object.keys(SHOT);
 export class Preview {
   static get() { return (one ||= new Preview()); }
