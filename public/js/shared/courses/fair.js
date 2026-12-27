@@ -20,7 +20,7 @@ export const fair = {
   [21.5, -180, 22.8, 14], [29, -167, 22.8, 14], [36.3, -153.8, 24.5, 14], [40.5, -139.4, 26.1, 14], [41.5, -124.5, 26, 14], [40, -109.5, 24.5, 14], [35.9, -95.1, 23.8, 14.3], [28.9, -81.8, 25, 14.6],
   [19.8, -69.9, 25.5, 14.9], [10.4, -58.1, 25.7, 15], [3.6, -44.8, 25.8, 15], [0.7, -30.1, 25.9, 15], [0.1, -15, 26, 15],
   ],
-  falls: [{ from: 67.4, to: 72.6 }], gaps: [{ from: 68.75, to: 70.75 }], edges: [], bridges: [{ from: 66.1, to: 68.7, style: 'ridge' }], tunnels: [], canyons: [], biomes: [],
+  falls: [{ from: 67.4, to: 72.6 }], gaps: [{ from: 68.75, to: 70.75 }], edges: [], bridges: [{ from: 66.1, to: 70.7, style: 'ridge' }], tunnels: [], canyons: [], biomes: [],
   ramps: [{ u: 68.05, h: 2.9, w: 1.06 }], boxes: [3.2, 24, 50, 78, 104], pads: [{ u: 1.4, d: 0 }, { u: 64.6, d: 0 }], hurdles: [],
   hazards: [{ type: 'boulders', look: 'teacup', from: 12, to: 25, n: 2 }, { type: 'ball', look: 'chairs', u: 44.6, w: 1.05 }, { type: 'bulls', look: 'carousel', from: 83.5, to: 97, n: 2 }, { type: 'ball', look: 'chairs', u: 113.4, w: 1.05, ph: 1.4 }],
   // Straight on, out over nothing. The cloud only holds while the eye is shut.
