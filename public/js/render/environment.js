@@ -19,7 +19,7 @@ import { peakland, massif } from './env/peak.js';
 import { show } from './env/shows.js';
 import { graffiti } from './env/tags.js';
 import { SPOTS } from './env/spots.js';
-import { airy, washAll, lensAir } from './env/air.js';
+import { airy, washing, washAll, lensAir } from './env/air.js';
 import { giants } from './env/colossus.js';
 import { finery } from './env/detail.js';
 import { buildMoons } from './env/moons.js';
@@ -36,37 +36,40 @@ const BIG = { wonders: { build: wonders, mesas: true, wild: { locals: false, ran
 
 export { THEMES };
 
-export function buildEnvironment(track, { quality = 'high' } = {}) {
+// All at once, for tools and tests. The game calls buildSteps through Stage.prepare and draws frames in between.
+export function buildEnvironment(track, o) { const g = buildSteps(track, o); let s; while (!(s = g.next()).done); return s.value; }
+// Stops for breath at every `yield`. Keep the pieces between them short: each one is a frame nobody sees.
+export function* buildSteps(track, { quality = 'high' } = {}) {
   const th = airy(THEMES[track.def.theme] || THEMES.sunset, track.def.id), hi = quality !== 'low', group = new THREE.Group(), trash = [], keep = (o) => { trash.push(o); return o; }, r = rng(track.def.seed * 13 + 1); group.name = 'environment';
-  const T = templates(track.def.seed), M = new Mesher(BIG[track.def.id]?.cell || 190), Far = new Mesher(700), Rk = new Mesher(BIG[track.def.id]?.cell || 230), ink = (m, k) => (hi ? inked(m, k, { inkA: new THREE.Color(th.paint), inkB: new THREE.Color(th.accent), wear: th.air?.wear, sun: new THREE.Vector3(...th.sunDir).normalize() }) : m), Sg = new Mesher(Infinity), Gl = new Mesher(Infinity), glow = [], lamps = [], people = [], blades = [], rails = track.hazards.filter((h) => h.type === 'train');
-  const big = BIG[track.def.id], live = [], drops = [], pools = [], land = buildLand(track, th, hi, big?.land?.(track)), fine = hi ? finery(track, land, T) : null;
-  if (fine) { M.fine = Rk.fine = fine; Rk.kitT = T; }
+  const T = templates(track.def.seed); yield; const M = new Mesher(BIG[track.def.id]?.cell || 190), Far = new Mesher(700), Rk = new Mesher(BIG[track.def.id]?.cell || 230), ink = (m, k) => (hi ? inked(m, k, { inkA: new THREE.Color(th.paint), inkB: new THREE.Color(th.accent), wear: th.air?.wear, sun: new THREE.Vector3(...th.sunDir).normalize() }) : m), Sg = new Mesher(Infinity), Gl = new Mesher(Infinity), glow = [], lamps = [], people = [], blades = [], rails = track.hazards.filter((h) => h.type === 'train');
+  const big = BIG[track.def.id], live = [], drops = [], pools = [], land = buildLand(track, th, hi, big?.land?.(track)); yield; const fine = hi ? finery(track, land, T) : null;
+  if (fine) { M.fine = Rk.fine = fine; Rk.kitT = T; } yield;
 
-  const river = track.def.id === 'river'; if (!big || big.mesas) nature.mesas(Rk, Far, track, th, land, hi, river ? (x, z, R) => land.bio(x, z).every((v) => v < 0.2) && land.stream(x, z) > R * 1.8 : null); if (river) wilds(M, Gl, Rk, Far, track, th, land, T, hi); if (big?.wild) wilds(M, Gl, Rk, Far, track, th, land, T, hi, big.wild); nature.canyons(Rk, track, th, land, hi); nature.tunnels(Rk, glow, track, th, land, hi, lamps);
+  const river = track.def.id === 'river'; if (!big || big.mesas) nature.mesas(Rk, Far, track, th, land, hi, river ? (x, z, R) => land.bio(x, z).every((v) => v < 0.2) && land.stream(x, z) > R * 1.8 : null); yield; if (river) yield* wilds(M, Gl, Rk, Far, track, th, land, T, hi); if (big?.wild) yield* wilds(M, Gl, Rk, Far, track, th, land, T, hi, big.wild); yield; nature.canyons(Rk, track, th, land, hi); nature.tunnels(Rk, glow, track, th, land, hi, lamps);
   const wild = track.def.id === 'rodeo'; if (wild) rodeo(M, Gl, track, th, land, people, r);
   (wild ? [] : track.def.arches || []).forEach((u, i) => (th.night ? built.timberArch(M, Sg, track, th, land, u, glow, 'BOOT HILL') : nature.rockArch(Rk, track, th, land, u)));
   for (const t of track.def.tunnels || []) if (!t.style) built.timberArch(M, Sg, track, th, land, t.from - 0.004, glow, 'MINE NO. 9');
-  built.fences(M, track, th, land, r, T, hi); built.corners(M, Sg, track, th, land); built.ramps(M, track, th); built.hurdles(M, track, th); built.gate(M, Sg, track, th, land);
-  built.town(M, Sg, Gl, track, th, land, r, people); built.bridge(M, track, th, land); built.railroad(M, Sg, Gl, track, th, land, T, lamps); built.landmarks(M, Sg, track, th, land, r, blades, people, !!big); const extra = big?.build({ M, Gl, Rk, Far, track, th, land, T, hi, r, people, glow, lamps, live, drops, pools }) || {};
-  const colossi = th.air ? giants({ track, th, land, hi, Gl }) : null; extra.live = [...(extra.live || []), ...show({ track, th, land, T, hi, Gl, Far, M }), ...(colossi?.live || [])];
+  yield; built.fences(M, track, th, land, r, T, hi); built.corners(M, Sg, track, th, land); built.ramps(M, track, th); built.hurdles(M, track, th); built.gate(M, Sg, track, th, land);
+  yield; built.town(M, Sg, Gl, track, th, land, r, people); built.bridge(M, track, th, land); built.railroad(M, Sg, Gl, track, th, land, T, lamps); built.landmarks(M, Sg, track, th, land, r, blades, people, !!big); yield; let extra = big?.build({ M, Gl, Rk, Far, track, th, land, T, hi, r, people, glow, lamps, live, drops, pools }) || {}; if (extra.next) extra = (yield* extra) || {}; // the biggest maps stop for breath inside their own builder too
+  yield; const colossi = th.air ? giants({ track, th, land, hi, Gl }) : null; extra.live = [...(extra.live || []), ...show({ track, th, land, T, hi, Gl, Far, M }), ...(colossi?.live || [])];
   if (th.night) built.lanternPosts(M, track, th, land, glow, lamps, r);
-  nature.scatter(M, track, th, land, T, hi, rails);
+  yield; nature.scatter(M, track, th, land, T, hi, rails); yield;
   for (const p of glow) { const m = new THREE.Matrix4().setPosition(...p); Gl.box(m, 0, -0.18, 0, 0.26, 0.36, 0.26, C('#ffd27a'), true); }
 
   const solid = keep(ink(new THREE.MeshLambertMaterial({ vertexColors: true }), 'prop')), rockMat = keep(ink(new THREE.MeshLambertMaterial({ vertexColors: true }), 'rock')), add = (m) => { group.add(m); return m; };
   let tris = M.tris + Rk.tris + Far.tris + Sg.tris + Gl.tris;
   for (const m of M.build(solid, { name: 'props' })) add(m); for (const m of Rk.build(rockMat, { name: 'rock' })) add(m); for (const m of Far.build(rockMat, { cast: false, receive: false, name: 'far' })) add(m);
-  const near = []; if (fine) { const m = keep(ink(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'prop')); for (const o of fine.build(m, { cast: false, name: 'fine' })) near.push(add(o)); }
+  yield; const near = []; if (fine) { const m = keep(ink(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 'prop')); for (const o of fine.build(m, { cast: false, name: 'fine' })) near.push(add(o)); }
   const tex = keep(signTexture(track, th)), signMat = keep(new THREE.MeshLambertMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: th.night ? 0.3 : 0.08 })); for (const m of Sg.build(signMat, { cast: false, name: 'signs' })) add(m);
   if (colossi) { const m = keep(ink(new THREE.MeshLambertMaterial({ vertexColors: true }), 'mega')); for (const o of colossi.mesh.build(m, { cast: false, receive: false, name: 'giants' })) add(o); tris += colossi.mesh.tris; }
   const glowMat = keep(new THREE.MeshBasicMaterial({ vertexColors: true, fog: true })); for (const m of Gl.build(glowMat, { cast: false, receive: false, name: 'glow' })) add(m);
 
-  if (SPOTS[track.def.id]) extra.live.push(graffiti(track.def.id, th, hi, group.children.filter((m) => /^(rock|props|far)/.test(m.name)), SPOTS[track.def.id]));
-  const groundMat = keep(ink(new THREE.MeshLambertMaterial({ vertexColors: true, map: dirtTexture('land', hi) }), 'ground')), roadMat = keep(ink(new THREE.MeshLambertMaterial({ vertexColors: true, map: dirtTexture('road', hi) }), 'road'));
+  yield; if (SPOTS[track.def.id]) extra.live.push(graffiti(track.def.id, th, hi, group.children.filter((m) => /^(rock|props|far)/.test(m.name)), SPOTS[track.def.id]));
+  yield; const groundMat = keep(ink(new THREE.MeshLambertMaterial({ vertexColors: true, map: dirtTexture('land', hi) }), 'ground')), roadMat = keep(ink(new THREE.MeshLambertMaterial({ vertexColors: true, map: dirtTexture('road', hi) }), 'road'));
   for (const g of land.terrain) { const m = add(new THREE.Mesh(g, groundMat)); m.name = 'terrain'; m.receiveShadow = true; tris += g.index.count / 3; }
   for (const g of land.road) { const m = add(new THREE.Mesh(g, roadMat)); m.name = 'road'; m.receiveShadow = true; tris += g.index.count / 3; }
 
-  const time = { value: 0 }, fogC = new THREE.Color(th.fog[0]);
+  yield; const time = { value: 0 }, fogC = new THREE.Color(th.fog[0]);
   if (river || track.def.river?.length || drops.length || pools.length) { const w = add(water(track, land, time, th, { drops, pools })); trash.push(w.material); tris += w.geometry.index.count / 3; }
   if (track.sink.length) trash.push(add(sinks(track, time)).material);
   if (extra.lava) trash.push(add(sea('lava', ...extra.lava, time, th)).material); if (extra.beam) trash.push(add(beam(...extra.beam, '#ffe0a8')).material);
@@ -91,7 +94,7 @@ export function buildEnvironment(track, { quality = 'high' } = {}) {
   if (glow.length) dots(glow, 2.6, '#ff9a3c', 'halos').material.uniforms.k.value = th.night ? 1 : 0.4;
   let cross = null; if (lamps.cross) cross = [0, 1].map((s) => dots(lamps.cross.filter((l) => l.side === s).map((l) => l.p), 2.6, '#ff2a1a', 'crossing'));
 
-  if (!hi) for (let i = people.length - 1; i >= 0; i -= 2) people.splice(i, 1);
+  yield; if (!hi) for (let i = people.length - 1; i >= 0; i -= 2) people.splice(i, 1);
   // The crowd: one instanced figure that bounces and waves in the vertex shader
   if (people.length) {
     const F = new Mesher(Infinity), I4 = new THREE.Matrix4(), w = [1, 1, 1], dk = [0.32, 0.28, 0.3], sk = [0.99, 0.98, 0.97]; // colours near white are swapped for shirt / skin tints
@@ -107,7 +110,7 @@ export function buildEnvironment(track, { quality = 'high' } = {}) {
   // Vultures (bats by night) wheeling overhead
   const birds = new THREE.Group(); if (!th.cave) { const F = new Mesher(Infinity), c = C(th.night ? '#0c1024' : '#2a1a18'); for (let k = 0; k < 7; k++) { const a = (k / 7) * 6.283 + (k % 3) * 0.3, R = 22 + (k % 3) * 9, x = Math.cos(a) * R, y = (k % 4) * 4, z = Math.sin(a) * R, t = [-Math.sin(a), Math.cos(a)], o = [Math.cos(a), Math.sin(a)], s = th.night ? 0.9 : 1.6, P = (f, l, h) => [x + (t[0] * f + o[0] * l) * s, y + h * s, z + (t[1] * f + o[1] * l) * s]; for (const e of [-1, 1]) for (const fl of [0, 1]) { const q = [P(0.4, 0, 0), P(-0.35, 0, 0), P(-0.25, e * 1.2, 0.34), P(0.35, e * 1.1, 0.36)], w = [P(0.35, e * 1.1, 0.36), P(-0.25, e * 1.2, 0.34), P(-0.35, e * 2.3, 0.12)]; if (fl) { F.quad(...q, c); F.tri(...w, c); } else { F.quad(...q.reverse(), c); F.tri(...w.reverse(), c); } } F.tri(P(0.9, 0, 0), P(-0.8, 0.14, 0), P(-0.8, -0.14, 0.02), c); } for (const m of F.build(solid, { cast: false, receive: false })) birds.add(m); const o = track.at(track.length * 0.32, {}); birds.position.set(o.x + 20, o.y + 46, o.z + 10); birds.name = 'birds'; group.add(birds); }
 
-  if (th.air) washAll(group, th.air);
+  yield; if (th.air) yield* washing(group, th.air);
   const ufo = wild ? saucer(track) : null; if (ufo) group.add(ufo.group);
   const sky = add(buildSky(th)), moons = buildMoons(track.def.id, sky), dir = new THREE.Vector3(...th.sunDir).normalize(), sun = new THREE.DirectionalLight(th.light[0], th.light[1]); sun.position.copy(dir).multiplyScalar(160); sun.userData.dir = dir; const hemi = new THREE.HemisphereLight(...th.hemi);
   if (moons) { if (th.air) washAll(moons, th.air); trash.push(add(moons).material); }

@@ -14,7 +14,7 @@ import { createHorse } from './horse.js';
 import * as props from './props.js';
 import { BullRide } from './bullride.js';
 import { ON, THROW } from './leap.js';
-import { buildEnvironment } from './environment.js';
+import { buildEnvironment, buildSteps } from './environment.js';
 
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), dampA = (a, b, k, dt) => a + wrapAngle(b - a) * (1 - Math.exp(-k * dt));
 const obj = (m) => (m.isObject3D ? { group: m, animate: m.userData.animate } : m);
@@ -36,9 +36,16 @@ export class Stage {
   }
 
   // ---- Loading ----
+  // Builds the next trail's scenery a slice at a time, with the old one still running, so the screen never locks up. Wait for it, then call load, which swaps it in. Asking for another trail drops this one.
+  prepare(def) {
+    if (this.track && this.def === def) { this.next = null; return Promise.resolve(true); } if (this.next?.def === def) return this.next.done;
+    const job = this.next = { def, track: null, env: null, done: null }; job.done = (async () => { const T = new Track(def), g = buildSteps(T, { quality: this.low ? 'low' : 'high' }); let t = performance.now(), s;
+      while (!(s = g.next()).done) if (performance.now() - t > 7) { await new Promise((r) => setTimeout(r, 0)); if (this.next !== job) return false; t = performance.now(); }
+      job.track = T; job.env = s.value; return true; })(); return job.done;
+  }
   load(def, riders) {
-    const same = this.track && this.def === def; this.unload(same); this.def = def; const S = this.scene, T = same ? this.track : (this.track = new Track(def)); // the trail behind the menu is the one you're about to ride: keep it
-    const env = same ? this.env : (this.env = buildEnvironment(T, { quality: this.low ? 'low' : 'high' })); S.add(env.group);
+    const same = this.track && this.def === def, ready = !same && this.next?.def === def && this.next.env ? this.next : null; this.next = null; this.unload(same); this.def = def; const S = this.scene, T = same ? this.track : (this.track = ready ? ready.track : new Track(def)); // the trail behind the menu is the one you're about to ride: keep it
+    const env = same ? this.env : (this.env = ready ? ready.env : buildEnvironment(T, { quality: this.low ? 'low' : 'high' })); S.add(env.group);
     for (const l of [env.sun, env.hemi]) if (l && !l.parent) env.group.add(l);
     if (env.sun?.target && !env.sun.target.parent) env.group.add(env.sun.target);
     S.fog = env.fog || null; S.background = env.background || null; this.renderer.toneMappingExposure = env.theme?.exposure ?? 1; this.lens?.air(env.air);
@@ -54,8 +61,10 @@ export class Stage {
   }
   unload(keep) { // keep = leave the scenery standing
     if (!this.track) return; for (const c of [...this.crates, ...this.barrels]) free(c.m); for (const z of this.hazards) for (const p of z.parts) free(p.m); for (const e of this.ents.values()) free(e.m); this.ents.clear(); for (const c of this.cameos) free(c.m); this.cameos.length = 0;
-    this.clearRiders(); if (keep) return; this.env.dispose?.(); this.env.group.removeFromParent(); this.track = null;
+    this.clearRiders(); if (keep) return; this.hold(); this.env.dispose?.(); this.env.group.removeFromParent(); this.track = null;
   }
+  // Shaders are the same on every trail but thrown out with the scenery, and making them again stops everything. Count ourselves in as a user so they stay. (Ones that start with a number are one-offs and get a new number each time.)
+  hold() { for (const p of this.renderer.info.programs || []) if (!p.held && !/^\d/.test(p.cacheKey)) { p.held = true; p.usedTimes++; } }
   clearRiders() { for (const h of this.horses) { free(h.m); h.tag.material.map.dispose(); h.tag.material.dispose(); h.tag.removeFromParent(); } this.horses = []; if (this.ride) { this.ride.owner = null; if (this.ride.bull) this.ride.bull.group.visible = false; } }
   setRiders(riders) {
     this.clearRiders(); this.riders = riders;
@@ -359,14 +368,14 @@ export class Stage {
       R.setViewport(x, y, w, h); R.setScissor(x, y, w, h);
       for (let i = 0; i < this.horses.length; i++) { const hz = this.horses[i], p = this.poses?.[i]; if (!p) continue; const d = Math.hypot(p.x - v.cam.position.x, p.z - v.cam.position.z), t = hz.tag; t.visible = i !== q.racer && d < 75 && d > 6.5 && !(this.world.phase === 'count' && this.world.count > COUNT - PRE); if (t.visible) { t.position.set(p.x, p.y + 3.7 + d * 0.012, p.z); const S = 0.26 + d * 0.021; t.scale.set(S * t.userData.aspect, S, 1); t.material.opacity = clamp((75 - d) / 20, 0, 1) * clamp((d - 6.5) / 2, 0, 1) * 0.92; } }
       // Anyone riding right between the lens and your horse goes see-through in your view only.
-      const me = q.racer !== undefined ? this.poses?.[q.racer] : null; if (me) { const cx = v.cam.position.x, cz = v.cam.position.z, dx = me.x - cx, dz = me.z - cz, L = Math.hypot(dx, dz) || 1; for (let i = 0; i < this.horses.length; i++) { const p = this.poses[i]; if (!p) continue; let o = this.horses[i].ghost ? 0.65 : 1; if (i !== q.racer) { const ax = p.x - cx, az = p.z - cz, al = (ax * dx + az * dz) / L, sd = Math.abs(ax * dz - az * dx) / L; if (al > -2.5 && al < L - 0.9) o = Math.min(o, Math.max(0.14, smooth((sd - 0.9) / 0.9))); } this.horses[i].m.material.opacity = o; this.horses[i].m.material.depthWrite = o > 0.6; } } else for (const z of this.horses) { z.m.material.opacity = 1; z.m.material.depthWrite = true; }
+      const me = q.racer !== undefined ? this.poses?.[q.racer] : null; if (me) { const cx = v.cam.position.x, cz = v.cam.position.z, dx = me.x - cx, dz = me.z - cz, L = Math.hypot(dx, dz) || 1; for (let i = 0; i < this.horses.length; i++) { const p = this.poses[i]; if (!p) continue; let o = this.horses[i].ghost ? 0.65 : 1; if (i !== q.racer) { const ax = p.x - cx, az = p.z - cz, al = (ax * dx + az * dz) / L, sd = Math.abs(ax * dz - az * dx) / L; if (al > -2.5 && al < L - 0.9) o = Math.min(o, Math.max(0.14, smooth((sd - 0.9) / 0.9))); } const m = this.horses[i].m.material; m.opacity = o; m.depthWrite = o > 0.6; m.transparent = o < 0.999; /* solid riders are drawn first and hide what is behind them, which is much cheaper */ } } else for (const z of this.horses) { z.m.material.opacity = 1; z.m.material.depthWrite = true; z.m.material.transparent = false; }
       if (this.fill.parent) this.fill.position.copy(v.cam.position).setY(v.cam.position.y + 1.6);
       om.uAmt.value = s.lines; om.uHit.value = s.hit; om.uAspect.value = w / h; om.uCol.value.copy(s.tint);
       this.fx.overlay.visible = s.lines > 0.02 || s.hit > 0.02;
       if (sun?.castShadow) { const c = s.at, f = tmp.subVectors(s.at, s.pos).setY(0).normalize(), tx = Math.round((c.x + f.x * 22) * 4) / 4, tz = Math.round((c.z + f.z * 22) * 4) / 4; sun.target.position.set(tx, c.y, tz); sun.position.copy(this.sunDir).multiplyScalar(150).add(sun.target.position); sun.target.updateMatrixWorld(); sun.updateMatrixWorld(); }
       { const F = this.env.fine, c = v.cam.position, R2 = this.views.length > 4 ? -1e3 : this.views.length > 2 ? 34 : 68; for (let i = 0; i < F.length; i++) { const b = F[i].geometry.boundingSphere, dx = b.center.x - c.x, dz = b.center.z - c.z, k = R2 + b.radius; F[i].visible = k > 0 && dx * dx + dz * dz < k * k; } } // leaves, spines and chips: only near this camera
       if (this.lens && this.views.length <= 4) {
-        const pr = R.getPixelRatio(), L = this.lens, u = L.mat.uniforms, rt = L.target(Math.round(w * pr), Math.round(h * pr)); u.amt.value = s.blur || 0; u.asp.value = w / h; u.seed.value = this.time % 7; u.px.value.set(1 / rt.width, 1 / rt.height); u.near.value = v.cam.near; u.far.value = v.cam.far; u.cell.value = Math.max(3.2, rt.height / 190); u.ink.value = Math.max(1, rt.height / 620); u.t.value = this.time; u.cw.value.copy(v.cam.matrixWorld); u.tn.value.set(1 / v.cam.projectionMatrix.elements[0], 1 / v.cam.projectionMatrix.elements[5]);
+        const pr = R.getPixelRatio(), L = this.lens, u = L.mat.uniforms, rt = L.target(Math.round((q.w * W - gap * 2) * pr), Math.round((q.h * H - gap * 2) * pr), this.views.length > 2 ? 0 : 4); /* one size for every view: a pixel's difference used to rebuild it several times a frame */ u.aa.value = rt.samples ? 0 : 1; u.amt.value = s.blur || 0; u.asp.value = w / h; u.seed.value = this.time % 7; u.px.value.set(1 / rt.width, 1 / rt.height); u.near.value = v.cam.near; u.far.value = v.cam.far; u.cell.value = Math.max(3.2, rt.height / 190); u.ink.value = Math.max(1, rt.height / 620); u.t.value = this.time; u.cw.value.copy(v.cam.matrixWorld); u.tn.value.set(1 / v.cam.projectionMatrix.elements[0], 1 / v.cam.projectionMatrix.elements[5]);
         R.setRenderTarget(rt); R.clear(); R.render(this.scene, v.cam); R.setRenderTarget(null); R.setViewport(x, y, w, h); R.setScissor(x, y, w, h); R.render(L.scene, L.cam);
       } else { R.clear(); R.render(this.scene, v.cam); }
       if (this.comic.live) R.render(this.comic.scene, v.cam);
