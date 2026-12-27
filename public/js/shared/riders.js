@@ -20,5 +20,8 @@ export const RIDERS = [
 ];
 RIDERS.forEach((r, i) => { r.mount ??= 'horse'; r.kit ??= i; });
 // What each rider hits with when they swing at a rival. Real weapons, sized to the hand. Looks only: reach, timing and force are the same for everybody. Same order as RIDERS.
-export const ARM = { sabre: ['Cavalry Sabre', 'Slashed'], hammer: ['War Hammer', 'Hammered'], sword: ['Long Sword', 'Sliced'], gun: ['Sawn-off', 'Blasted'], bat: ['Nail Bat', 'Battered'], scythe: ['Scythe', 'Reaped'], axe: ['Hatchet', 'Chopped'], spear: ['Spear', 'Speared'], knife: ['Bowie Knife', 'Carved'], pick: ['Ice Axe', 'Spiked'] };
+export const ARM = { sabre: ['Cavalry Sabre', 'Slashed'], hammer: ['War Hammer', 'Hammered'], sword: ['Long Sword', 'Sliced'], gun: ['Sawn-off', 'Blasted'], bat: ['Nail Bat', 'Battered'], scythe: ['Scythe', 'Reaped'], axe: ['Hatchet', 'Chopped'], spear: ['Spear', 'Speared'], knife: ['Bowie Knife', 'Carved'], pick: ['Ice Axe', 'Spiked'],
+  lance: ['Cavalry Lance', 'Lanced', 'spear'], machete: ['Machete', 'Hacked', 'sabre'], club: ['War Club', 'Clubbed', 'bat'], fork: ['Pitchfork', 'Forked', 'spear'] };
+// The last few borrow another weapon's swing and sound. Only ever add to the end of ARM: made-up riders are saved by place in it.
+export const swingOf = (id) => ARM[id]?.[2] || id;
 export const ARMS = ['sabre', 'hammer', 'sword', 'gun', 'bat', 'scythe', 'axe', 'spear', 'hammer', 'spear', 'axe', 'knife', 'bat', 'pick', 'scythe', 'gun'].map((id) => ({ id, name: ARM[id][0], did: ARM[id][1] }));

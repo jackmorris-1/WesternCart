@@ -1,13 +1,13 @@
 <!doctype html><meta charset="utf-8"><title>Attack bench</title><style>body{margin:0}canvas{display:block}</style>
 <script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js"}}</script>
 <script type="module">
-// Every rider's attack: one row each, five moments across.  ?side=1|-1  &cam=back|front  &from=0 &to=8
-import * as THREE from 'three'; import { createHorse } from '/js/render/horse.js'; import { ARMS } from '/js/shared/riders.js';
-const q = new URLSearchParams(location.search), side = +(q.get('side') || 1), from = +(q.get('from') || 0), to = +(q.get('to') || 8), T = [0.03, 0.13, 0.2, 0.25, 0.4];
+// Every rider's attack: one row each, five moments across.  ?side=1|-1  &cam=back|front  &from=0 &to=8, or &looks=3,c1----4 for any riders
+import * as THREE from 'three'; import { createHorse } from '/js/render/horse.js'; import { ARMS } from '/js/shared/riders.js'; import { cleanLook } from '/js/shared/builds.js';
+const q = new URLSearchParams(location.search), side = +(q.get('side') || 1), looks = q.get('looks')?.split(',').map((v) => cleanLook(/^\d+$/.test(v) ? +v : v) ?? 0), from = looks ? 0 : +(q.get('from') || 0), to = looks ? looks.length : +(q.get('to') || 8), T = [0.03, 0.13, 0.2, 0.25, 0.4];
 const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); R.setSize(innerWidth, innerHeight); R.toneMapping = THREE.ACESFilmicToneMapping; document.body.append(R.domElement); R.setScissorTest(true);
 const S = new THREE.Scene(); S.background = new THREE.Color('#e9b98a'); S.add(new THREE.HemisphereLight('#ffe9d0', '#8a5a3a', 1.6)); const sun = new THREE.DirectionalLight('#fff0d8', 3.2); sun.position.set(-7, 10, -6); S.add(sun);
 const C = new THREE.PerspectiveCamera(40, 1, 0.1, 300), rows = to - from, w = innerWidth / 5, h = innerHeight / rows; C.aspect = w / h; C.updateProjectionMatrix();
 const st = (o) => ({ speed: 36, steer: 0, drift: 0, level: 0, boost: false, air: 0, trick: 0, spinT: 0, spinK: 0, stumbT: 0, starT: 0, trainT: 0, roped: 0, lasso: false, finished: false, place: 1, time: 0, jabT: 0, jabS: side, ...o });
-for (let r = from; r < to; r++) T.forEach((u, i) => { const z = createHorse(r); S.add(z.group); for (let k = 0; k < 60; k++) z.animate(st(), 1 / 60); z.animate(st({ jabT: 0.8 - u * 0.62 }), 1 / 60); q.get('cam') === 'front' ? C.position.set(-side * 2.6, 2.9, 4.4) : C.position.set(0, 3.9, -6.4); C.lookAt(-side * 0.8, 1.9, 0); const y = innerHeight - (r - from + 1) * h; R.setViewport(i * w, y, w, h); R.setScissor(i * w, y, w, h); R.render(S, C); z.group.removeFromParent(); z.dispose(); });
+for (let r = from; r < to; r++) T.forEach((u, i) => { const z = createHorse(looks ? looks[r] : r); S.add(z.group); for (let k = 0; k < 60; k++) z.animate(st(), 1 / 60); z.animate(st({ jabT: 0.8 - u * 0.62 }), 1 / 60); q.get('cam') === 'front' ? C.position.set(-side * 2.6, 2.9, 4.4) : C.position.set(0, 3.9, -6.4); C.lookAt(-side * 0.8, 1.9, 0); const y = innerHeight - (r - from + 1) * h; R.setViewport(i * w, y, w, h); R.setScissor(i * w, y, w, h); R.render(S, C); z.group.removeFromParent(); z.dispose(); });
 window.done = ARMS.length;
 </script>
