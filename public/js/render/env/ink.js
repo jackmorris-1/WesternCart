@@ -17,6 +17,8 @@ uniform vec3 uSun; uniform float uFine, uPen;
 #define TAG 1.0
 #endif
 float hatch(vec3 wp, vec3 n, float x, float y, float dist, float dark){ if(uPen<0.5) return 0.0; float s=exp2(floor(log2(max(dist,5.0)/7.0)+0.5)), k=13.0/s; vec2 p=vec2(x,y)*k; float sh=smoothstep(0.25,-0.55,dot(n,uSun)+dark), b=in2(p*0.07+3.0); float l=abs(fract(p.x*0.75+p.y+in2(p*0.11)*2.2)-0.5)*2.0, w=0.62-0.34*sh; float a=smoothstep(w+0.12,w+0.3,l)*step(0.3,b+sh*0.35); return a*sh*0.46*(1.0-smoothstep(45.0,210.0,dist)); }
+// Along the face, whichever way it looks. The changeover is ragged so it never shows as a line.
+float side(){ return abs(vWN.x)+(in2(vWP.xz*0.6+vWP.y*0.5)-0.5)*0.35>abs(vWN.z)?vWP.z:vWP.x; }
 float zig(float x, float y, float n){ return abs(fract(x*n)-0.5)*2.0-y; }
 `;
 const GROUND = /* glsl */`{
@@ -28,14 +30,20 @@ const GROUND = /* glsl */`{
   float ridge=sin(p.x*0.9+p.y*0.5+ifb(p*0.12)*9.0); c=mix(c,c*vec3(0.62,0.74,0.98),snow*mid*smoothstep(0.35,0.85,ridge)*0.75);
   float bed=vWP.y*0.55+in2(p*0.12)*1.3; c*=mix(1.0,0.66+0.5*step(0.34,fract(bed)),steep*(1.0-snow)*mid); diffuseColor.rgb=c; }`;
 const ROCK = /* glsl */`{
-  vec3 c=diffuseColor.rgb; float dist=length(vWP-cameraPosition), near=exp(-dist/110.0), mid=exp(-dist/420.0), wall=smoothstep(0.75,0.35,abs(vWN.y)); float x=abs(vWN.x)>abs(vWN.z)?vWP.z:vWP.x, y=vWP.y;
+  vec3 c=diffuseColor.rgb; float dist=length(vWP-cameraPosition), near=exp(-dist/95.0), mid=exp(-dist/420.0), wall=smoothstep(0.75,0.35,abs(vWN.y)), x=side(), y=vWP.y;
   float snow=smoothstep(0.5,0.68,min(c.r,min(c.g,c.b)));
-  float chis=ifb(vec2(x*0.8,y*0.11)); c*=mix(1.0,0.6+0.75*floor(chis*4.0+0.5)/4.0,wall*mid*(1.0-snow*0.7)); // vertical chisel marks
-  float cr=crack(vec2(x*0.16,y*0.09)+in2(vec2(x,y)*0.2)*0.7); c*=1.0-0.55*near*smoothstep(0.06,0.015,cr);
-  float row=y/17.0+in2(vec2(x*0.015,1.0))*0.5, id=floor(row), v=fract(row)*17.0; if(ih(vec2(id,4.0))>0.35&&wall>0.4&&snow<0.4){ // a painted frieze round the cliff, worn away in places
-    float worn=step(0.4,ifb(vec2(x,y)*0.5+id*9.0)), k=0.0; if(v<2.6){ float yy=v/2.6; k=ih(vec2(id,8.0))>0.5?step(0.0,zig(x,yy,0.24))*step(zig(x,yy,0.24),0.42):step(abs(fract(x*0.22)-0.5)*2.0+abs(yy-0.5)*2.0,0.8)*step(0.34,abs(fract(x*0.22)-0.5)*2.0+abs(yy-0.5)*2.0); } else if(v>2.9&&v<3.2) k=1.0;
-    c=mix(c,mix(uPaint,uPaint2,step(0.5,ih(vec2(id,2.0)))),k*worn*0.72*mid); }
-  c*=1.0-hatch(vWP,vWN,x,y,dist,0.0)*mid*(1.0-snow*0.5); diffuseColor.rgb=c; }`;
+  float bed=in2(vec2(x*0.035,y*1.7)), thin=in2(vec2(x*0.09+4.0,y*5.2)); c*=mix(1.0,0.78+0.34*smoothstep(0.3,0.7,bed)+0.16*(thin-0.5),wall*mid*(1.0-snow)); // the beds it was laid down in
+  float rain=ifb(vec2(x*0.62,y*0.07)+3.0); c*=mix(1.0,0.74+0.4*smoothstep(0.36,0.66,rain),wall*mid*(1.0-snow*0.7)); // rain and varnish running down it
+  c=mix(c,c*vec3(1.16,1.02,0.86)+0.02,smoothstep(0.58,0.7,ifb(vec2(x,y)*0.21+9.0))*0.5*mid*(1.0-snow)); // paler where a piece has lately come away
+  vec2 cp=vec2(x*0.17,y*0.12)+in2(vec2(x,y)*0.25)*0.9; float cr=crack(cp), gate=smoothstep(0.4,0.6,in2(cp*0.6+5.0)); c*=1.0-0.62*near*gate*smoothstep(0.05,0.008,cr); c*=1.0+0.2*near*gate*smoothstep(0.05,0.07,cr)*smoothstep(0.13,0.07,cr); // seams, with a chipped edge
+  float row=y/19.0+in2(vec2(x*0.015,1.0))*0.5, id=floor(row), v=fract(row)*19.0; if(ih(vec2(id,4.0))>0.62&&snow<0.4){ // here and there an old painted frieze, mostly weathered off
+    float worn=smoothstep(0.46,0.62,ifb(vec2(x,y)*0.5+id*9.0))*smoothstep(0.42,0.6,in2(vec2(x*0.03,id))), k=0.0; if(v<2.6){ float yy=v/2.6; k=ih(vec2(id,8.0))>0.5?step(0.0,zig(x,yy,0.24))*step(zig(x,yy,0.24),0.42):step(abs(fract(x*0.22)-0.5)*2.0+abs(yy-0.5)*2.0,0.8)*step(0.34,abs(fract(x*0.22)-0.5)*2.0+abs(yy-0.5)*2.0); } else if(v>2.9&&v<3.2) k=1.0;
+    c=mix(c,mix(uPaint,uPaint2,step(0.5,ih(vec2(id,2.0))))*(0.6+0.5*bed),k*worn*0.72*mid*wall); }
+  c*=1.0-hatch(vWP,vWN,x,y,dist,0.0)*0.8*mid*(1.0-snow*0.5); diffuseColor.rgb=c; }`;
+// Relief for rock: the same beds, seams and grit pushed in and out of the surface, so the sun catches them. Close up only.
+const RELIEF = /* glsl */`{ float d=length(vWP-cameraPosition), a=uPen<1.5?0.0:1.0-smoothstep(35.0,90.0,d); if(a>0.0){ float x=side(), y=vWP.y, w=smoothstep(0.85,0.4,abs(vWN.y)); vec2 cp=vec2(x*0.17,y*0.12)+in2(vec2(x,y)*0.25)*0.9;
+  float h=in2(vec2(x*0.09+4.0,y*2.6))*0.2*w+smoothstep(0.0,0.07,crack(cp))*0.2+ifb(vec2(x,y+vWP.z*0.3)*1.5)*0.34+in2(vec2(x*0.9,y*0.16))*0.24*w;
+  vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition), r1=cross(sy,normal), r2=cross(normal,sx); float det=dot(sx,r1); vec2 g=vec2(dFdx(h),dFdy(h))*a; normal=normalize(abs(det)*normal-sign(det)*(g.x*r1+g.y*r2)+1e-9); } }`;
 // Years of weather on anything that stands up: rain streaks, soot, damp, seams and flaked paint. uWear says how bad it has got.
 const WEAR = /* glsl */`
 vec3 worn(vec3 c, float x, float y, float k, float amt, float wall){ if(uPen<1.5) return c;
@@ -52,7 +60,7 @@ const PROP = /* glsl */`{
   vec3 c=diffuseColor.rgb; float dist=length(vWP-cameraPosition), near=exp(-dist/60.0), tag=TAG, x=abs(vWN.x)>abs(vWN.z)?vWP.z:vWP.x, y=vWP.y, wall=smoothstep(0.8,0.4,abs(vWN.y));
   if(uFine>0.5&&ih(floor(vWP.xz*1.7)+floor(vWP.y*1.7))<smoothstep(38.0,66.0,dist)) discard; // the fine layer thins out with distance instead of popping
   if(tag<0.35){ // leaves: overlapping scales of foliage with a pen line under each
-    vec2 p=vec2(x+vWP.y*0.2,y+(vWP.x+vWP.z)*0.12)*1.9; p.x+=floor(p.y)*0.5; vec2 n=floor(p), f=fract(p)-vec2(0.5,0.0); float v=ih(n), edge=1.0-smoothstep(0.03,0.09,abs(length(f*vec2(1.15,0.9))-0.52)); c*=mix(1.0,0.74+0.55*v,near); c*=1.0-0.5*edge*step(0.3,v)*near;
+    vec2 p=vec2(x+vWP.y*0.2,y+(vWP.x+vWP.z)*0.12)*1.9; p.x+=floor(p.y)*0.5; vec2 n=floor(p), f=fract(p)-vec2(0.5,0.0); float v=ih(n), edge=1.0-smoothstep(0.03,0.09,abs(length(f*vec2(1.15,0.9))-0.52)); float lf=max(near,0.75*exp(-dist/170.0)); c*=mix(1.0,0.72+0.6*v,lf); c*=1.0-0.45*edge*step(0.3,v)*near;
   } else {
     float g=ifb(vec2((vWP.x+vWP.z)*2.6,y*2.2)); c*=mix(1.0,0.72+0.56*floor(g*5.0)/4.0,near);
     if(tag<0.6){ // plaster, fallen away from the bricks here and there
@@ -71,6 +79,7 @@ export function inked(mat, kind, th) {
     if (kind === 'prop' && mat.side === 2) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'); // leaves are lit alike from both sides
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 uPaint, uPaint2; uniform float uWear;\n${LIB}${WEAR}`).replace('#include <color_fragment>', `#include <color_fragment>\n${KIND[kind]}`);
+    if (kind === 'rock') s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${RELIEF}`);
     if (kind === 'mega') s.vertexShader = s.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\n#ifdef USE_FOG\nvFogDepth *= .35;\n#endif'); // giants show through the murk
   };
   mat.customProgramCacheKey = () => `ink-${kind}-${mat.side}`; return mat;

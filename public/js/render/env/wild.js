@@ -2,28 +2,30 @@
 import * as THREE from 'three';
 import { rng, lerp, clamp, smooth } from '../../shared/track.js';
 import { C, shade, mixc, mat } from './geo.js';
+import { conifer, mountain } from './sculpt.js';
+
+const TAU = Math.PI * 2;
 
 const INK = '#160a12', PINES = ['#0f6b52', '#1b8a56', '#0b5560', '#4a9a3a'], LEAF = ['#c8d22a', '#f0a81e', '#2fae6a', '#e8562a'], SNOW = '#f4f8ff', SHADE = '#8fb4e8';
 
-export function pine(M, m, h, white, r, seg = 7) {
-  const c = C(PINES[Math.floor(r() * PINES.length)], 0.85 + r() * 0.35), tag = M.tag, P = (x, y, z) => M.v(m, x, y, z), R = h * 0.24; M.tube([P(0, -0.8, 0), P(0, h * 0.3, 0)], [h * 0.035, h * 0.026], 5, C('#5a2c1c')); M.tag = 16000;
-  for (let t = 0; t < 4; t++) { const y = h * (0.17 + t * 0.19), rr = R * (1 - t * 0.21), top = P(0, y + h * 0.31, 0), o = r() * 6; for (let k = 0; k < seg; k++) { const a = o + (k / seg) * 6.283, b = o + ((k + 1) / seg) * 6.283, mid = (a + b) / 2, A = P(Math.cos(a) * rr * 0.72, y + h * 0.045, Math.sin(a) * rr * 0.72), B = P(Math.cos(b) * rr * 0.72, y + h * 0.045, Math.sin(b) * rr * 0.72), T = P(Math.cos(mid) * rr * 1.08, y - h * 0.035, Math.sin(mid) * rr * 1.08), k2 = 0.72 + (k % 2) * 0.32; const f = white ? mixc(c, C(SNOW), 0.86) : shade(c, 1.3), e = shade(c, k2); M.tri(A, top, T, [e, f, e]); M.tri(T, top, B, [e, f, e]); } }
-  M.tag = tag; if (M.fine) { M.fine.boughs(m, h, R * 1.12, 6, c, white); M.fine.trunk(m, h * 0.3, h * 0.035); }
+const near = (M, m, lim) => !!M.fine?.near(m.elements[12], m.elements[14], lim);
+export const lod = (M, m) => (near(M, m, 30) ? 2 : near(M, m, 80) ? 1 : 0); // how much work a tree deserves, by how close anyone can ride to it
+export function pine(M, m, h, white, r) {
+  const c = C(PINES[Math.floor(r() * PINES.length)], 0.85 + r() * 0.35); conifer(M, m, h, h * 0.25, r, c, white, lod(M, m)); if (M.fine) { M.fine.boughs(m, h, h * 0.25, 5, c, white); M.fine.trunk(m, h * 0.3, h * 0.035); }
 }
-export function broad(M, T, m, h, r) { const c = C(LEAF[Math.floor(r() * LEAF.length)]), P = (x, y, z) => M.v(m, x, y, z); M.tube([P(0, -0.6, 0), P(0.2, h * 0.35, 0), P(0, h * 0.6, 0.2)], [h * 0.045, h * 0.035, h * 0.02], 5, C('#efe2c4')); M.tag = 16000; for (let k = 0; k < 3; k++) { const a = r() * 6.28, q = k ? h * 0.17 : 0, s = h * (k ? 0.17 : 0.24), n = m.clone().multiply(mat(Math.cos(a) * q, h * (0.62 + k * 0.08), Math.sin(a) * q, a, s)); M.template(T.big[k], n, (v) => shade(c, 0.62 + clamp(v[1] * 0.5 + 0.4, 0, 0.75))); M.fine?.leaves(n, k ? 46 : 80, 0.9, c); } M.tag = 65535; M.fine?.trunk(m, h * 0.5, h * 0.045); }
+// A round tree: a forked trunk holding up a heap of leaf clumps, lit on top and deep in shade below.
+export function broad(M, T, m, h, r) {
+  const c = C(LEAF[Math.floor(r() * LEAF.length)]), P = (x, y, z) => M.v(m, x, y, z), n = [3, 5, 8][lod(M, m)], bark = C('#cdb894'), w = h * 0.045; M.tube([P(0, -0.6, 0), P(w * 0.4, h * 0.12, 0), P(-w * 0.6, h * 0.3, w), P(0, h * 0.6, w)], [w * 1.35, w, w * 0.8, w * 0.4], n > 3 ? 8 : 5, bark); const o = r() * TAU;
+  for (let k = 0; k < n; k++) { const a = o + k * 2.4, q = k ? h * (0.13 + r() * 0.1) : 0, s = h * (k ? 0.14 + r() * 0.06 : 0.21), y = h * (k ? 0.5 + ((k * 0.37) % 0.36) : 0.74), t = mat(Math.cos(a) * q, y, Math.sin(a) * q, a, s, s * 1.25, s), u = m.clone().multiply(t), warm = shade(k % 3 === 1 ? mixc(c, C('#ffe27a'), 0.22) : c, 0.9 + (y / h - 0.6) * 0.7); if (k && n > 3) M.tube([P(0, h * 0.34, w), P(Math.cos(a) * q * 0.9, y - s * 0.4, Math.sin(a) * q * 0.9)], [w * 0.5, w * 0.2], 5, bark); M.tag = 16000; M.template((n > 3 ? T.crown : T.puff)[k % 3], u, (v) => shade(warm, 0.7 + clamp(v[1] * 0.45 + 0.35, 0, 0.62))); M.fine?.leaves(u, k ? 44 : 90, 0.75, c); M.tag = 65535; }
+  M.fine?.trunk(m, h * 0.5, h * 0.045);
+}
 export function toadstool(M, m, s, cap) { const P = (x, y, z) => M.v(m, x * s, y * s, z * s), c = C(cap); M.tube([P(0, -0.2, 0), P(0.05, 0.6, 0), P(0, 1.1, 0)], [0.22 * s, 0.17 * s, 0.2 * s], 6, C('#f6e6be')); M.tube([P(0, 0.95, 0), P(0, 1.15, 0), P(0, 1.45, 0), P(0, 1.65, 0)], [0.55 * s, 0.68 * s, 0.42 * s, 0], 9, (i, k) => (i && (k + i) % 3 === 0 ? C('#fff6df') : c)); }
 function shards(M, m, r) { for (let k = 0; k < 4; k++) { const a = r() * 6.28, l = 1.2 + r() * 2.8, t = 0.15 + r() * 0.45, P = (q, y) => M.v(m, Math.cos(a) * q, y, Math.sin(a) * q); M.tube([P(0.2, -0.4), P(0.4 + t * l * 0.6, l * 0.75), P(0.5 + t * l, l)], [0.34, 0.26, 0], 5, (i, q) => (q % 2 ? C('#8fe8ff') : C('#3aa6e0'))); } }
 
-export function peak(M, x, z, base, R, h, nz, sd, line, segs) { // jagged, faceted, white above a ragged snow line
-  const rock = ['#5b4a86', '#7a5ea0', '#463a72', '#a0688c'].map((q) => C(q)), w1 = C(SNOW), w2 = C(SHADE), rings = [], lv = 7;
-  for (let i = 0; i < lv; i++) { const f = i / lv, o = []; for (let k = 0; k < segs; k++) { const a = (k / segs) * 6.283, ridge = 0.72 + 0.5 * nz.fbm(Math.cos(a) * 1.9 + sd, Math.sin(a) * 1.9 + sd, 3) + (k % 2 ? 0.13 : -0.13), rr = R * (1 - f) ** 1.25 * ridge * (1 + 0.1 * (nz(k * 1.3 + sd, i * 2.1) - 0.5)); o.push([x + Math.cos(a + f * 0.5) * rr, base + (i ? h * f * (0.9 + nz(k * 0.7 + sd, i) * 0.22) : -14), z + Math.sin(a + f * 0.5) * rr]); } rings.push(o); }
-  const tip = [x, base + h, z], col = (i, k) => { const s = i / lv + (nz(k * 1.7 + sd, i * 0.9) - 0.5) * 0.24 > line; return s ? (k % 2 ? w1 : w2) : shade(rock[(i + (k % 2) * 2) % 4], 0.8 + nz(k + sd, i * 3) * 0.5); };
-  for (let i = 0; i < lv - 1; i++) for (let k = 0; k < segs; k++) { const n = (k + 1) % segs; M.quad(rings[i][k], rings[i + 1][k], rings[i + 1][n], rings[i][n], col(i, k)); }
-  for (let k = 0; k < segs; k++) M.tri(rings[lv - 1][k], tip, rings[lv - 1][(k + 1) % segs], k % 2 ? w1 : w2);
-}
+export const peak = (M, x, z, base, R, h, nz, sd, line, segs) => mountain(M, x, z, base, R, h, nz, sd, line, segs * 5, { lv: segs > 11 ? 30 : 17 });
 
 function beast(M, Gl, T, m, k, fur, belly, hat, eye) { // forty feet of local colour, arms up
-  const c = C(fur), d = shade(c, 0.7), b = C(belly), P = (x, y, z) => M.v(m, x * k, y * k, z * k), blob = (x, y, z, sx, sy, sz, q) => M.template(T.big[1], m.clone().multiply(mat(x * k, y * k, z * k, 0.7, sx * k, sy * k, sz * k)), (v, u) => shade(q, 0.7 + clamp(v[1] * 0.35 + 0.3, 0, 0.5) + (u[0] > 0 ? 0.06 : 0)));
+  const c = C(fur), d = shade(c, 0.7), b = C(belly), P = (x, y, z) => M.v(m, x * k, y * k, z * k), blob = (x, y, z, sx, sy, sz, q) => M.template(T.crown[1], m.clone().multiply(mat(x * k, y * k, z * k, 0.7, sx * k, sy * k, sz * k)), (v, u) => shade(q, 0.7 + clamp(v[1] * 0.35 + 0.3, 0, 0.5) + (u[0] > 0 ? 0.06 : 0)));
   blob(0, 3.2, 0, 2.5, 3.6, 2.1, c); blob(0, 2.9, 0.95, 1.7, 2.5, 1.5, b); blob(0, 6.6, 0.2, 1.55, 1.7, 1.45, c); blob(0, 6.2, 1.35, 0.8, 0.62, 0.8, b); blob(0, 6.45, 2, 0.28, 0.24, 0.24, C(INK));
   for (const s of [-1, 1]) { M.tube([P(s * 1.7, 4.8, 0), P(s * 3.1, 5.9, 0.4), P(s * 3.3, 7.9, 0.9), P(s * 3.2, 8.7, 1)], [0.95 * k, 0.8 * k, 0.72 * k, 0.5 * k], 8, (i, q) => (q % 2 ? c : d)); blob(s * 1.2, 0.5, 0.6, 1.1, 0.9, 1.6, d); blob(s * 1.05, 8, 0, 0.45, 0.5, 0.3, d); for (let q = -1; q < 2; q++) M.tube([P(s * 3.2 + q * 0.35, 8.8, 1.2), P(s * 3.2 + q * 0.45, 9.4, 1.7)], [0.14 * k, 0], 4, C('#f6e6be')); Gl.tube([P(s * 0.55, 6.95, 1.3), P(s * 0.55, 6.95, 1.55), P(s * 0.55, 6.95, 1.6)], [0.24 * k, 0.2 * k, 0], 8, C(eye)); M.box(m, s * 0.3 * k, 5.72 * k, 1.95 * k, 0.16 * k, 0.36 * k, 0.12 * k, C(SNOW)); }
   if (hat) { M.tube([P(0, 7.75, 0.1), P(0, 7.9, 0.1)], [2.5 * k, 2.6 * k], 14, C(hat)); M.tube([P(0, 7.8, 0.1), P(0, 9.3, 0.05), P(0, 9.35, 0.05)], [1.35 * k, 1.05 * k, 0], 10, (i, q) => shade(C(hat), q % 2 ? 1 : 0.8)); M.tube([P(0, 7.9, 0.1), P(0, 8.3, 0.1)], [1.42 * k, 1.36 * k], 10, C('#f5b81c')); }

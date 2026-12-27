@@ -7,6 +7,7 @@ for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(global
 const realFetch = fetch; globalThis.fetch = (u, o) => realFetch(u.startsWith('/') ? `http://localhost:${PORT}${u}` : u, o);
 
 test('seven phones: join by code, race, drop out, come back, finish', { timeout: 150000 }, async (t) => {
+  await assert.rejects(realFetch(`http://localhost:${PORT}/api/info`), undefined, `something is already serving port ${PORT}: stop it, or this would test old code`);
   const srv = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT, TLS_PORT: 3978 }, stdio: 'ignore' }); t.after(() => srv.kill());
   for (let i = 0; i < 50; i++) { try { await fetch('/api/info'); break; } catch { await wait(100); } }
   const { Session } = await import('../public/js/host/session.js'), { Client } = await import('../public/js/play/client.js');

@@ -21,7 +21,7 @@ import { graffiti } from './env/tags.js';
 import { SPOTS } from './env/spots.js';
 import { airy, washAll, lensAir } from './env/air.js';
 import { giants } from './env/colossus.js';
-import { finery, chip } from './env/detail.js';
+import { finery } from './env/detail.js';
 import { buildMoons } from './env/moons.js';
 import * as neon from './env/neon.js';
 import * as bahia from './env/bahia.js';
@@ -39,8 +39,8 @@ export { THEMES };
 export function buildEnvironment(track, { quality = 'high' } = {}) {
   const th = airy(THEMES[track.def.theme] || THEMES.sunset, track.def.id), hi = quality !== 'low', group = new THREE.Group(), trash = [], keep = (o) => { trash.push(o); return o; }, r = rng(track.def.seed * 13 + 1); group.name = 'environment';
   const T = templates(track.def.seed), M = new Mesher(BIG[track.def.id]?.cell || 190), Far = new Mesher(700), Rk = new Mesher(BIG[track.def.id]?.cell || 230), ink = (m, k) => (hi ? inked(m, k, { inkA: new THREE.Color(th.paint), inkB: new THREE.Color(th.accent), wear: th.air?.wear, sun: new THREE.Vector3(...th.sunDir).normalize() }) : m), Sg = new Mesher(Infinity), Gl = new Mesher(Infinity), glow = [], lamps = [], people = [], blades = [], rails = track.hazards.filter((h) => h.type === 'train');
-  const big = BIG[track.def.id], live = [], drops = [], pools = [], land = buildLand(track, th, hi, big?.land?.(track)), fine = hi ? finery(track, land, T) : null, fr = rng(track.def.seed * 5 + 2);
-  if (fine) { M.fine = Rk.fine = fine; for (const t of [...T.rocks, ...T.big]) t.fine = chip(t, fr); }
+  const big = BIG[track.def.id], live = [], drops = [], pools = [], land = buildLand(track, th, hi, big?.land?.(track)), fine = hi ? finery(track, land, T) : null;
+  if (fine) { M.fine = Rk.fine = fine; Rk.kitT = T; }
 
   const river = track.def.id === 'river'; if (!big || big.mesas) nature.mesas(Rk, Far, track, th, land, hi, river ? (x, z, R) => land.bio(x, z).every((v) => v < 0.2) && land.stream(x, z) > R * 1.8 : null); if (river) wilds(M, Gl, Rk, Far, track, th, land, T, hi); if (big?.wild) wilds(M, Gl, Rk, Far, track, th, land, T, hi, big.wild); nature.canyons(Rk, track, th, land, hi); nature.tunnels(Rk, glow, track, th, land, hi, lamps);
   const wild = track.def.id === 'rodeo'; if (wild) rodeo(M, Gl, track, th, land, people, r);
