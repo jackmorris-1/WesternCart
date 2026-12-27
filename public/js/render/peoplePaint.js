@@ -11,13 +11,13 @@ const TAU = Math.PI * 2, V = (a, f) => a.map(([x, y]) => [f * x, y]);
 
 export function paintMan(look, F) {
   const k = small() ? 0.375 : 0.75, cv = canvas(SHEET * k, SHEET * k), g = cv.getContext('2d'), R = riderOf(look), K = castOf(look), q = palette(look), P = new Pen(g, baseOf(look) * 3 + 5), r = P.r; g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
-  const hx = new THREE.Color(K.fur), dark = hx.r * 0.3 + hx.g * 0.59 + hx.b * 0.11 < 0.035, pale = dark ? mixc(K.fur, '#f3dcc0', 0.5) : INK, shag = K.shag, short = K.cut === 'short', own = isCustom(look); // short = nothing printed on the trousers
+  const hx = new THREE.Color(K.fur), dark = hx.r * 0.3 + hx.g * 0.59 + hx.b * 0.11 < 0.035, pale = dark ? mixc(K.fur, '#f3dcc0', 0.5) : INK, shag = K.shag, poncho = K.cut === 'poncho', short = K.cut === 'short' || poncho, own = isCustom(look); // short = nothing printed on the trousers
   // ---- the coat ----
   const coat = (box, f, which) => view(g, box, k, () => {
     wash(g, f, null); const side = which === 'side';
-    if (which === 'back') { zone(P, [[-0.27, 2.12], [0, 2.2], [0.27, 2.12], [0.3, 1.86], [0.2, 1.68], [0, 1.6], [-0.2, 1.68], [-0.3, 1.86]], q.c, () => { P.dots(-0.4, 1.5, 0.4, 2.2, 0.03, q.d, (x, y) => sst(2.0, 1.6, y) * 0.9); P.at(0, 1.9, -0.235, 0, () => badge(P, q, look), 0.235); }, 0.02, { rag: 0.008 + shag * 0.016 }); }
-    if (which === 'front') for (const s of [1, -1]) { zone(P, V([[0.09, 2.2], [0.2, 2.12], [0.24, 1.9], [0.2, 1.62], [0.11, 1.62], [0.09, 1.9]], s), q.c, () => { P.at(0.165 * s, 1.98, 0.08, 0, () => badge(P, q, look), 0.08); P.at(0.165 * s, 1.75, 0.07, 0.4, () => badge(P, q, look)); }, 0.014, { rag: 0.006 + shag * 0.01 }); }
-    if (side) { // cuffs, elbow bands and a badge on the thigh
+    if (which === 'back' && !poncho) { zone(P, [[-0.27, 2.12], [0, 2.2], [0.27, 2.12], [0.3, 1.86], [0.2, 1.68], [0, 1.6], [-0.2, 1.68], [-0.3, 1.86]], q.c, () => { P.dots(-0.4, 1.5, 0.4, 2.2, 0.03, q.d, (x, y) => sst(2.0, 1.6, y) * 0.9); P.at(0, 1.9, -0.235, 0, () => badge(P, q, look), 0.235); }, 0.02, { rag: 0.008 + shag * 0.016 }); }
+    if (which === 'front' && !poncho) for (const s of [1, -1]) { zone(P, V([[0.09, 2.2], [0.2, 2.12], [0.24, 1.9], [0.2, 1.62], [0.11, 1.62], [0.09, 1.9]], s), q.c, () => { P.at(0.165 * s, 1.98, 0.08, 0, () => badge(P, q, look), 0.08); P.at(0.165 * s, 1.75, 0.07, 0.4, () => badge(P, q, look)); }, 0.014, { rag: 0.006 + shag * 0.01 }); }
+    if (side && !poncho) { // cuffs, elbow bands and a badge on the thigh
       for (const [z, w, c] of [[0.16, 0.045, q.c], [0.225, 0.03, q.p], [0.01, 0.05, q.c]]) zone(P, [[z - w, 2.12], [z + w, 2.12], [z + w + 0.01, 1.72], [z - w + 0.01, 1.72]], c, null, 0.012, { rag: 0.006 + shag * 0.008 });
       if (!short) zone(P, [[-0.2, 1.68], [0.12, 1.66], [0.3, 1.5], [0.26, 1.33], [-0.02, 1.3], [-0.2, 1.42]], q.c, () => { P.dots(-0.3, 1.2, 0.4, 1.7, 0.028, q.d, (x, y) => sst(1.55, 1.3, y)); P.at(0.05, 1.49, 0.13, 0.1, () => badge(P, q, look)); }, 0.016, { rag: 0.008 + shag * 0.012 });
     }
@@ -34,7 +34,7 @@ export function paintMan(look, F) {
     const fold = side ? [[[[0.02, 2.2], [-0.05, 2.05], [-0.04, 1.88], [-0.1, 1.72]], 0.02], [[[0.12, 2.08], [0.06, 1.98], [0.05, 1.86]], 0.015], [[[0.05, 1.98], [0.14, 1.99], [0.24, 1.95]], 0.013], [[[0.02, 1.83], [0.14, 1.8], [0.27, 1.81]], 0.015], [[[0.1, 1.9], [0.17, 1.87], [0.2, 1.8]], 0.01], [[[-0.02, 1.72], [0.1, 1.6], [0.16, 1.42], [0.12, 1.22]], 0.02], [[[0.2, 1.64], [0.27, 1.5], [0.24, 1.3]], 0.016], [[[-0.14, 1.7], [-0.2, 1.52], [-0.16, 1.32]], 0.018], [[[-0.3, 1.66], [-0.36, 1.5], [-0.48, 1.38]], 0.016], [[[0.0, 1.62], [0.04, 1.46], [0.0, 1.26]], 0.011]]
       : [1, -1].flatMap((s) => [[V([[0.2, 2.2], [0.25, 2.06], [0.24, 1.9], [0.29, 1.76]], s), 0.018], [V([[0.12, 1.76], [0.16, 1.6], [0.13, 1.42], [0.17, 1.24]], s), 0.019], [V([[0.05, 1.72], [0.06, 1.54], [0.04, 1.36]], s), 0.012], [V([[0.24, 1.7], [0.3, 1.52], [0.29, 1.32]], s), 0.016], [V([[0.3, 2.06], [0.36, 1.98], [0.42, 1.94]], s), 0.013], [V([[0.12, 1.88], [0.17, 1.82], [0.24, 1.8]], s), 0.011]]);
     P.many(fold.map(([p, w]) => [p.map(([a, b]) => [a + 0.012, b - 0.01]), w * 0.9]), { ink: mixc(q.c, '#ff2a4a', 0.2) }); P.many(fold, { ink: dark ? pale : INK, dry: 1 });
-    if (which === 'front') { // the opening: a shirt, a row of buttons, drawn lapels
+    if (which === 'front' && !poncho) { // the opening: a shirt, a row of buttons, drawn lapels
       zone(P, [[-0.07, 2.32], [0.07, 2.32], [0.09, 2.05], [0.075, 1.6], [-0.075, 1.6], [-0.09, 2.05]], K.sharp ? '#1c1218' : q.d, () => { P.many([-0.04, -0.013, 0.015, 0.042].map((x) => [[[x, 2.3], [x + 0.006, 1.95], [x - 0.004, 1.6]], 0.006]), { ink: mixc(q.d, '#fff0d0', 0.35) }); for (let i = 0; i < 6; i++) P.disc(0, 2.2 - i * 0.095, 0.017, q.p, 0.007); }, 0.012, { rag: 0.003 });
       for (const s of [1, -1]) P.many([[V([[0.075, 2.34], [0.12, 2.1], [0.085, 1.86], [0.08, 1.6]], s), 0.022], [V([[0.17, 2.2], [0.19, 2.08], [0.12, 1.96]], s), 0.014]], { ink: dark ? pale : INK });
     }
