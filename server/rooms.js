@@ -1,4 +1,4 @@
-import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
+import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto'; import { Online } from './online.js';
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ', MAX_PLAYERS = 8, PLAYER_GRACE = 10 * 60e3, MAX_ROOMS = 200, MAX_SIDS = 400, MAX_JSON = 32e3;
 const id = (n = 12) => randomBytes(n).toString('hex');
 const cleanIP = (a = '') => a.replace(/^::ffff:/, '');
@@ -24,19 +24,20 @@ class Conn {
   }
   allow() { const n = Date.now(); this.budget = Math.min(300, this.budget + (n - this.budgetAt) * 0.4); this.budgetAt = n; return this.budget >= 1 && (this.budget--, true); } // 400 messages a second, sustained
   send(o) { if (this.closed) return; let s; try { s = JSON.stringify(o); } catch { return; } if (!s) return; if (this.ws) { if (this.ws.readyState === 1) this.ws.send(s); } else this.push(s); }
-  sendBin(buf) { // realtime data: drop it rather than queue it when the link is behind
-    if (this.closed) return; if (this.ws) { if (this.ws.readyState === 1 && this.ws.bufferedAmount < 48e3) this.ws.send(buf, { binary: true }); } else if (this.res ? this.res.writableLength < 48e3 : false) this.push(JSON.stringify({ b: buf.toString('base64') }));
+  sendBin(buf, room = 48e3) { // realtime data: drop it rather than queue it when the link is behind
+    if (this.closed) return; if (this.ws) { if (this.ws.readyState === 1 && this.ws.bufferedAmount < room) this.ws.send(buf, { binary: true }); } else if (this.res ? this.res.writableLength < room : false) this.push(JSON.stringify({ b: buf.toString('base64') }));
   }
   push(s) { if (this.res) this.res.write(`data: ${s}\n\n`); else if ((this.q ||= []).length < 200) this.q.push(s); }
   close() { if (this.closed) return; this.closed = true; this.ws?.close(); this.res?.end(); this.q = null; this.onclose?.(); }
 }
 
 export class Rooms {
-  constructor({ lanIP, hostGrace = 60e3 }) { this.rooms = new Map(); this.sids = new Map(); this.lanIP = lanIP; this.hostGrace = hostGrace; this.misses = new Map(); setInterval(() => this.sweep(), 5000).unref(); }
+  constructor({ lanIP, hostGrace = 60e3 }) { this.rooms = new Map(); this.sids = new Map(); this.lanIP = lanIP; this.hostGrace = hostGrace; this.misses = new Map(); this.online = new Online({ code: () => this.code(), taken: (c) => this.rooms.has(c) }); setInterval(() => this.sweep(), 5000).unref(); }
 
   sweep() {
     const now = Date.now(); this.misses.clear();
     for (const [sid, c] of this.sids) if (c.closed || now - c.alive > 12e3) { c.close(); this.sids.delete(sid); }
+    this.online.sweep(now); for (const c of this.online.conns()) if (c.ws) { if (now - c.alive > 12e3) { c.ws.terminate(); c.close(); } else c.ws.ping(); }
     for (const r of [...this.rooms.values()]) {
       for (const c of [r.host, ...[...r.players.values()].map((p) => p.conn)]) if (c?.ws) { if (now - c.alive > 12e3) { c.ws.terminate(); c.close(); } else c.ws.ping(); }
       for (const [pid, p] of r.players) if (!p.conn && now - p.left > PLAYER_GRACE) r.players.delete(pid);
@@ -70,11 +71,12 @@ export class Rooms {
     done({}, 404);
   }
 
-  code() { for (;;) { let s = ''; for (const b of randomBytes(4)) s += LETTERS[b % LETTERS.length]; if (!this.rooms.has(s)) return s; } }
+  code() { for (;;) { let s = ''; for (const b of randomBytes(4)) s += LETTERS[b % LETTERS.length]; if (!this.rooms.has(s) && !this.online.has(s)) return s; } }
 
   message(c, m) {
     if (!m || typeof m !== 'object' || Array.isArray(m)) return; c.heard = Date.now();
     if (m.t === 'ping') return c.send({ t: 'pong', at: typeof m.at === 'number' ? m.at : 0 });
+    if (c.far) return c.far.message(c, m); if (m.t === 'ride' && !c.room) return this.ride(c, m);
     if (!c.room) { if (m.t === 'host') return this.host(c, m); if (m.t === 'join') return this.join(c, m); return; }
     const r = c.room;
     if (c === r.host) {
@@ -98,6 +100,7 @@ export class Rooms {
   }
 
   binary(c, buf) {
+    if (c.far) { if (!c.closed && buf.length < 80) c.far.binary(c, buf); return; }
     const r = c.room; if (!r || c.closed || !buf.length) return;
     if (c === r.host) r.players.get(buf[0])?.conn?.sendBin(buf.subarray(1));
     else if (c.pid && r.host && buf.length < 64 && r.players.get(c.pid)?.conn === c) r.host.sendBin(Buffer.concat([Buffer.from([c.pid]), buf]));
@@ -112,7 +115,7 @@ export class Rooms {
     } else if (r?.host) { const old = r.host; old.onclose = null; old.send({ t: 'replaced' }); old.close(); }
     if (!r) {
       if (this.rooms.size >= MAX_ROOMS) return c.send({ t: 'error', why: 'busy' });
-      const reuse = known && !this.rooms.has(m.code); // server restarted: rebuild the same room, seats and all
+      const reuse = known && !this.rooms.has(m.code) && !this.online.has(m.code); // server restarted: rebuild the same room, seats and all
       r = { code: reuse ? m.code : this.code(), key: reuse ? m.key : id(), players: new Map() }; this.rooms.set(r.code, r);
       if (reuse && Array.isArray(m.seats)) for (const s of m.seats.slice(0, MAX_PLAYERS)) if (s && Number.isInteger(s.pid) && s.pid >= 1 && s.pid <= MAX_PLAYERS && /^[0-9a-f]{12}$/.test(s.seat)) r.players.set(s.pid, { nonce: s.seat, conn: null, left: Date.now() });
     }
@@ -121,10 +124,14 @@ export class Rooms {
     for (const [pid, p] of r.players) if (p.conn) { c.send({ t: 'join', pid, seat: p.nonce, hello: { ...p.hello, keep: false } }); p.conn.send({ t: 'host-back' }); }
   }
 
+  ride(c, m) {
+    const n = this.misses.get(c.who) || 0; if (n > 40) return c.send({ t: 'error', why: 'slow' }); if (this.online.ride(c, m)) return;
+    if (c.far || c.closed) return; this.misses.set(c.who, n + 1); c.send({ t: 'error', why: this.rooms.has(String(m.code).toUpperCase()) ? 'phones' : 'nocode' });
+  }
   join(c, m) {
     const code = typeof m.code === 'string' ? m.code.toUpperCase() : '', r = isRoom(code) ? this.rooms.get(code) : null, n = this.misses.get(c.who) || 0;
     if (n > 40) return c.send({ t: 'error', why: 'slow' });
-    if (!r) { this.misses.set(c.who, n + 1); return c.send({ t: 'error', why: 'nocode' }); }
+    if (!r) { this.misses.set(c.who, n + 1); return c.send({ t: 'error', why: this.online.has(code) ? 'screens' : 'nocode' }); }
     const tok = readToken(r.key, m.token); let pid = null, p = null;
     if (tok) {
       const q = r.players.get(tok.pid), busy = q?.conn && Date.now() - q.conn.heard < 5000; // a frozen or lost tab stops talking

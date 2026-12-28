@@ -17,3 +17,16 @@ export function decodeSnap(u) {
   for (let i = 0; i < n; i++) if (u[8 + (i >> 3)] & (1 << (i & 7))) { data[i] = v.getFloat32(o); o += 4; }
   return { race: u[1], ack: v.getUint32(4), data };
 }
+
+// Online, one screen sends the hands of everyone riding on it in a single packet: a shared count, then seven bytes each. n = which of this screen's riders.
+export const P_CREW = 4;
+export function encodeCrew(seq, list) {
+  const b = new Uint8Array(6 + list.length * 7), v = new DataView(b.buffer); b[0] = P_CREW; v.setUint32(1, seq); b[5] = list.length; let o = 6;
+  for (const { n, i, away } of list) { b[o] = n; b[o + 1] = (i.drift ? 1 : 0) | (i.brake ? 2 : 0) | (i.assist ? 4 : 0) | (i.held ? 8 : 0) | (i.go ? 16 : 0) | (i.back ? 32 : 0) | (away ? 64 : 0); v.setInt16(o + 2, Math.round(Math.max(-1, Math.min(1, i.steer || 0)) * 32767)); b[o + 4] = i.use & 255; b[o + 5] = (i.jab || 0) & 255; o += 7; }
+  return b;
+}
+export function decodeCrew(u) {
+  if (u.length < 6 || u.length < 6 + u[5] * 7) return null; const v = new DataView(u.buffer, u.byteOffset, u.byteLength), seq = v.getUint32(1), list = [];
+  for (let k = 0, o = 6; k < u[5]; k++, o += 7) { const f = u[o + 1]; list.push({ n: u[o], away: !!(f & 64), i: { seq, drift: !!(f & 1), brake: !!(f & 2), assist: !!(f & 4), held: !!(f & 8), go: !!(f & 16), back: !!(f & 32), steer: v.getInt16(o + 2) / 32767, use: u[o + 4], jab: u[o + 5], rtt: 0 } }); }
+  return { seq, list };
+}

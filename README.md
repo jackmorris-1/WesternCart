@@ -29,6 +29,8 @@ Browsers only share tilt data with secure pages, so the phone page switches to a
 
 Then tap Allow when it asks about motion. 
 
+To play with friends in other homes, press **Play online**, start a room and send the link. Everyone opens it on their own laptop and rides with their own phone. The server has to be reachable from the internet for this.
+
 To avoid the warning, or to play with people on other networks, install `cloudflared` and run `npm run online`. This gives the game a temporary public web address while it runs, and anyone with that link and the room code can join.
 
 ## How to ride

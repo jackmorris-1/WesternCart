@@ -4,7 +4,7 @@ const PING = 2000, DEAD = 5000;
 const now = () => performance.now();
 export class Link {
   constructor({ onOpen, onMsg, onBin, onDown }) {
-    Object.assign(this, { onOpen, onMsg, onBin, onDown }); this.up = false; this.tries = 0; this.wsFails = 0; this.wsWorks = false; this.dead = false; this.gen = 0; this.heard = 0;
+    Object.assign(this, { onOpen, onMsg, onBin, onDown }); this.host = location.host; this.up = false; this.tries = 0; this.wsFails = 0; this.wsWorks = false; this.dead = false; this.gen = 0; this.heard = 0;
     this.wake = () => this.check(true); this.wakeOn = [['online', globalThis], ['pageshow', globalThis], ['focus', globalThis], ['visibilitychange', globalThis.document]];
     for (const [t, o] of this.wakeOn) o?.addEventListener?.(t, this.wake);
     this.lastBeat = now(); this.beater = setInterval(() => this.check(), 1000); this.connect();
@@ -22,7 +22,7 @@ export class Link {
   connect() {
     if (this.dead) return; this.timer = null; const gen = ++this.gen; this.asked = 0;
     if (!this.wsWorks && this.wsFails >= 2 && this.wsFails % 4 !== 0) return this.connectHTTP(gen);
-    let ws; try { ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`); } catch { this.wsFails++; return this.retry(gen); }
+    let ws; try { ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${this.host}/ws`); } catch { this.wsFails++; return this.retry(gen); }
     ws.binaryType = 'arraybuffer'; this.ws = ws; this.es = null; const slow = setTimeout(() => { if (ws.readyState === 0) { ws.onclose = null; try { ws.close(); } catch {} this.wsFails++; this.retry(gen); } }, 3500);
     ws.onopen = () => { clearTimeout(slow); if (gen !== this.gen) return ws.close(); this.wsFails = 0; this.wsWorks = true; this.mode = 'ws'; this.opened(); };
     ws.onmessage = (e) => { if (gen === this.gen) { this.got(); if (typeof e.data === 'string') this.text(e.data); else this.onBin(new Uint8Array(e.data)); } };

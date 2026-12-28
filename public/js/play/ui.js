@@ -157,8 +157,8 @@ function status(s) {
   if (maker && ['error', 'closed', 'kicked', 'replaced'].includes(s.state)) { ended = s; return client.close?.(); }
   if (['error', 'closed', 'kicked', 'replaced'].includes(s.state)) {
     try { sessionStorage.removeItem(`${KEY}.live`); } catch {} client.close?.();
-    const why = s.state === 'closed' ? 'That room has closed.' : s.state === 'kicked' ? (s.why === 'full' ? 'Every horse is taken right now.' : 'You were taken off the trail by the big screen.') : s.state === 'replaced' ? 'You’re riding from another tab now.' : { nocode: `There’s no room called ${me.code}. Check the big screen.`, full: 'Every horse is taken. Ask someone to hop off.', slow: 'Too many tries. Wait a few seconds and go again.' }[s.why] || 'Couldn’t join. Try again.';
-    if (s.why === 'nocode' || s.state === 'closed') me.code = ''; return codeScreen(why);
+    const why = s.state === 'closed' ? 'That room has closed.' : s.state === 'kicked' ? (s.why === 'full' ? 'Every horse is taken right now.' : 'You were taken off the trail by the big screen.') : s.state === 'replaced' ? 'You’re riding from another tab now.' : { nocode: `There’s no room called ${me.code}. Check the big screen.`, full: 'Every horse is taken. Ask someone to hop off.', screens: 'That code is for laptops. Scan the code on your own big screen.', slow: 'Too many tries. Wait a few seconds and go again.' }[s.why] || 'Couldn’t join. Try again.';
+    if (s.why === 'nocode' || s.why === 'screens' || s.state === 'closed') me.code = ''; return codeScreen(why);
   }
   if (busy() || (s.state === 'connecting' && !lobby)) return;
   releaseAll(); const away = s.state === 'host-away';
@@ -202,7 +202,7 @@ function lobbyScreen() {
       h('div', { class: 'opts', style: 'width:auto' }, h('button', { class: 'alt', onclick: riderScreen }, 'Change rider'), h('button', { class: 'alt', onclick: () => controls(app) }, 'Controls'))),
       h('div', { class: 'col fill' }, squarePicker(), posse(lobby.players, (p) => (p.ready ? 'Ready' : 'Not ready')), h('div', { class: 'grow' }),
         you.boss ? h('button', { class: 'go', onclick: () => { buzz(20); client.send({ k: 'start' }); } }, waitingOn ? 'Start anyway' : lobby.mode === 'cup' ? 'Start the Grand Prix' : 'Start the race')
-          : h('button', { class: `go${you.ready ? ' on' : ''}`, onclick: () => { buzz(12); client.send({ k: 'ready', v: !you.ready }); } }, you.ready ? 'Ready. Waiting for the start' : 'I’m ready')));
+          : h('button', { class: `go${you.ready ? ' on' : ''}`, onclick: () => { buzz(12); client.send({ k: 'ready', v: !you.ready }); } }, you.ready ? (lobby.led ? `Ready. Waiting for ${lobby.led}` : 'Ready. Waiting for the start') : 'I’m ready')));
   const top = document.getElementById('sheet')?.scrollTop, panel = app.querySelector(':scope > .panel'); sheet('lobby', page); if (top) document.getElementById('sheet').scrollTop = top; if (panel) app.append(panel);
 }
 
@@ -297,7 +297,7 @@ function remode() { if (deck && race && screen_ === 'race') openDeck(); else if 
 
 function shout(text, sub, dur = 0.9) { const s = deck?.el.querySelector('.shout'); if (!s) return; s.replaceChildren(text, ...(sub ? [h('small', {}, sub)] : [])); s.style.setProperty('--dur', `${dur}s`); s.classList.remove('show'); void s.offsetWidth; s.classList.add('show'); }
 
-function onRace(m) { maker?.close(); maker = null; race = m; hud = {}; paint(m.riders?.[m.you]?.look ?? me.look); wake(); openDeck(); if (m.square && m.square.n > 1 && !me.view) { const { k, n, wide, name } = m.square; deck.el.append(h('div', { class: 'where' }, h('div', { class: 'bigscreen', style: `aspect-ratio:${wide ? '16/9' : '9/12'}` }, screenCells(n, wide).cells.map(([x, y, w, hh], i) => h('i', { class: i === k ? 'you' : null, style: `left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${hh * 100}%` }))), h('p', {}, 'You’re ', h('b', {}, name.toLowerCase())))); } }
+function onRace(m) { if (noView) { noView = false; me.view = true; client.setView(true); } maker?.close(); maker = null; race = m; hud = {}; paint(m.riders?.[m.you]?.look ?? me.look); wake(); openDeck(); if (m.square && m.square.n > 1 && !me.view) { const { k, n, wide, name } = m.square; deck.el.append(h('div', { class: 'where' }, h('div', { class: 'bigscreen', style: `aspect-ratio:${wide ? '16/9' : '9/12'}` }, screenCells(n, wide).cells.map(([x, y, w, hh], i) => h('i', { class: i === k ? 'you' : null, style: `left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${hh * 100}%` }))), h('p', {}, 'You’re ', h('b', {}, name.toLowerCase())))); } }
 function onHud(m) { const was = hud; hud = m; if (!deck || deck.finish) return;
   if (m.phase === 'count') { const n = Math.ceil(m.count); if (n !== deck.n && n <= 3 && n > 0) { deck.n = n; shout(String(n), `Hold ${me.mode === 'keys' ? 'Space' : 'right thumb'} ${n > 1 ? 'on 1' : 'now!'}`, 1); buzz(20); } } else if (was.phase === 'count' && m.phase === 'race') { shout('Ride!', null, 0.8); buzz(60); }
   if (m.fin && !was.fin) { releaseAll(); shout(`${m.place}${suffix(m.place)}`, 'Across the line. Waiting for the rest', 60); }
@@ -366,10 +366,13 @@ function onFx(e) {
 // ---------- The race drawn on this device ----------
 let snd = null, StageClass = null;
 async function startSound() { if (!me.sound || snd) return; try { const { Sound } = await import('../audio/sound.js'); snd = new Sound(); snd.unlock?.(); snd.muted = false; if (deck?.stage) { snd.trail = race.track; snd.music('race'); } } catch (e) { console.warn('No sound', e.message); } }
+// A dropped download is tried again a few times before giving up on drawing the race here, and once more at the next race.
+let noView = false;
+async function fetchStage() { for (let n = 0; ; n++) try { return (await import(`../render/stage.js${n ? `?again=${n}` : ''}`)).Stage; } catch (e) { if (n >= 3) throw e; await new Promise((r) => setTimeout(r, 500 * 2 ** n)); } }
 async function openView() {
   const mine = deck; startSound();
-  try { StageClass ||= (await import('../render/stage.js')).Stage; if (mine !== deck) return; const st = new StageClass(mine.el.querySelector('canvas.world'), { quality: handheld ? 'low' : 'high' }); await st.load(trackName(race.track), race.riders); if (mine !== deck) return st.dispose?.(); st.setViews([{ racer: race.you, x: 0, y: 0, w: 1, h: 1 }]); st.resize(); mine.stage = st; mine.sound = true; snd && (snd.trail = race.track); if (snd) snd.trail = race.track; snd?.music?.('race'); drawMapBase(mine); }
-  catch (e) { console.error(e); if (mine !== deck) return; me.view = false; client.setView(false); openDeck(); shout('3D won’t run here', 'Watch the big screen', 2); }
+  try { StageClass ||= await fetchStage(); if (mine !== deck) return; const st = new StageClass(mine.el.querySelector('canvas.world'), { quality: handheld ? 'low' : 'high' }); await st.load(trackName(race.track), race.riders); if (mine !== deck) return st.dispose?.(); st.setViews([{ racer: race.you, x: 0, y: 0, w: 1, h: 1 }]); st.resize(); mine.stage = st; mine.sound = true; snd && (snd.trail = race.track); if (snd) snd.trail = race.track; snd?.music?.('race'); drawMapBase(mine); }
+  catch (e) { console.error(e); if (mine !== deck) return; me.view = false; noView = true; client.setView(false); openDeck(); shout('3D won’t run here', 'Watch the big screen', 2); }
 }
 function drawMapBase(d) {
   const T = client.world?.track; if (!T) return; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < T.N; i++) { x0 = Math.min(x0, -T.x[i]); x1 = Math.max(x1, -T.x[i]); z0 = Math.min(z0, -T.z[i]); z1 = Math.max(z1, -T.z[i]); }

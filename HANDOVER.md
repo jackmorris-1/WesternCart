@@ -4,7 +4,16 @@
 
 Work on branch `handling` only (the inked, grungy version). `main` is the older realistic one: leave it alone. Half-finished work from several helpers is on branch `handling-wip`, which is `handling` plus one commit. Look through that commit and bring over what is good, piece by piece.
 
-**Newest: rider maker and two dream trails (Dec 27)**
+**Newest: online play (Dec 27)**
+- Several laptops share one race, each with its own phones. Phones still pair with their own laptop; nothing about them changed.
+- The race runs on the server (`server/online.js`, which reuses `host/session.js` without a screen). Each laptop mirrors it and runs a moment ahead for its own riders (`host/online.js`), so lag doesn't show in the steering. Everything the room decides goes through `session.far`.
+- Two kinds of four-letter code: one pairs phones with a laptop, one brings laptops into a room (`/?room=CODE`). Typing the wrong kind says so.
+- The first laptop chooses trails; if it leaves, the next one does. A refresh, a dropped connection or a restarted server all get people back in.
+- Tests: `test/online.test.js` (real server, 100 ms of delay, a 3 second outage) and `test/online-cup.test.js` (a Grand Prix, junk messages, full rooms). `test/lag.js` delays any port.
+- **Next: put it on a real host.** The owner has to make the account. One small always-on Node server with WebSockets is enough: `node server/index.js` with `PORT` set, HTTPS in front. One race takes 1 to 4% of a core and about 25 KB a second to each laptop. Keep it to one server: rooms live in its memory.
+- Not done: strangers' quick match, highlight reel after an online Grand Prix, a real test between two homes.
+
+**Rider maker and two dream trails (Dec 27)**
 - Make your own rider: 100 things to change (outfit, cloaks, bags, auras, animal, weapon), Edit and Create on phone and laptop, up to 24 saved riders with names (kept in that browser). A made-up rider is a short code (`shared/builds.js`); never index a table by `look`, use `baseOf`, `riderOf`, `armOf` and so on.
 - Lists are in `shared/parts/`. **Only add options at the end of a list**, or saved riders change. After adding or changing a piece run `node tools/parts.js <port> <part>` to redraw its tile. See pieces at `/dev/parts.html?parts=hat` and `/dev/builds.html`.
 - Phones never load three.js: they ask the laptop for a picture of the rider.

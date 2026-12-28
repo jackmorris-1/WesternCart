@@ -5,7 +5,7 @@ import { Studio } from './studio.js';
 import { Preview } from '../render/preview.js';
 import { CARD_SECS, quickCard } from './card.js';
 import { layout, squareName } from '../shared/squares.js';
-import { Session } from './session.js';
+import { Session } from './session.js'; import { Online } from './online.js';
 import { Stage } from '../render/stage.js';
 import { forgeRiders, gather, forge } from '../render/riderForge.js';
 import { Sound } from '../audio/sound.js'; import { ground, inCave } from '../audio/hooves.js';
@@ -63,8 +63,8 @@ function loop(now) {
   requestAnimationFrame(loop); const dt = Math.min(0.1, (now - last) / 1000); last = now; if (busy || screen === 'creator') return; if (tape) return tape(dt);
   if (racing) {
     drive(dt);
-    const { poses, events } = hold || paused ? { poses: lastPoses, events: [] } : session.frame(dt); if (!poses || !session.world) return; lastPoses = poses;
-    stage.update(session.world, poses, paused ? 0 : dt, events); stage.render(); hud.update(poses, dt, events); hear(session.world, poses, events);
+    const still = hold || (paused && !session.far), { poses, events } = still ? { poses: lastPoses, events: [] } : session.frame(dt); if (!poses || !session.world) return; lastPoses = poses;
+    stage.update(session.world, poses, paused && !session.far ? 0 : dt, events); stage.render(); hud.update(poses, dt, events); hear(session.world, poses, events);
   } else if (attract?.world) {
     const a = attract; a.acc = Math.min(a.acc + dt, 0.1); const ev = [];
     while (a.acc >= DT) { a.world.step([]); a.poses.capture(a.world); ev.push(...a.world.events); a.world.events.length = 0; a.acc -= DT; }
@@ -103,7 +103,7 @@ addEventListener('keydown', (e) => {
     if (/^(Arrow|Space|Slash|Period|Enter|Comma|Key[ADSEQWRMFL]|Shift)/.test(e.code)) e.preventDefault();
     if (!e.repeat) { down.add(e.code); locals().forEach((p, n) => { const aft = !!keysFor()[n]?.back.includes(e.code); if (aft || keysFor()[n]?.item.includes(e.code)) { session.keys[p.slot].use++; session.keys[p.slot].back = aft; session.keys[p.slot].held = !aft; } const j = keysFor()[n]?.jab.indexOf(e.code) ?? -1; if (j >= 0) session.keys[p.slot].jab = (((session.keys[p.slot].jab >> 1) + 1) << 1) | j; }); } return;
   }
-  if (e.target.matches?.('input')) { if (e.code === 'Enter') { e.preventDefault(); $('[data-main]:not(:disabled)', ui)?.focus(); } return; }
+  if (e.target.matches?.('input')) { if (e.target.id === 'roomcode') { if (e.code === 'Escape') title(); return; } if (e.code === 'Enter') { e.preventDefault(); $('[data-main]:not(:disabled)', ui)?.focus(); } return; }
   if (recap && ['Escape', 'Enter', 'Space'].includes(e.code) && recap.part !== 'table') { e.preventDefault(); if (!e.repeat) recap.skip(); return; }
   if (e.code === 'Escape') { const b = $('[data-back]', ui); if (b) { e.preventDefault(); b.click(); } return; }
   if (e.code === 'KeyM') return toggleMute();
@@ -146,7 +146,7 @@ function show(name, html, focus = '[data-main]') { maker = null; screen = name; 
 function title() {
   party = false; racing = false; hold = paused = false; hud.clear(); views = []; play('menu'); if (session.phase !== 'title') session.quit(); if (attract) attract.stale = attract.stale || !attract.world; showAttract(pick.track);
   setTimeout(warmTrails, 150); show('title', `<div class="title"><h1 data-in="left"><img src="/assets/ui/logo.webp" width="1200" height="885" alt="Dust Devil Derby"></h1><nav data-in>
-<button class="btn red big" data-main data-go="solo">Ride solo</button><button class="btn gold big" data-go="party">Host a party</button><a class="btn line" href="/join">Join on this device</a></nav></div>`);
+<button class="btn red big" data-main data-go="solo">Ride solo</button><button class="btn gold big" data-go="party">Host a party</button><button class="btn gold big" data-go="online">Play online</button><a class="btn line" href="/join">Join on this device</a></nav></div>`);
 }
 function solo() {
   party = false; who = null; setTimeout(() => warmRiders(baseOf(pick.look)), 300); shelf = me().id ? 'mine' : 'stock'; show('solo', `<div class="solo">${hero('Back')}
@@ -186,13 +186,13 @@ function create(fresh) {
 function more() { const m = me(), p = presets.list().find((q) => q.id === m.id); if (p) openSaved(ui, { rider: p, onDone: (id) => { const q = presets.list().find((x) => x.id === id); if (q) choose(q.look, q.id); else choose(baseOf(p.look)); undress(); } }); }
 function lobby() {
   party = true; who = null; screen = 'lobby'; show('lobby', `<div class="lobby"><section class="join" data-in="left"><button class="back" data-back>${icon('back')} Leave</button>
-<h2>Scan to ride</h2><div class="qr" role="img" aria-label="QR code to join"></div><p class="or">or open <b class="url"></b><br>and type</p><div class="code"></div><p class="wifi">${icon('wifi')}<span></span></p></section>
+<h2>Scan to ride</h2><div class="qr" role="img" aria-label="QR code to join"></div><p class="or">or open <b class="url"></b><br><span>and type</span></p><div class="invite"><h3>Friends join with</h3><div class="code"></div><button class="btn gold" data-go="copy">Copy invite link</button></div><p class="wifi">${icon('wifi')}<span></span></p><button class="btn line ask" data-go="invite">Invite friends online</button></section>
 <section class="crew" data-in><div class="riders"></div><div class="opts"><div>${raceHead()}${trackCards()}</div>
 <div class="row"><div><h3>Rivals</h3>${levelPick()}</div><div><h3>Horses in the race</h3><div class="step"><button data-step="-1" aria-label="Fewer horses">−</button><b></b><button data-step="1" aria-label="More horses">+</button></div></div>
 <button class="btn red big start" data-main data-go="start"><span>Start race</span><small></small></button></div></div></section></div>`); drawCode();
 }
 let qrFor = ''; function drawCode() {
-  const box = $('.qr', ui); if (!box) return; const j = session.join || {}, code = session.code || '';
+  const box = $('.qr', ui); if (!box) return; const far = session.far, j = session.join || {}, code = (far ? far.code : session.code) || ''; $('.lobby', ui).classList.toggle('far', !!far); $('.or span', ui).textContent = far ? `code ${session.code || '····'}` : 'and type'; $('[data-go=copy]', ui).disabled = !far?.code;
   const c = $('.code', ui); if (c.dataset.v !== code) { c.dataset.v = code; c.innerHTML = [...(code || '····')].map((l) => `<b>${esc(l)}</b>`).join(''); }
   if (j.url && (box.dataset.v !== j.url)) { box.dataset.v = j.url; const q = qrcode(0, 'M'); q.addData(j.url); q.make(); const n = q.getModuleCount(); let d = ''; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`; box.innerHTML = `<svg viewBox="-2 -2 ${n + 4} ${n + 4}" shape-rendering="crispEdges"><path d="${d}" fill="#120d0a"/></svg>`; }
   const text = (j.text || j.url || '').replace(/^https?:\/\//, ''); $('.url', ui).textContent = text; $('.wifi span', ui).textContent = /^(\d+\.){3}\d+/.test(text) ? 'Phones need to be on the same Wi-Fi as this screen' : 'Works from any network';
@@ -207,29 +207,32 @@ function putFace(box, look) {
 }
 function drawRiders() {
   const box = $('.riders', ui); if (!box) return; if (!box.childElementCount) cards.clear();
-  const ps = session.players.filter((p) => p.kind !== 'bot').sort((a, b) => (a.square ?? 99) - (b.square ?? 99)), onScreen = ps.filter((p) => p.square != null).length, spot = (p) => (onScreen < 2 || p.square == null ? '' : `<div class="spot">${miniScreen(p.square, onScreen)}${onScreen > 4 ? '' : squareName(p.square, onScreen, innerWidth >= innerHeight)}</div>`), total = Math.max(session.settings.riders || 8, ps.length), keysN = ps.filter((p) => p.kind === 'keys').length;
+  const ps = [...session.players.filter((p) => p.kind !== 'bot').sort((a, b) => (a.square ?? 99) - (b.square ?? 99)), ...(session.far?.others || []).map((p) => ({ ...p, kind: 'far', connected: p.on }))], onScreen = ps.filter((p) => p.square != null).length, spot = (p) => (onScreen < 2 || p.square == null ? '' : `<div class="spot">${miniScreen(p.square, onScreen)}${onScreen > 4 ? '' : squareName(p.square, onScreen, innerWidth >= innerHeight)}</div>`), total = Math.max(session.settings.riders || 8, ps.length), keysN = ps.filter((p) => p.kind === 'keys').length;
   const want = ps.map((p) => ({ key: 'p' + p.id, p })); for (let i = ps.length; i < 8; i++) want.push({ key: 'e' + i, add: i === ps.length && keysN < 2, bot: i < total });
   const seen = new Set();
   want.forEach((w, n) => {
     seen.add(w.key); let c = cards.get(w.key); if (!c) { c = document.createElement('div'); cards.set(w.key, c); if (w.p) { c.dataset.fresh = 1; } }
     let html, cls, face = null;
     if (w.p) { const p = w.p, trying = p.trying ?? null; face = trying ?? p.look; const r = riderOf(face) || riderOf(0); cls = `rider${p.connected === false ? ' away' : ''}${p.ready ? ' ready' : ''}`; c.style.setProperty('--c', r.color);
-      const sub = p.kind === 'keys' ? `${icon('keyboard')}${keysN > 1 && p === locals()[1] ? 'Arrow keys' : keysN > 1 ? 'WASD keys' : 'Keyboard'}` : p.connected === false ? 'Phone dropped, hang on' : trying !== null ? 'Changing clothes' : `${bars(p)}${!p.rtt ? 'Connecting' : p.ready ? 'Ready' : 'Not ready'}`;
-      html = `${spot(p)}<div class="who"><b>${esc(p.name)}</b><span>${sub}</span></div>${p.kind === 'keys' ? `<div class="acts"><button data-next="${esc(p.id)}">Change rider</button>${onScreen > 1 ? `<button data-swap="${esc(p.id)}">Move square</button>` : ''}<button data-drop="${n}" data-id="${esc(p.id)}">Remove</button></div>` : `<div class="acts"><button data-kick="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">Remove</button></div>`}`; }
+      const sub = p.kind === 'far' ? (p.on ? `${icon('wifi')}${p.ready ? 'Ready' : 'Not ready'}` : 'Lost connection') : p.kind === 'keys' ? `${icon('keyboard')}${keysN > 1 && p === locals()[1] ? 'Arrow keys' : keysN > 1 ? 'WASD keys' : 'Keyboard'}` : p.connected === false ? 'Phone dropped, hang on' : trying !== null ? 'Changing clothes' : `${bars(p)}${!p.rtt ? 'Connecting' : p.ready ? 'Ready' : 'Not ready'}`;
+      html = `${spot(p)}<div class="who"><b>${esc(p.name)}</b><span>${sub}</span></div>${p.kind === 'far' ? '' : p.kind === 'keys' ? `<div class="acts"><button data-next="${esc(p.id)}">Change rider</button>${onScreen > 1 ? `<button data-swap="${esc(p.id)}">Move square</button>` : ''}<button data-drop="${n}" data-id="${esc(p.id)}">Remove</button></div>` : `<div class="acts"><button data-kick="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">Remove</button></div>`}`; }
     else if (w.add) { cls = 'rider add'; html = `<button data-add>${icon('keyboard')}<b>Ride on this keyboard</b></button>`; }
     else { cls = `rider empty${w.bot ? '' : ' off'}`; html = `<span>${w.bot ? 'Bot' : 'Empty'}</span>`; }
     if (c.className !== cls) c.className = cls; if (c._h !== html) { c._h = html; const f = c.contains(document.activeElement); c.innerHTML = html; if (face !== null) c.prepend(c._f ||= Object.assign(document.createElement('div'), { className: 'face' })); if (f) $('button', c)?.focus(); } if (face !== null) putFace(c._f, face); if (box.children[n] !== c) box.insertBefore(c, box.children[n] || null);
     if (c.dataset.fresh) { delete c.dataset.fresh; if (screen === 'lobby') { if (!calm.matches) c.animate([{ transform: 'scale(.7) rotate(-5deg)', opacity: 0 }, { transform: 'scale(1.05) rotate(1deg)', opacity: 1, offset: 0.55 }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.16,1,.3,1)' }); } }
   });
   for (const [k, c] of cards) if (!seen.has(k)) { c.remove(); cards.delete(k); }
-  const phones = ps.filter((p) => p.kind === 'phone' && p.connected !== false), slow = phones.filter((p) => !p.ready).length, s = $('.start', ui); s.disabled = !ps.length; $('span', s).textContent = ps.length ? pick.mode === 'cup' ? 'Start Grand Prix' : 'Start race' : 'Waiting for riders'; $('small', s).textContent = !ps.length ? 'Scan the code to join' : slow ? `${slow} not ready yet` : ''; $('small', s).hidden = ps.length > 0 && !slow;
+  const phones = ps.filter((p) => p.kind !== 'keys' && p.connected !== false), slow = phones.filter((p) => !p.ready).length, s = $('.start', ui); s.disabled = !ps.length; $('span', s).textContent = ps.length ? pick.mode === 'cup' ? 'Start Grand Prix' : 'Start race' : 'Waiting for riders'; $('small', s).textContent = !ps.length ? 'Scan the code to join' : slow ? `${slow} not ready yet` : ''; $('small', s).hidden = ps.length > 0 && !slow; if (!session.leads()) { s.disabled = true; $('span', s).textContent = 'Waiting for the start'; $('small', s).textContent = `${session.far.leader} starts the race`; $('small', s).hidden = false; }
   $('.step b', ui).textContent = total; $('[data-step="-1"]', ui).disabled = total <= Math.max(2, ps.length); $('[data-step="1"]', ui).disabled = total >= 8;
 }
 function refresh() {
   const s = plan(), cup = s.mode === 'cup', spot = (b) => s.picks.indexOf(b.dataset.track); mark('[data-track]', (b) => (cup ? spot(b) >= 0 : b.dataset.track === s.track)); $$('[data-track]', ui).forEach((b) => { b.dataset.n = cup && spot(b) >= 0 ? spot(b) + 1 : ''; });
   mark('[data-mode]', (b) => b.dataset.mode === s.mode); mark('[data-races]', (b) => +b.dataset.races === s.races); { const o = $('.cupopts', ui), c = $('[data-shuffle]', ui); if (o) { o.classList.toggle('off', !cup); const left = raceCount(s.races) - s.picks.length; c.textContent = !s.picks.length ? 'Shuffled. Or tap trails in order' : left ? `Pick ${left} more, or shuffle` : 'Shuffle instead'; c.classList.toggle('on', !!s.picks.length); } } mark('[data-level]', (b) => +b.dataset.level === s.level); drawShelf(); drawHero();
   if (screen === 'lobby') { drawCode(); drawRiders(); }
+  follow();
 }
+// Online, one screen chooses for everybody. The others see what is chosen, and who by.
+function follow() { const on = !session.leads(); body.toggleAttribute('data-follow', on); if (on) $$('.led', ui).forEach((n) => { n.textContent = `${session.far.leader} chooses what’s next`; }); }
 // The briefing: five seconds, once for each new face. Anyone who has already seen it goes straight to the grid.
 const briefed = new Set(); let briefT = 0;
 function brief() {
@@ -240,7 +243,7 @@ function brief() {
 function briefDone() { clearTimeout(briefT); if (screen === 'howto') raceScreen(); }
 function pause(on) {
   if (!racing || paused === on || screen === 'results') return; paused = on; down.clear(); session.pause(on); if (!on) { sound.music(song); return raceScreen(); } sound.ui('back'); sound.music(null);
-  show('paused', `<div class="card pausebox" role="dialog" aria-label="Paused" data-in><h2>Whoa there</h2><button class="btn red big" data-main data-back data-go="resume">Keep riding</button><button class="btn gold" data-go="restart">Restart race</button><button class="btn dark" data-go="setup">${session.cup ? 'End the Grand Prix' : party ? 'Back to the lobby' : 'Change rider or trail'}</button><button class="btn line" data-go="quit">Quit to title</button></div>`);
+  show('paused', `<div class="card pausebox" role="dialog" aria-label="Paused" data-in><h2>Whoa there</h2><button class="btn red big" data-main data-back data-go="resume">Keep riding</button>${session.far ? '<p>The others are still riding.</p>' : ''}<button class="btn gold" data-go="restart">Restart race</button><button class="btn dark" data-go="setup">${session.cup ? 'End the Grand Prix' : party ? 'Back to the lobby' : 'Change rider or trail'}</button><button class="btn line" data-go="quit">${session.far ? 'Leave the room' : 'Quit to title'}</button></div>`);
 }
 function raceScreen() { hold = false; hud.root.hidden = false; screen = 'race'; body.dataset.screen = 'race'; ui.innerHTML = ''; document.activeElement?.blur(); }
 
@@ -268,7 +271,7 @@ function standings() {
   const cup = session.cup, rows = cup.rows.slice(0, 9), t = trackById(cup.next);
   hud.clear(); views = [{ director: true, x: 0, y: 0, w: 1, h: 1 }]; stage.setViews(views); play('results');
   show('standings', `<div class="cupboard"><section><h2 class="banner" data-in="left">Race ${cup.done} of ${cup.order.length}</h2>${bootSign(rows, 'Most hits so far', esc)}<ol style="--n:${rows.length}">${rows.map((r) => `<li class="${r.kind !== 'bot' ? 'you' : ''}" data-id="${esc(r.id)}" style="${tint(r.look)};--k:${r.was - 1}"><b>${r.was}</b>${mug(r.look)}<span>${esc(r.name)}</span><i>+${r.gained}</i><em>${r.pts - r.gained}</em></li>`).join('')}</ol></section>
-<aside data-in><h3>Next up</h3><div class="track t-${t.theme}" data-pic="${t.id}"><span class="tn"><b>${esc(t.name)}</b></span></div><div class="fuse"></div><button class="btn red big" data-main data-go="next">Next race</button><button class="btn line" data-go="setup">End the Grand Prix</button></aside></div>`);
+<aside data-in><h3>Next up</h3><div class="track t-${t.theme}" data-pic="${t.id}"><span class="tn"><b>${esc(t.name)}</b></span></div><div class="fuse"></div><button class="btn red big" data-main data-go="next">Next race</button><button class="btn line" data-go="setup">End the Grand Prix</button><p class="led"></p></aside></div>`);
   fuse(); const li = (r) => $(`[data-id="${CSS.escape(r.id)}"]`, ui), here = $('.cupboard', ui), still = () => here.isConnected; // points land first, then the places change
   setTimeout(() => { if (!still()) return; sound.ui('tap'); const t0 = performance.now(), run = (now) => { if (!still()) return; const u = calm.matches ? 1 : Math.min(1, (now - t0) / 700); for (const r of rows) li(r).querySelector('em').textContent = Math.round(r.pts - r.gained * (1 - u)); if (u < 1) requestAnimationFrame(run); }; here.classList.add('gain'); requestAnimationFrame(run); }, 700);
   setTimeout(() => { if (!still()) return; for (const r of rows) { const e = li(r); e.style.setProperty('--k', r.place - 1); e.firstChild.textContent = r.place; if (r.place < r.was) e.classList.add('rose'); else if (r.place > r.was) e.classList.add('fell'); } }, 1700);
@@ -286,23 +289,41 @@ function results() {
   const head = humans === 1 && me ? (me.place === 1 ? 'You win!' : `${me.place}${suffix(me.place)} place`) : `${rows[0]?.name.split(' ')[0]} wins!`;
   show('results', `<div class="results"><section class="podium" data-in="left" style="--c:${riderOf(rows[0]?.look ?? 0).color}"><h2>${esc(head)}</h2><div class="steps">${order.map((r) => `<div class="s${r.place}" style="${tint(r.look)}">${pic(r.look)}<b>${r.place}</b></div>`).join('')}</div></section>
 <section class="sheet" data-in><table><thead><tr><th></th><th></th><th>Rider</th><th>Time</th><th>Points</th>${many ? '<th>Total</th>' : ''}</tr></thead><tbody>${rows.map((r) => `<tr class="${r.kind !== 'bot' ? 'you' : ''}" style="${tint(r.look)}"><td><b>${r.place}</b></td><td>${mug(r.look)}</td><td>${esc(r.name)}</td><td>${r.time ? clock(r.time) : ''}</td><td>+${r.points}</td>${many ? `<td><b>${r.total}</b></td>` : ''}</tr>`).join('')}</tbody></table>
-<div class="row"><button class="btn red big" data-main data-next-track="${nextT.id}"><span>Next: ${esc(nextT.name)}</span></button><button class="btn gold" data-go="again">Ride again</button><button class="btn line" data-back data-go="setup">${party ? 'Lobby' : 'Change setup'}</button></div></section></div>`);
+<div class="row"><button class="btn red big" data-main data-next-track="${nextT.id}"><span>Next: ${esc(nextT.name)}</span></button><button class="btn gold" data-go="again">Ride again</button><button class="btn line" data-back data-go="setup">${party ? 'Lobby' : 'Change setup'}</button><p class="led"></p></div></section></div>`);
 }
 
 // ---------------------------------------------------------------- session events
 session.on('change', () => {
-  forge.pinned = new Set(session.players.map((p) => p.look).filter(isCustom)); if (screen === 'rider') { if (rider()) refresh(); else lobby(); }
+  forge.pinned = new Set([...session.players, ...(session.far?.others || [])].map((p) => p.look).filter(isCustom)); follow(); if (screen === 'rider') { if (rider()) refresh(); else lobby(); }
   if (session.phase === 'lobby' && party && racing && screen !== 'lobby') leaveRace(lobby);
   if (screen === 'lobby') { const s = session.settings; if (s.track !== pick.track) { pick.track = s.track; playTrail(s.track); preview(s.track); } pick.level = s.level; Object.assign(pick, { mode: s.mode, races: s.races, picks: s.picks }); refresh(); }
 });
 session.on('race', (d) => { if (!d?.attract) enterRace(d?.resumed); });
 session.on('views', () => { if (racing && screen === 'race') setupViews(); });
 session.on('results', () => { clearTimeout(endTimer); if (!entering) endTimer = setTimeout(() => { if (racing) results(); }, 1900); });
-session.on('notice', ({ kind, player: p }) => {
+session.on('notice', ({ kind, player: p, far }) => {
+  if (far) { if (kind === 'joined' && screen === 'lobby') sound.ui('join'); return toast(kind === 'left' ? `${p.name} lost connection${racing ? '. The horse runs on' : ''}` : kind === 'back' ? `${p.name} is back` : `${p.name} joined`, kind === 'left' ? 'bad' : ''); }
   if (kind === 'joined' && screen === 'lobby') sound.ui('join');
   if (kind === 'left') toast(racing && session.phase === 'results' ? `${p.name}'s phone dropped. ${session.cup ? 'The points are safe.' : ''}` : racing ? `${p.name}'s phone dropped. The horse runs on until it's back.` : `${p.name}'s phone dropped`, 'bad'); else if (kind === 'back') toast(`${p.name} is back`); else if (racing) toast(`${p.name} joined and rides in the next race`);
 });
 session.on('skip', () => recap?.skip());
+// ---------------------------------------------------------------- playing online
+let lostT = 0, wasIn = false; const banner = (text) => { const b = $('#banner'); b.textContent = text || ''; b.hidden = !text; };
+const WHY = { nocode: 'There’s no room with that code', phones: 'That code is for phones. Ask your friend to press Invite friends online', full: 'That room is full', busy: 'The server is full. Try again in a minute', slow: 'Too many tries. Wait a few seconds', closed: 'That room has closed', replaced: 'This room is open in another tab' };
+session.on('far', ({ state, why }) => {
+  clearTimeout(lostT); if (state === 'in') { wasIn = true; banner(); if (screen === 'online') lobby(); } else if (state === 'lost') lostT = setTimeout(() => { if (session.far?.state === 'lost') banner('Connection lost. Getting you back in'); }, 900);
+  else if (state === 'full') toast('The room is full. Eight riders at most', 'bad'); else if (state === 'lead') toast('You choose the trails now');
+  else if (state === 'over') { banner(); toast(WHY[why] || 'Couldn’t reach that room', 'bad'); if (!wasIn) { session.quit(); party = false; online(); } else refresh(); }
+});
+session.on('waiting', (who) => { clearTimeout(lostT); if (!who) return banner(); lostT = setTimeout(() => banner(`Waiting for ${who}’s screen`), 1200); });
+const smallHands = matchMedia('(pointer: coarse)').matches && Math.min(globalThis.screen.width, globalThis.screen.height) < 600;
+function online(code = '') {
+  show('online', `<div class="card online" data-in><button class="back" data-back>${icon('back')} Back</button><h2>Play online</h2>${smallHands ? '<p>Open this link on a laptop. Your phone will be the controller.</p><button class="btn red big" data-main data-go="copyhere">Copy this link</button>' : `<p>Everyone needs a laptop to watch on and a phone to ride with.</p><button class="btn red big" data-main data-go="makeroom">Start a room</button><form><label for="roomcode">Or join a friend’s room</label><div><input id="roomcode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" value="${esc(code)}"><button class="btn gold">Join</button></div></form>`}</div>`);
+}
+function goOnline(o) { wasIn = false; if (!party || session.phase === 'title') { party = true; session.openLobby({ party: true }); if (o.make) session.set({ track: pick.track, level: pick.level, mode: pick.mode, races: pick.races, picks: pick.picks }); } session.far = new Online(session, o); if (o.make || o.key) { if (screen !== 'lobby') lobby(); else refresh(); } }
+ui.addEventListener('submit', (e) => { e.preventDefault(); const v = ($('#roomcode', ui)?.value || '').toUpperCase().replace(/[^A-Z]/g, ''); sound.unlock(); if (v.length !== 4) return toast('A room code is four letters', 'bad'); if (!session.far) goOnline({ code: v }); });
+const inviteLink = () => `${(session.join?.url || location.origin).replace(/\/[A-Z]{4}$/, '')}/?room=${session.far?.code}`;
+async function copy(text) { try { await navigator.clipboard.writeText(text); toast('Link copied. Send it to your friends'); } catch { const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select(); const ok = document.execCommand('copy'); t.remove(); toast(ok ? 'Link copied. Send it to your friends' : text); } }
 function leaveRace(to) { stopRecap(); noPreview(); clearTimeout(endTimer); racing = false; paused = hold = false; hud.clear(); views = []; lastPoses = null; attract = null; play('menu'); showAttract(pick.track); to(); }
 function startSolo() {
   session.openLobby({ party: false }); for (const p of locals().slice(1)) session.removeLocal(p.slot); session.setLook(locals()[0].id, pick.look, called(me())); session.set({ track: pick.track, level: pick.level, riders: 8, mode: pick.mode, races: pick.races, picks: pick.picks }); session.start();
@@ -312,18 +333,20 @@ function toast(text, tone = '') { if (!text) return; const t = document.createEl
 // ---------------------------------------------------------------- clicks
 const GO = {
   solo: () => solo(), ride: startSolo, start: () => session.start(), again: () => session.again(), resume: () => pause(false), saddle: () => briefDone(),
+  online: () => online(), makeroom: () => { if (!session.far) goOnline({ make: true }); }, invite: () => { if (!session.far) goOnline({ make: true }); }, copy: () => copy(inviteLink()), copyhere: () => copy(location.origin + (invited ? `/?room=${invited}` : '/')),
   party: () => { party = true; session.openLobby({ party: true }); session.set({ track: pick.track, level: pick.level, mode: pick.mode, races: pick.races, picks: pick.picks }); lobby(); },
   dressed: () => lobby(), next: () => session.nextRace(), skip: () => recap?.skip(),
-  restart: () => { paused = false; session.pause(false); session.restart(); }, quit: () => { session.pause(false); leaveRace(title); },
+  restart: () => { paused = false; session.pause(false); session.restart(); }, quit: () => { banner(); session.pause(false); leaveRace(title); },
   setup: () => { session.pause(false); if (party) return session.toLobby(); session.toLobby(); leaveRace(solo); },
 };
 ui.addEventListener('click', (e) => {
   if (screen === 'howto') { sound.unlock(); return briefDone(); }
   const b = e.target.closest('button,a'); if (!b) return; sound.unlock(); const d = b.dataset; if (busy && d.go) return;
   if (d.go) { sound.ui(d.go === 'ride' || d.go === 'start' ? 'ready' : 'tap'); return GO[d.go]?.(); }
-  if (d.back !== undefined) { sound.ui('back'); return screen === 'rider' ? lobby() : title(); }
+  if (d.back !== undefined) { sound.ui('back'); banner(); return screen === 'rider' ? lobby() : title(); }
   sound.ui('tap');
   if (screen === 'creator') return; // its buttons look after themselves
+  if (!session.leads() && (d.mode || d.races !== undefined || d.shuffle !== undefined || d.track || d.level !== undefined || d.step || d.nextTrack)) return toast(`${session.far.leader} chooses the race`);
   if (d.turn) step1(+d.turn); else if (d.shelf) { shelf = d.shelf; drawShelf(); } else if (d.make) { if (d.make === 'more') more(); else create(d.make === 'new'); }
   else if (d.mine) { const p = presets.list().find((q) => q.id === d.mine); if (p) choose(p.look, p.id); }
   else if (d.look !== undefined) { if (+d.look >= 0) choose(+d.look); else if (shelf === 'mine') { const all = presets.list(), p = all[Math.floor(Math.random() * all.length)]; choose(p.look, p.id); } else step1(1 + Math.floor(Math.random() * (RIDERS.length - 1))); }
@@ -345,8 +368,9 @@ let rs; addEventListener('resize', () => { clearTimeout(rs); rs = setTimeout(() 
 
 hud.onHot = () => { sound.play('tick', 0.55, 1.7); sound.play('tick', 0.45, 1.9, 0.07); };
 window.__game = { session, stage, sound, hud, layout, get state() { return { screen, racing, hold, paused, busy, views, recap }; } };
-drawCorner(); let room = null; try { room = sessionStorage.getItem('ddd-room'); } catch {}
+let invited = new URLSearchParams(location.search).get('room')?.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4) || ''; if (location.search.includes('room=')) history.replaceState(null, '', location.pathname);
+drawCorner(); const farMemo = session.memory()?.far; let room = null; try { room = sessionStorage.getItem('ddd-room'); } catch {}
 const back = session.memory()?.cup ? session.resume() : null; // a refresh in the middle of a Grand Prix carries on with it
 if (back) { party = true; Object.assign(pick, { track: session.settings.track, level: session.settings.level, mode: session.settings.mode, races: session.settings.races, picks: session.settings.picks }); if (back === 'lobby') { showAttract(pick.track); lobby(); } }
-else if (room) { showAttract(pick.track); GO.party(); } else title(); // a refresh drops you back in the same room
+else if (invited && farMemo?.code !== invited) { showAttract(pick.track); online(invited); if (!smallHands) goOnline({ code: invited }); } else if (room) { showAttract(pick.track); GO.party(); if (farMemo) goOnline(farMemo); } else title(); // a refresh drops you back in the same room
  requestAnimationFrame(loop);
